@@ -1,0 +1,23 @@
+# Dyrygent serii 0.19 (od 2026-11-24)
+
+Jeden czat (dyrygent) prowadzi serię 0.19.x i uruchamia podczaty. Zakres wersji: `plan_0.19.md`.
+
+## Zasady (decyzje użytkownika 2026-11-24)
+
+- **Role podczatów:** planowanie (specyfikacja z decyzjami), design (makiety HTML w `plany/design/`), kod (realizacja części), kontrola (testy, serie, raport).
+- **Potok:** gdy kod wersji N trwa, planowanie robi specyfikację N+1. Kontrola po każdej wersji.
+- **Decyzje:** drobne (liczby, strojenia, kolejność części) rozstrzyga podczat albo dyrygent i zapisuje w sekcji decyzji; duże (zakres, nowe mechaniki, odrzucenie pomysłu, podział wersji) idą do użytkownika jako pytania z opcjami.
+- **Gałęzie:** plany i makiety commitowane od razu na `zmiany-AI` (tylko pliki w `plany/`). Kod każdej wersji w worktree na gałęzi `claude/impl-019N-…`; po kontroli i zgodzie użytkownika scalenie do `zmiany-AI`.
+- **Pliki:** specyfikacja `plany/plan_0.19.N_specyfikacja.md`, makiety `plany/design/NN_*.md` + `makiety/`, raport `plany/raporty/kontrola_0.19.N.md`, wiersz w mapie `plan_0.13-0.16_mapa.md`.
+- **Commit po każdej części**, tania weryfikacja (`tests/tests.html`, przebiegi `tests/przebiegi.html`, mało zrzutów). Wspólne zasady serii z `plan_0.19.md` (900 ms/kw., GIG 20 lat 10–13%, marże 0 ± 0,3 pp).
+- Nowe wersje 0.19.x mogą powstawać (np. 0.19.1a/b), dyrygent dopisuje je tutaj i w `plan_0.19.md`.
+
+## Stan
+
+| Wersja | Planowanie | Design | Kod | Kontrola |
+|---|---|---|---|---|
+| 0.19.1 Polityka i Społeczeństwo 2 | ▶ specyfikacja | makiety 31–32 gotowe (P5a, P5b); reszta po specyfikacji | ⬜ | ⬜ |
+| 0.19.2 Mapa kraju | ⬜ | ⬜ | ⬜ | ⬜ |
+| 0.19.3 Usługi i projekty | ⬜ | ⬜ | ⬜ | ⬜ |
+| 0.19.4 Handel światowy | ⬜ | ⬜ | ⬜ | ⬜ |
+| 0.19.5 Bramka testowa | ⬜ | — | ⬜ | ⬜ |
