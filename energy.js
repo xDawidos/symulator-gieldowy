@@ -629,7 +629,7 @@ function getEtsFreeShare(stock) {
 /** Koszt uprawnień jako część przychodu (marża). Lewe uprawnienia (A11) pokrywają część kosztu. */
 function getEtsCostRate(stock) {
     const price = getEtsPrice();
-    return price > 0 ? price * getStockEmissionFactor(stock) * (1 - getEtsFreeShare(stock)) * (1 - (Number(stock.fakePermits) || 0)) : 0;
+    return price > 0 ? price * getStockEmissionFactor(stock) * (1 - getEtsFreeShare(stock)) * (1 - (1 - FAKE_PERMIT_RULES.price) * getFakePermitShare(stock)) : 0;
 }
 /** Emisje kwartału względem limitu (limit roczny / 4) powiększonego o lewe uprawnienia w obiegu. */
 function computeEtsPrice(emissions, cap, fake = 0) {
@@ -651,8 +651,60 @@ function processEts(e) {
     x.price = computeEtsPrice(e.emissions, x.cap, x.fake);
     x.priceHist = [...x.priceHist, +(x.price / ETS_RULES.p0).toFixed(3)].slice(-ETS_RULES.histQ);
     processCoalConversions(e);
+    processFakePermits(e, x);
     return x;
 }
+// --- 0.19.1a A11: czarny rynek uprawnień ---
+// Lewe uprawnienia kosztują 40% ceny, pokrywają koszt spółki, ale nie emisje: zwiększają obieg (ets.fake), więc cena spada dla wszystkich.
+const FAKE_PERMIT_RULES = { price: 0.4, minCost: 0.01, maxOffice: 2, chance: [0.05, 0.15], share: [0.3, 0.6], quarters: 4, checkMult: 1.5, fine: 3, esgG: 30, esgQ: 8, drop: [0.08, 0.15], auditOffice: 4, auditShare: 0.05, auditQ: 4 };
+function getFakePermitShare(stock) { const p = stock?.fakePermits; return p && p.until > getEnergyQuarter() ? Number(p.share) || 0 : 0; }
+function buyFakePermits(stock, share = getRandomInRange(...FAKE_PERMIT_RULES.share)) {
+    if (!isEtsActive() || getFakePermitShare(stock) > 0 || !(getEtsCostRate(stock) > 0)) return null;
+    stock.fakePermits = { share: +share.toFixed(3), q: getEnergyQuarter(), until: getEnergyQuarter() + FAKE_PERMIT_RULES.quarters };
+    return stock.fakePermits;
+}
+/** Wartość rynkowa lewych uprawnień spółki od zakupu. */
+function getFakePermitValue(stock) {
+    const share = getFakePermitShare(stock);
+    if (!(share > 0)) return 0;
+    const quarters = Math.max(1, getEnergyQuarter() - stock.fakePermits.q + 1);
+    return getEtsPrice() * getStockEmissionFactor(stock) * (1 - getEtsFreeShare(stock)) * share * getStockRevenue(stock) * quarters;
+}
+function detectFakePermits(stock, by = 'Urząd Energii i Ekologii') {
+    const R = FAKE_PERMIT_RULES, fine = Math.round(R.fine * getFakePermitValue(stock));
+    stock.fakePermits = null;
+    if (fine > 0) {
+        ensureCompanyCash(stock, fine, 'Kredyt na karę za lewe uprawnienia');
+        adjustCompanyCash(stock, -fine);
+        adjustBalanceSheet(stock, { assets: -fine, retainedEarnings: -fine });
+        if (typeof coverNegativeCash === 'function') coverNegativeCash(stock);
+        society.energy.fund = (Number(society.energy.fund) || 0) + fine;
+    }
+    addEsgHit(stock, 'g', R.esgG, R.esgQ, 'lewe uprawnienia do emisji');
+    applyPriceEffect(stock.symbol, -getRandomInRange(...R.drop), 'negative', 'company');
+    society.energy.stats.fakeCaught = (society.energy.stats.fakeCaught || 0) + 1;
+    logEvent(`${by}: ${stock.name} rozliczała emisje lewymi uprawnieniami. Kara ${formatZl(fine, 0)}.`, 'company');
+    if (typeof addMail === 'function' && isPlayerHolding(stock)) addMail({ sender: 'FLESZ', subject: `Lewe uprawnienia do emisji: ${stock.name}`, body: `${by} wykrył, że ${stock.name} (${stock.symbol}) rozliczała emisje fałszywymi uprawnieniami. Kara ${formatZl(fine, 0)}, uprawnienia unieważnione.`, importance: 2, symbol: stock.symbol });
+    return fine;
+}
+function processFakePermits(e, x) {
+    const R = FAKE_PERMIT_RULES, q = getEnergyQuarter(), office = getEnergyOfficeLevel(), chance = ENERGY_OFFICE_RULES.checks[office] * R.checkMult * (x.auditUntil > q ? 2 : 1);
+    for (const stock of stocks) {
+        if (stock.isBankrupt || stock.assetType) continue;
+        if (getFakePermitShare(stock) > 0) { if (Math.random() < chance) detectFakePermits(stock); continue; }
+        if (stock.fakePermits) stock.fakePermits = null;
+        if (office > R.maxOffice || !(hasCeoTrait(stock, 'ignorant') || stock.workforce?.policy === 'exploit') || hasCeoTrait(stock, 'etyk')) continue;
+        if (typeof canFundControlAgm === 'function' && canFundControlAgm(stock)) continue; // spółka gracza tylko uchwałą (A12)
+        if (getEtsCostRate(stock) > R.minCost && Math.random() < getRandomInRange(...R.chance)) buyFakePermits(stock);
+    }
+    x.fake = stocks.reduce((t, s) => t + (s.isBankrupt ? 0 : getFakePermitShare(s) * getStockEmissions(s)), 0);
+    if (office >= R.auditOffice && q % 4 === 0) { // audyt obiegu raz w roku
+        const share = x.fake / (x.cap / 4 + x.fake);
+        x.audit = { q, fake: Math.round(x.fake), share: +share.toFixed(4) };
+        if (share > R.auditShare) { x.auditUntil = q + R.auditQ; logEvent(`Audyt obiegu uprawnień: ${formatNumberPl(share * 100, 1)}% uprawnień jest lewych. Urząd Energii i Ekologii ogłasza ogólną kontrolę.`, 'state'); }
+    }
+}
+
 // --- konwersja bloków węglowych ---
 /** Węgiel z kosztem uprawnień > 1,5% przychodu przez 4 kw. zleca konwersję: OZE (prezes ekolog albo presja ≥ 60), inaczej gaz. */
 function processCoalConversions(e) {

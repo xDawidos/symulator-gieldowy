@@ -18516,3 +18516,23 @@ group('0.19.1a A3 Handel emisjami', () => {
         c.power.type = 'coal'; e.pressure = 70; assertEq(startConversion(c, e).to, 'oze', 'presja ≥ 60: OZE');
     }));
 });
+
+group('0.19.1a A11 Czarny rynek uprawnień', () => {
+    const withEts = fn => () => { const keep = JSON.stringify(society), q = macro.quarter, lvl = oversight.energy.level; try { const c = makeCompany('FPC', { sector: ['Energia'], cash: 1e8 }); c.segments = [{ sector: 'Energia', share: 1, subsector: 'Energetyka węglowa' }]; c.power = { type: 'coal', capacity: 100 }; c.fundamentals = { revenue: 1e6, history: [] }; const d = makeCompany('FPD', { sector: ['Chemia'] }); d.fundamentals = { revenue: 1e6, history: [] }; resetWorld([c, d]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEmissionCache(); society.energy = null; ensureEnergy(); society.laws.emissionTrading = 2; society.ets = null; oversight.energy.level = 1; processPollution(society.energy); c.ceo = { name: 'I', traits: [{ id: 'ignorant' }] }; d.ceo = { name: 'E', traits: [{ id: 'etyk' }] }; processEts(society.energy); fn(c, d, society.energy, society.ets); } finally { society = JSON.parse(keep); macro.quarter = q; oversight.energy.level = lvl; clearEmissionCache(); clearEsgCache(); } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('lewe uprawnienia: koszt spada, obieg rośnie, cena spada; emisje bez zmian', withEts((c, d, e, x) => {
+        x.price = 4 * ETS_RULES.p0; const em = getStockEmissions(c), r0 = getEtsCostRate(c); buyFakePermits(c, 0.5);
+        assertNear(getEtsCostRate(c), r0 * 0.7, 'połowa za 40%', 1e-9); assertEq(getStockEmissions(c), em, 'emisje prawdziwe');
+        rnd(0.99, () => processFakePermits(e, x)); assertNear(x.fake, em * 0.5, 'obieg', 1e-6); assert(computeEtsPrice(e.emissions, x.cap, x.fake) < computeEtsPrice(e.emissions, x.cap, 0), 'cena niższa');
+    }));
+    test('kupują boty z cechą ignorant przy UEiE ≤ 2, etyk i mocny urząd nie', withEts((c, d, e, x) => {
+        x.price = 4 * ETS_RULES.p0; rnd(0.01, () => processFakePermits(e, x)); assert(getFakePermitShare(c) > 0, 'ignorant'); assertEq(getFakePermitShare(d), 0, 'etyk');
+        c.fakePermits = null; oversight.energy.level = 3; rnd(0.01, () => processFakePermits(e, x)); assertEq(getFakePermitShare(c), 0, 'urząd 3');
+    }));
+    test('wykrycie: kara 3 × wartość, unieważnienie, G −30 na 8 kw.; audyt obiegu przy UEiE ≥ 4', withEts((c, d, e, x) => {
+        x.price = 4 * ETS_RULES.p0; buyFakePermits(c, 0.5); const value = getFakePermitValue(c), cash = c.cash, g0 = getEsgGBase(c); oversight.energy.level = 3;
+        rnd(0.01, () => processFakePermits(e, x)); assertEq(getFakePermitShare(c), 0, 'unieważnione'); assertNear(cash - c.cash, Math.round(3 * value), 'kara', 1); assertNear(g0 - getEsgGBase(c), 30, 'G −30', 1e-6);
+        macro.quarter += 8; assertNear(getEsgGBase(c), g0, 'po 8 kw.', 1e-6);
+        oversight.energy.level = 4; macro.quarter = 80; buyFakePermits(c, 0.6); rnd(0.99, () => processFakePermits(e, x)); assert(x.audit && x.audit.share > 0.05 && x.auditUntil === 84, 'audyt');
+    }));
+});

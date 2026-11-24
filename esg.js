@@ -21,6 +21,17 @@ const getCeoEsgFactor = stock => hasCeoTrait(stock, 'ekolog') ? 3 : hasCeoTrait(
 const esgQuarter = () => typeof macro === 'object' && macro ? macro.quarter : 0;
 const clampEsg = v => Math.max(0, Math.min(100, v));
 
+/** 0.19.1a A11–A14: czasowe odjęcia filarów po aferach (stock.esgHits: filar, punkty, do kiedy). */
+function addEsgHit(stock, k, v, quarters, why) {
+    const q = esgQuarter();
+    stock.esgHits = [...(stock.esgHits || []).filter(h => h.until > q), { k, v, until: q + quarters, why }];
+    clearEsgCache();
+}
+function getEsgHitSum(stock, k) {
+    const q = esgQuarter();
+    return (stock.esgHits || []).reduce((t, h) => t + (h.k === k && h.until > q ? h.v : 0), 0);
+}
+
 function getEsgE(stock) {
     const r = ESG_RULES.e, segs = typeof getStockSegments === 'function' ? getStockSegments(stock) : [];
     const base = segs.reduce((t, seg) => {
@@ -42,7 +53,7 @@ function getEsgS(stock) {
     if (wf.greyCaughtQuarter != null && q - wf.greyCaughtQuarter < r.caughtQ) s -= r.caught;
     if (wf.strike) s -= r.strike;
     if (wf.policy === 'exploit') s -= r.exploit; else if (wf.policy === 'social') s += r.social;
-    return clampEsg(s + (Number(stock.esgBonus?.s) || 0));
+    return clampEsg(s - getEsgHitSum(stock, 's') + (Number(stock.esgBonus?.s) || 0));
 }
 function getEsgGBase(stock) {
     const r = ESG_RULES.g, q = esgQuarter();
@@ -56,7 +67,7 @@ function getEsgGBase(stock) {
     if (stock.esgPenalty && q - stock.esgPenalty.q < ESG_REG_RULES.gCutQ) g -= ESG_REG_RULES.gCut; // G9: kara za greenwashing
     const ff = typeof getFreeFloatShares === 'function' && stock.totalShares > 0 ? getFreeFloatShares(stock) / stock.totalShares : 1;
     if (ff < r.lowFloat) g -= r.lowFloatCut;
-    return clampEsg(g + (Number(stock.esgBonus?.g) || 0));
+    return clampEsg(g - getEsgHitSum(stock, 'g') + (Number(stock.esgBonus?.g) || 0));
 }
 function combineEsg(e, s, g) {
     const w = ESG_RULES.weights, score = w.e * e + w.s * s + w.g * g;
