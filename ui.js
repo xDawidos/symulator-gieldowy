@@ -536,6 +536,24 @@ function dataIcon(emoji, size = 14) {
     return name ? uiIcon(name, size) : escapeHtml(emoji ?? '');
 }
 
+/** 0.19.1a E4: tekst z emoji → pierwsze znane emoji jako ikona SVG, reszta emoji usunięta, kwoty z odstępem tysięcy (E6). Zwraca HTML. */
+const EMOJI_RE = /\p{Extended_Pictographic}/u;
+function iconText(text, size = 14) {
+    const raw = String(text ?? '');
+    let icon = '';
+    if (EMOJI_RE.test(raw)) {
+        const first = raw.match(/\p{Extended_Pictographic}/u)[0];
+        const name = emojiIconName(first);
+        if (name) icon = uiIcon(name, size) + ' ';
+    }
+    return icon + escapeHtml(groupThousands(stripEmoji(raw)));
+}
+/** E6: „5000,00 PLN” → „5 000,00 PLN” (tylko liczby z jednostką pieniężną, lata i numery zostają). */
+function groupThousands(text) {
+    return String(text).replace(/(^|[^\d.,])(\d{4,})((?:[.,]\d+)?)(\s?(?:PLN|zł|JU|USD|EUR|CHF|SEK|CZK|JPY|TWD|CNY|INR))/g,
+        (m, pre, int, dec, unit) => pre + int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + dec.replace('.', ',') + unit);
+}
+
 function investmentIcon(inv, size = 18) {
     return uiIcon(INVESTMENT_ICON_BY_ID[inv?.id] || 'inwestycje', size, 'inv-icon');
 }
@@ -9461,7 +9479,7 @@ function pushNotification(text, onOpen, isValid = null) {
     const item = document.createElement('div');
     item.className = 'notif-item';
     item.dataset.id = id;
-    item.innerHTML = `${uiIcon('info', 16)}<span>${escapeHtml(stripEmoji(text))}</span><button class="btn-ghost btn-sm" onclick="openNotification('${id}')">Otwórz</button><button class="notif-close" aria-label="Zamknij powiadomienie" onclick="dismissNotification('${id}')">${uiIcon('zamknij', 14)}</button>`;
+    item.innerHTML = `${uiIcon('info', 16)}<span>${escapeHtml(groupThousands(stripEmoji(text)))}</span><button class="btn-ghost btn-sm" onclick="openNotification('${id}')">Otwórz</button><button class="notif-close" aria-label="Zamknij powiadomienie" onclick="dismissNotification('${id}')">${uiIcon('zamknij', 14)}</button>`;
     bar.prepend(item);
     while (bar.querySelectorAll('.notif-item').length > 4) dismissNotification(bar.querySelector('.notif-item:last-of-type').dataset.id);
     updateNotificationOverflow();
