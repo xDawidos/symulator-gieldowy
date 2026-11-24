@@ -21,3 +21,11 @@ Ikony zamiast emoji: Płaca minimalna `moneta`, Zasiłki `serce`, Mieszkania `bl
 
 ## Prompt dla czatu kodu
 > Według `plany/design/31_ustawy.md` i makiety `plany/design/makiety/31_ustawy.html`: w `renderCountryPanel()` zamień kartę „Ustawy” i osie `renderInfraLawSteps` / `renderClimateLawSteps` na jedną listę `ul.lw` w trzech grupach; wiersz jako `button[aria-expanded]` z rozwinięciem wszystkich poziomów i skutków; ikony SVG zamiast emoji; skala porządkowa albo rodzaje; polityka `infrastructure` w grupie „Polityki ministerstw” z dopiskiem „decyduje: Ministerstwo Infrastruktury”; po rozwinięciu kto chce zmiany i ostatnia zmiana; ta sama funkcja karty w skrócie (4 ustawy) i w pełnej liście (P5b). Testy: brak emoji w wierszach ustaw; jedna funkcja renderuje kartę w obu miejscach; liczba i poziomy ustaw identyczne w obu widokach; unikalne id rozwinięć.
+
+## Dopiski 0.19.1a (2026-11-24; reszta makiety bez zmian) — zaakceptowane 2026-11-25
+- **Energia i klimat:** wiersz „Handel emisjami” (`emissionTrading`: brak, pilotaż, pełny, zaostrzony; ikona `emisje`). Po rozwinięciu blok rynku z makiety 41.
+- **Polityki ministerstw:** wiersz „Wydatki na obronę” (5 poziomów, % wpływów w skutkach), „decyduje: Ministerstwo Obrony i Bezpieczeństwa”, ikona `tarcza` (= sektor Obronność). Dopisek bierze ikonę ministerstwa.
+- **Polityki sektorowe:** nowa grupa z 8 pozycjami `SECTOR_POLICIES`, poziomy „wyłączona” i „włączona”. Skala to **jeden odcinek** (pusty, pełny, przerywany przy zapowiedzi), a `aria-label` to słowo. Po rozwinięciu skutek w pp marży, „Chcą zmiany” i „Przeciw” z partiami i lobbingiem botów. W grze na starcie wszystkie wyłączone (makieta pokazuje też stan włączony i zapowiedź).
+- Razem 21 wierszy; skrót w Kraju nadal 4 (tekst „4 z 21”).
+
+Testy DOM: grupa „Polityki sektorowe” ma 8 wierszy; `emissionTrading` jest w „Energia i klimat”; obrona jest tylko w „Polityki ministerstw”; liczba w zdaniu skrótu = liczba wierszy pełnej listy; brak emoji.

@@ -463,13 +463,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 
 <h1 class="frame-title">Państwo → Prawo → Kraj: ustawy w jednym układzie</h1>
-<p class="frame-sub">Dziś są dwa układy: tabela „Ustawy” z kropkami poziomów (z emoji) i osobne osie kroków dla Finansowania infrastruktury i Polityki klimatycznej. Tu: jedna lista w trzech grupach, w wierszu poziom słowem i skala, po rozwinięciu wszystkie poziomy ze skutkami (dawne osie). Finansowanie infrastruktury jest polityką Ministerstwa Infrastruktury (makieta 32): ta sama karta z dopiskiem „decyduje: Ministerstwo …”. Po rozwinięciu też: kto chce zmiany i ostatnia zmiana (P5b planu 0.19.1). Kliknij wiersz.</p>
+<p class="frame-sub">Dziś są dwa układy: tabela „Ustawy” z kropkami poziomów (z emoji) i osobne osie kroków dla Finansowania infrastruktury i Polityki klimatycznej. Dopisane w 0.19.1a (2026-11-24): wiersz „Handel emisjami”, wiersz „Wydatki na obronę” i grupa „Polityki sektorowe”. Tu: jedna lista w trzech grupach, w wierszu poziom słowem i skala, po rozwinięciu wszystkie poziomy ze skutkami (dawne osie). Finansowanie infrastruktury jest polityką Ministerstwa Infrastruktury (makieta 32): ta sama karta z dopiskiem „decyduje: Ministerstwo …”. Po rozwinięciu też: kto chce zmiany i ostatnia zmiana (P5b planu 0.19.1). Kliknij wiersz.</p>
 <div class="wrap"><section class="win" aria-labelledby="w-t"><h2 id="w-t">Ustawy</h2><p>Rząd zmienia najwyżej 1 ustawę na rok i zapowiada ją kwartał wcześniej. Rynek reaguje już na zapowiedź.</p>
   <div id="laws"></div>
 </section></div>
 <h1 class="frame-title">Skrót: ta sama karta w zakładce Kraj</h1>
 <p class="frame-sub">P5b: jeden komponent karty ustawy w dwóch miejscach. Pełna lista (wyżej) i skrót: 4 najważniejsze ustawy i odnośnik do pełnej listy.</p>
-<div class="wrap"><section class="win" aria-labelledby="s-t"><h2 id="s-t">Ustawy</h2><p>4 z 11. Pełna lista: <a href="#" style="color:var(--color-text-primary)">Prawo → Ustawy</a>.</p><div id="short"></div></section></div>
+<div class="wrap"><section class="win" aria-labelledby="s-t"><h2 id="s-t">Ustawy</h2><p>4 z 21. Pełna lista: <a href="#" style="color:var(--color-text-primary)">Prawo → Ustawy</a>.</p><div id="short"></div></section></div>
 
 <script>
 const ic = (n, s = 16) => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#ic-${n}"/></svg>`;
@@ -487,24 +487,40 @@ const G = [
   ['Energia i klimat', [
     ['energyPolicy', 'Polityka energetyczna', 'prad', ['Brak dofinansowań', 'Węgiel', 'Gaz', 'Atom', 'OZE'], 4, null, true, ['bez premii', 'premia dla węgla', 'premia dla gazu', 'premia dla atomu', 'premia dla OZE'], 2],
     ['energySuppliers', 'Dostawcy energii', 'firma', ['Prywatna', 'Mieszana', 'Państwowa'], 1, null, true, ['ceny rynkowe', 'mieszane', 'ceny regulowane'], 0],
-    ['climatePolicy', 'Polityka klimatyczna', 'emisje', ['Brak opłat', 'Niska', 'Średnia', 'Wysoka', 'Bardzo wysoka'], 1, null, false, ['bez opłat za emisje', 'niska opłata', 'średnia opłata, więcej OZE', 'wysoka opłata', 'bardzo wysoka, przemysł traci'], 1]]],
+    ['climatePolicy', 'Polityka klimatyczna', 'emisje', ['Brak opłat', 'Niska', 'Średnia', 'Wysoka', 'Bardzo wysoka'], 1, null, false, ['bez opłat za emisje', 'niska opłata', 'średnia opłata, więcej OZE', 'wysoka opłata', 'bardzo wysoka, przemysł traci'], 1],
+    /* 0.19.1a A3: handel emisjami; po rozwinięciu blok rynku uprawnień z makiety 41 */
+    ['emissionTrading', 'Handel emisjami', 'emisje', ['brak', 'pilotaż', 'pełny', 'zaostrzony'], 1, null, false, ['bez limitu emisji', 'limit −2% na rok, 30% uprawnień za darmo', 'limit −4% na rok, bez darmowych', 'limit −6% na rok, bez darmowych'], 1]]],
 ];
 let open = 'minWage';
-const WHO = { minWage: ['Socjaldemokraci, Ludowcy: wyżej', 'Koalicja Rynkowa: niżej', 'R5 kw.1: z „brak” na „niska”'], climatePolicy: ['Zieloni: wyżej', 'Blok Państwowy: niżej', 'R3 kw.2: z „Brak opłat” na „Niska”'], infrastructure: ['program Koalicji Rynkowej: Utrzymanie', 'reguła: przepustowość < 0,85 → +1 poziom, najwyżej raz na rok', 'R4 kw.3: z „Łatanie dziur” na „Utrzymanie”'] };
-const BY = { infrastructure: 'Ministerstwo Infrastruktury' };
+const WHO = { emissionTrading: ['Zieloni, Socjaldemokraci, Partia Ekspertów: wyżej', 'Koalicja Rynkowa, Ludowcy, Liga Wolnej Gospodarki: niżej', 'R5 kw.1: z „brak” na „pilotaż”. Limit, cena i wpływy: makieta 41'], defense: ['program Koalicji Rynkowej: umiarkowany (2,0%)', 'reguła: szok geopolityczny → +1 poziom na 4–8 kw.', 'R5 kw.2: z „standardowy” na „umiarkowany”'], sugarTax: ['nikt', 'Koalicja Rynkowa, Liga Wolnej Gospodarki. Lobbuje: największa spółka sektora Żywność (bot)', 'bez zmian od startu'], rndRelief: ['Partia Ekspertów. Lobbuje: największa spółka sektora Technologia (bot)', 'nikt', 'R6 kw.1: z „wyłączona” na „włączona”'], bankTax: ['Socjaldemokraci', 'Koalicja Rynkowa, Liga Wolnej Gospodarki', 'bez zmian od startu'], minWage: ['Socjaldemokraci, Ludowcy: wyżej', 'Koalicja Rynkowa: niżej', 'R5 kw.1: z „brak” na „niska”'], climatePolicy: ['Zieloni: wyżej', 'Blok Państwowy: niżej', 'R3 kw.2: z „Brak opłat” na „Niska”'], infrastructure: ['program Koalicji Rynkowej: Utrzymanie', 'reguła: przepustowość < 0,85 → +1 poziom, najwyżej raz na rok', 'R4 kw.3: z „Łatanie dziur” na „Utrzymanie”'] };
+const BY = { infrastructure: 'Ministerstwo Infrastruktury', defense: 'Ministerstwo Obrony i Bezpieczeństwa' };
+const BY_IC = { infrastructure: 'budownictwo', defense: 'sektor-obronnosc' };
 function row([id, name, icon, lv, now, next, nominal, eff, ch]) {
   const isOpen = id === open;
-  const scale = lv.map((_, i) => `<i class="${i === now ? 'now' : !nominal && i < now ? 'on' : ''}${i === next ? ' next' : ''}"></i>`).join('');
+  const bin = lv[0] === 'wyłączona'; /* polityka sektorowa: jeden odcinek, wypełniony = włączona */
+  const scale = bin ? `<i class="${now ? 'now' : ''}${next ? ' next' : ''}"></i>` : lv.map((_, i) => `<i class="${i === now ? 'now' : !nominal && i < now ? 'on' : ''}${i === next ? ' next' : ''}"></i>`).join('');
   return `<li><button class="lw-row" aria-expanded="${isOpen}" aria-controls="d-${id}" data-id="${id}">${ic(icon, 18)}
-      <span class="lw-name"><b>${name}</b>${BY[id] ? `<span class="lw-by">${ic('budownictwo', 11)}decyduje: ${BY[id]}</span>` : ''}<small>${ch ? `zmiany: ${ch}` : 'bez zmian od startu'}</small></span>
+      <span class="lw-name"><b>${name}</b>${BY[id] ? `<span class="lw-by">${ic(BY_IC[id], 11)}decyduje: ${BY[id]}</span>` : ''}<small>${ch ? `zmiany: ${ch}` : 'bez zmian od startu'}</small></span>
       <span class="lw-now">${lv[now]}${next !== null ? `<br><span class="lw-pending">${ic('zegar', 11)}zapowiedź: ${lv[next]} od przyszłego kwartału</span>` : ''}</span>
-      <span class="lw-scale" role="img" aria-label="${nominal ? `wariant ${now + 1} z ${lv.length}` : `poziom ${now + 1} z ${lv.length}`}">${scale}</span>
+      <span class="lw-scale" role="img" aria-label="${bin ? lv[now] : nominal ? `wariant ${now + 1} z ${lv.length}` : `poziom ${now + 1} z ${lv.length}`}">${scale}</span>
       <span class="lw-chev">${ic('chevron-down', 16)}</span></button>
-    <div class="lw-detail" id="d-${id}"${isOpen ? '' : ' hidden'}><ol class="lw-levels" aria-label="${nominal ? 'Warianty' : 'Poziomy'} ustawy ${name}">${lv.map((l, i) => `<li${i === now ? ' aria-current="true"' : ''}${i === next ? ' class="is-next"' : ''}><b>${l}${i === now ? ' (teraz)' : i === next ? ' (zapowiedź)' : ''}</b>${eff[i]}</li>`).join('')}</ol>
+    <div class="lw-detail" id="d-${id}"${isOpen ? '' : ' hidden'}><ol class="lw-levels" aria-label="${bin ? lv[now] : nominal ? 'Warianty' : 'Poziomy'} ustawy ${name}">${lv.map((l, i) => `<li${i === now ? ' aria-current="true"' : ''}${i === next ? ' class="is-next"' : ''}><b>${l}${i === now ? ' (teraz)' : i === next ? ' (zapowiedź)' : ''}</b>${eff[i]}</li>`).join('')}</ol>
       ${WHO[id] ? `<dl class="lw-who"><dt>${BY[id] ? 'Program' : 'Chcą zmiany'}</dt><dd>${WHO[id][0]}</dd><dt>${BY[id] ? 'Reguła' : 'Przeciw'}</dt><dd>${WHO[id][1]}</dd><dt>Ostatnia zmiana</dt><dd>${WHO[id][2]}</dd>${BY[id] ? `<dt>Gdzie</dt><dd><a href="#" style="color:var(--color-text-primary)">Gospodarka → Przegląd → ${BY[id]}</a></dd>` : ''}</dl>` : ''}
       ${next !== null ? '<p class="lw-meta">Rynek już reaguje na zapowiedź: kurs zmienia się przy ogłoszeniu, nie w dniu wejścia ustawy w życie.</p>' : ''}</div></li>`;
 }
 G.push(['Polityki ministerstw', [['infrastructure', 'Finansowanie infrastruktury', 'budownictwo', ['Porzucenie', 'Łatanie dziur', 'Utrzymanie', 'Rozbudowa', 'Autostrady na wczoraj'], 2, null, false, ['brak wydatków, szybkie zużycie', '1% wpływów, zużycie 3,5% na rok', '2% wpływów, zużycie 2% na rok', '3% wpływów, zużycie 1% na rok', '4,5% wpływów, zużycie 0,5% na rok'], 1]]]);
+G[G.length - 1][1].push(['defense', 'Wydatki na obronę', 'sektor-obronnosc', ['minimalny', 'umiarkowany', 'standardowy', 'wysoki', 'bardzo wysoki'], 1, null, false, ['1,5% wpływów', '2,0% wpływów', '2,5% wpływów, zamówienia obronne', '3,0% wpływów, więcej zamówień', '3,5% wpływów, najwięcej zamówień'], 1]);
+/* 0.19.1a A5: polityki sektorowe — 2 poziomy (wyłączona, włączona), zapowiedź kwartał wcześniej jak w ustawach; na starcie wszystkie wyłączone */
+const sp = (id, name, icon, eff, now = 0, next = null, ch = 0) => [id, name, icon, ['wyłączona', 'włączona'], now, next, false, ['bez skutku', eff], ch];
+G.push(['Polityki sektorowe', [
+  sp('sugarTax', 'Podatek cukrowy', 'sektor-zywnosc', 'Żywność −1 pp marży, Medycyna +0,3 pp'),
+  sp('alcoholDuty', 'Akcyza na alkohol', 'sektor-dobra-konsumpcyjne', 'Alkohole −1,5 pp marży'),
+  sp('farmSubsidy', 'Dopłaty rolnicze', 'surowiec-grain', 'Rolnictwo +1 pp marży'),
+  sp('rndRelief', 'Ulga B+R', 'badania', 'Badania i Technologia +0,8 pp marży', 1, null, 1),
+  sp('bankTax', 'Podatek bankowy', 'sektor-bankowosc', 'Bankowość −1 pp marży', 0, 1),
+  sp('digitalTax', 'Podatek cyfrowy', 'sektor-technologia', 'Technologia, Media, Gaming −0,7 pp marży'),
+  sp('evSubsidy', 'Dopłaty do aut elektrycznych', 'prad', 'Motoryzacja +0,6 pp marży'),
+  sp('housingRelief', 'Ulga mieszkaniowa', 'sektor-nieruchomosci', 'Budowlany i Nieruchomości +0,6 pp marży')]]);
 const SHORT = ['minWage', 'benefits', 'climatePolicy', 'infrastructure'];
 function draw() { document.getElementById('laws').innerHTML = G.map(([g, list]) => `<section class="lw-grp" aria-label="${g}"><h3>${g}</h3><ul class="lw">${list.map(row).join('')}</ul></section>`).join('');
   document.getElementById('short').innerHTML = `<ul class="lw">${G.flatMap(g => g[1]).filter(l => SHORT.includes(l[0])).map(l => row(l).replace(new RegExp(`"d-${l[0]}"`, 'g'), `"ds-${l[0]}"`).replace(`data-id="${l[0]}"`, `data-id="${l[0]}" data-short="1"`)).join('')}</ul>`; }
