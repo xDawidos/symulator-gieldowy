@@ -2360,7 +2360,7 @@ group('Makroekonomia (0.10.2 M1)', () => {
         a.isStateOwned = true; a.stateOwnershipPct = 0.6;
         governmentTreasury = 1e9;
         const first = triggerStateCompanyEventCycle();
-        assert(first && macro.recentEvents[0] === first.id, 'zdarzenie');
+        assert(first && macro.recentEvents.includes(first.id), 'zdarzenie');
         const pool = STATE_COMPANY_EVENTS.filter(e => e.type === first.type);
         const next = pickMacroEvent(pool);
         assert(next.id !== first.id, 'bez powtórki');
@@ -18597,4 +18597,13 @@ group('0.19.1a A6 Nepotyzm 2–4', () => {
         const s = getRecord('player').suspicion, tr = playerFund.trust; assertEq(triggerNepotismScandal('test'), 4); assertEq(getSkillLevel('nepotism'), 3); assertNear(getRecord('player').suspicion - s, 20, 'podejrzenia', 1e-9); assertNear(tr - playerFund.trust, 5, 'zaufanie', 1e-9); assertEq(getNepotismState().lost.level, 4);
         assertNear(getNepotismRisk(0.04), 0.04, 'bez przychylności', 1e-9); macro.election.favor = { sign: 1, quartersLeft: 4 }; assertNear(getNepotismRisk(0.04), 0.028, 'z przychylnością', 1e-9);
     }));
+    test('poziom 3: zapowiedź ustawy znana przed announceLawChange, plany ministerstw i zdarzenie spółek państwowych zgodne z późniejszymi', worldN((c, d) => {
+        society.laws.sugarTax = 0; society.lawTimer = 2; society.plannedLaw = null; macro.election.ruling = 'social'; macro.election.coalition = null; const real = announceLawChange, seen = []; announceLawChange = (law, delta) => seen.push([law, delta]);
+        try { society.lawTimer = 1; planNextLaw(); society.plannedLaw = { party: 'social', law: 'sugarTax', delta: 1, q: macro.quarter }; const info = getNepotismInfo(); assertEq(info.law.law, 'sugarTax'); assertEq(seen.length, 0, 'przed ogłoszeniem');
+            assert(isNepotismInfoAbout(info, d) && !isNepotismInfoAbout({ ...info, event: null }, c), 'czego dotyczy'); const next = macro.nextStateEvent; assert(next, 'zdarzenie'); const ev = triggerStateCompanyEventCycle(); assertEq(ev.id, next, 'to samo zdarzenie');
+            processNepotismQuarterly(); noteNepotismTrade('NED'); assertEq(getNepotismState().traded, 'NED'); rnd(0.001, processNepotismQuarterly); assertEq(getSkillLevel('nepotism'), 3, 'afera 2% przy handlu');
+            const body = getNepotismMailBody(info); assert(/Podatek cukrowy/.test(body) && /Spółki państwowe/.test(body) && !/\p{Extended_Pictographic}/u.test(body), 'mail');
+        } finally { announceLawChange = real; }
+    }));
+    test('limit 3 maili politycznych na kwartał', worldN(() => { for (const k in politicalMailLog) delete politicalMailLog[k]; let n = 0; for (let i = 0; i < 6; i++) if (politicalMail({ sender: CORPORATION_SENDER, subject: 't', body: 't', importance: 2 })) n++; assertEq(n, 3); }));
 });

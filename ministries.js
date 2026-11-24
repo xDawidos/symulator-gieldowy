@@ -368,6 +368,7 @@ function revealBotLobby(stock) {
 // ---------------------------------------------------------------------------------
 // A6: nepotyzm 2–4 (stan: playerProfile.nepotism)
 // ---------------------------------------------------------------------------------
+const NEPOTISM_INFO_RISK = 0.02;
 const NEPOTISM_RULES = { yearQ: 4, saleMax: 0.03, discount: 0.02, consent: { 1: 0.6, 0: 0.3, '-1': 0.1 }, saleRisk: 0.04, favorRisk: 0.7, suspicion: 20, trust: 5 };
 function getNepotismState() { return playerProfile ? (playerProfile.nepotism = playerProfile.nepotism || {}) : {}; }
 const getNepotismConsent = () => NEPOTISM_RULES.consent[getPoliticalFavor()] ?? NEPOTISM_RULES.consent[0];
@@ -414,4 +415,52 @@ function triggerNepotismScandal(why) {
     logEvent(`Afera nepotyzmu: media opisują znajomości Twojego funduszu w rządzie (${why}). Podejrzenia KNF +${NEPOTISM_RULES.suspicion}, zaufanie klientów −${NEPOTISM_RULES.trust}, Nepotyzm spada do poziomu ${lost - 1}.`, 'error');
     addMail({ sender: 'FLESZ', subject: 'Afera nepotyzmu', body: `Znajomości funduszu ${playerProfile?.fundName || ''} w rządzie wyszły na jaw (${why}). KNF przygląda się uważniej.`, importance: 3 });
     return lost;
+}
+
+/** Poufne informacje (poziom 3): planowana ustawa, plany ministerstw i najbliższe zdarzenie spółek państwowych. */
+function getNepotismInfo() {
+    if (!macro.nextStateEvent) macro.nextStateEvent = pickStateCompanyEvent()?.id || null;
+    const plan = society.plannedLaw, law = plan?.law && isPlannedLawValid(plan) ? { ...plan, name: SOCIAL_LAWS[plan.law].name, to: (Number(society.laws[plan.law]) || 0) + plan.delta } : null;
+    const infra = getMinistry('infra'), def = getMinistry('defense'), event = STATE_COMPANY_EVENTS.find(e => e.id === macro.nextStateEvent) || null;
+    return { q: macro.quarter, law, infra: infra.plan.filter(p => p.q > macro.quarter).map(p => ({ ...p })), infraLevel: infra.level, defense: { level: def.level, next: def.level + Math.sign(getDefenseProgramLevel() - def.level) }, event: event ? { id: event.id, text: event.text, type: event.type, sectors: event.sectors || null } : null };
+}
+/** Czy informacja dotyczy spółki: sektory planowanej ustawy albo spółki państwowe ze zdarzenia. */
+function isNepotismInfoAbout(info, stock) {
+    if (!info || !stock) return false;
+    const sectors = info.law ? Object.keys(SECTOR_POLICIES[info.law.law]?.effects || LAW_ANNOUNCEMENT_EFFECTS[info.law.law]?.[1] || {}) : [];
+    if (sectors.includes(getMainSector(stock)) || sectors.includes(getMainSubsector(stock))) return true;
+    return Boolean(info.event && stock.isStateOwned && (!info.event.sectors || info.event.sectors.includes(getMainSector(stock))));
+}
+function noteNepotismTrade(symbol) {
+    const st = playerProfile?.nepotism;
+    if (!st?.info || macro.quarter - st.info.q > 1 || getSkillLevel('nepotism') < 3) return;
+    if (isNepotismInfoAbout(st.info, stocks.find(s => s.symbol === symbol))) st.traded = symbol;
+}
+function getNepotismMailBody(info) {
+    const parts = [info.law ? `Zapowiedź ustawy: ${info.law.name} (${describeLawLevel(info.law.law)} → ${describeLawLevel(info.law.law, info.law.to)}).` : 'Ustawy: brak zapowiedzi.',
+        `Ministerstwa: ${info.infra.length ? info.infra.map(p => `${INFRA_TYPES[p.type].name}, ${formatQuarterDate(p.q)}`).join('; ') : 'brak nowych inwestycji'}; obrona: ${MINISTRIES.defense.levels[info.defense.next]}.`,
+        info.event ? `Spółki państwowe: ${info.event.text}` : 'Spółki państwowe: brak zapowiedzi.'];
+    return parts.join('\n\n');
+}
+function processNepotismQuarterly() {
+    if (!playerProfile || getSkillLevel('nepotism') < 3) return null;
+    const st = getNepotismState();
+    if (st.traded) {
+        const symbol = st.traded;
+        st.traded = null;
+        if (Math.random() < getNepotismRisk(NEPOTISM_INFO_RISK)) { triggerNepotismScandal(`handel akcjami ${symbol} przed decyzją rządu`); if (getSkillLevel('nepotism') < 3) return null; }
+    }
+    st.info = getNepotismInfo();
+    politicalMail({ sender: CORPORATION_SENDER, subject: 'Szwagier w ministerstwie', body: getNepotismMailBody(st.info), importance: 2, action: { type: 'insider' } });
+    return st.info;
+}
+/** Wspólny limit maili politycznych: 3 na kwartał (H9), nadmiar zostaje w dzienniku. */
+const POLITICAL_MAIL_LIMIT = 3;
+const politicalMailLog = {};
+function politicalMail(mail) {
+    const q = macro.quarter;
+    if ((politicalMailLog[q] || 0) >= POLITICAL_MAIL_LIMIT) return null;
+    const sent = addMail(mail);
+    if (sent) politicalMailLog[q] = (politicalMailLog[q] || 0) + 1;
+    return sent;
 }

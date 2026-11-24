@@ -205,7 +205,8 @@ const skills = {
         unlockedLevel: 0,
         levels: [
             { level: 1, name: 'Znajomości', cost: 1200, description: 'Dostęp do akcji spółek Skarbu Państwa.' },
-            { level: 2, name: 'Sugestia sprzedaży', cost: 3500, risk: 4, description: 'Raz na rok prosisz spółkę państwową o sprzedaż do 3% akcji z pakietu Skarbu Państwa. Druga kampania lobbingu naraz.' }
+            { level: 2, name: 'Sugestia sprzedaży', cost: 3500, risk: 4, description: 'Raz na rok prosisz spółkę państwową o sprzedaż do 3% akcji z pakietu Skarbu Państwa. Druga kampania lobbingu naraz.' },
+            { level: 3, name: 'Poufne informacje', cost: 8000, risk: 2, description: 'Kwartał wcześniej: zapowiedź ustawy, plany ministerstw i najbliższe zdarzenie spółek państwowych.' }
         ]
     },
     'startupInvestor': {
@@ -286,6 +287,7 @@ function getNextSkillLevelInfo(skillId) {
 function buyStock(symbol, quantity) {
     quantity = Math.floor(Number(quantity));
     if (!(quantity > 0)) return;
+    if (typeof noteNepotismTrade === 'function') noteNepotismTrade(symbol); // 0.19.1a A6
     // 0.15 H4: Blokada transakcji podczas zadziałania bezpiecznika giełdowego
     if (typeof isMarketHalted === 'function' && isMarketHalted()) {
         showToast('Handel wstrzymany — zadziałał bezpiecznik giełdowy!', 'error');
@@ -387,6 +389,7 @@ function buyStock(symbol, quantity) {
 
 
 function sellStock(symbol, quantity) {
+    if (typeof noteNepotismTrade === 'function') noteNepotismTrade(symbol); // 0.19.1a A6
     quantity = Math.floor(Number(quantity));
     if (!(quantity > 0)) return;
     // 0.15 H4: Blokada transakcji podczas zadziałania bezpiecznika giełdowego

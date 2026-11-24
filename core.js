@@ -5257,12 +5257,17 @@ const STATE_COMPANY_EVENTS = [
 ];
 
 /** Zdarzenie spółek państwowych (pozytywne częściej, gdy rządzi Blok Państwowy). */
+function pickStateCompanyEvent() {
+    const positiveChance = 0.5 + getRulingParty().stateMood * 5 + (macro.election.campaign ? 0.1 : 0);
+    return pickMacroEvent(STATE_COMPANY_EVENTS.filter(e => (e.type === 'positive') === (Math.random() < positiveChance)));
+}
 function triggerStateCompanyEventCycle() {
     const companies = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType);
     if (!companies.length) return null;
-    const positiveChance = 0.5 + getRulingParty().stateMood * 5 + (macro.election.campaign ? 0.1 : 0);
-    const event = pickMacroEvent(STATE_COMPANY_EVENTS.filter(e => (e.type === 'positive') === (Math.random() < positiveChance)));
+    const event = STATE_COMPANY_EVENTS.find(e => e.id === macro.nextStateEvent) || pickStateCompanyEvent();
+    macro.nextStateEvent = null;
     if (!event) return null;
+    macro.nextStateEvent = pickStateCompanyEvent()?.id || null; // 0.19.1a A6: następne zdarzenie znane z wyprzedzeniem
     const targets = event.sectors ? companies.filter(s => s.sector?.some(sec => event.sectors.includes(sec))) : companies;
     for (const stock of targets.length ? targets : companies) {
         applyPriceEffect(stock.symbol, event.price * getRandomInRange(0.7, 1.3), event.type, 'market');
@@ -5996,6 +6001,16 @@ function pickWithLobby(options) {
     for (const o of pool) { r -= o.w; if (r < 0) return [o.law, o.delta]; }
     return pool.length ? [pool[pool.length - 1].law, pool[pool.length - 1].delta] : null;
 }
+/** Plan zmiany ustawy na następny kwartał (85% szans); po zmianie rządu plan przepada. */
+function planNextLaw() {
+    const party = getLawMakingParty(true), change = Math.random() < 0.85 ? pickLawChange(party) : null;
+    society.plannedLaw = { party, law: change ? change[0] : null, delta: change ? change[1] : 0, q: macro.quarter };
+    return society.plannedLaw;
+}
+function isPlannedLawValid(plan) {
+    const to = (Number(society.laws[plan.law]) || 0) + plan.delta;
+    return isPartyInPower(plan.party) && !isLawBlockedByCoalition() && Boolean(SOCIAL_LAWS[plan.law]) && to >= 0 && to < SOCIAL_LAWS[plan.law].levels.length && !(plan.law === 'tenderThreshold' && to > getTenderThresholdKnfCap());
+}
 const isLawBlockedByCoalition = () => macro?.election?.coalition?.partner === 'anarch'; // A1: anarchiści w koalicji blokują zmiany ustaw
 function pickLawChange(partyId = getLawMakingParty()) {
     if (isLawBlockedByCoalition()) return null;
@@ -6205,13 +6220,16 @@ function advanceSocialPolicy() {
     }
     if (typeof processLobbyQuarterly === 'function') processLobbyQuarterly(); // 0.19.1a A5, A14
     society.lawTimer--;
+    // 0.19.1a A6: rząd wybiera ustawę kwartał przed zapowiedzią (poufna informacja z Nepotyzmu 3)
+    if (society.lawTimer <= 1 && !society.plannedLaw) planNextLaw();
     if (society.lawTimer <= 0) {
         society.lawTimer = 4;
-        const party = getLawMakingParty(true);
-        const change = !society.pendingLaw && Math.random() < 0.85 ? pickLawChange(party) : null;
-        if (change) announceLawChange(change[0], change[1], party);
+        const plan = society.plannedLaw;
+        society.plannedLaw = null;
+        if (plan?.law && !society.pendingLaw && isPlannedLawValid(plan)) announceLawChange(plan.law, plan.delta, plan.party);
     }
     updateBudgetBalance();
+    if (typeof processNepotismQuarterly === 'function') processNepotismQuarterly(); // 0.19.1a A6
 }
 
 // ---------------------------------------------------------------------------------
