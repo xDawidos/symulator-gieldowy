@@ -29,8 +29,8 @@ const LEGACY_SAVE_KEYS = ['gra_inwestycyjna_dawid_save_v2', 'gra_inwestycyjna_da
 // v13: społeczeństwo i rynek pracy (society, stock.workforce, trzecia partia). Starsze zapisy: kraj od zera,
 // zatrudnienie według giełdy, polityka według cech prezesa, związki tylko w spółkach państwowych (30%).
 // v16: waluty i kantor (kursy, gotówka w walutach), kwity depozytowe GDR. Zapis v15 migruje: kursy startowe, bez walut i GDR.
-const SAVE_FORMAT_VERSION = 26; // 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
-const SUPPORTED_SAVE_VERSIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+const SAVE_FORMAT_VERSION = 27; // 0.19.1a: macro.election.parties, dropWatch, donations według id (A1); kolejne części dopisują: society.ministries (A2, A10), laws.emissionTrading i society.ets (A3, A11), sectorPolicies, playerProfile.lobby (A5), playerProfile.nepotism (A6), stock.shady (A12), countryState[id].pol (A8); v26 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
+const SUPPORTED_SAVE_VERSIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 
 let lastSaveReport = null;
 let saveDisabledUntilReload = false;
@@ -2076,8 +2076,8 @@ function createNewWorld() {
     // i struktura własności (pakiety insiderów).
     economyCycle = createEconomyCycle(getRandomElement(['recovery', 'expansion']));
     macro = createMacroState(); // wskaźniki makro, cykle sektorów, wybory (macro.js)
-    society.greens = Math.random() < GREENS_START_CHANCE; // 0.17.2 E3: Zieloni zamiast Socjaldemokratów
-    syncFourthParty();
+    society.greens = Math.random() < GREENS_START_CHANCE; // 0.17.2 E3: Zieloni na szóstym miejscu zamiast Ligi Wolnej Gospodarki (0.19.1a A1)
+    macro.election.parties = null; ensureParties();
     botRelations = createBotRelations(); // relacje z botami (relations.js)
     oversight = createOversight(); // korupcja i nadzór (oversight.js)
     mafia = createMafia(); // mafia (mafia.js)

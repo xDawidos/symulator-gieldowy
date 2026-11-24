@@ -1554,6 +1554,22 @@ const PROBE_LONG = `(function () {
     const origFinish = s.finish; s.finish = function () { lastQ = null; try { take(); } catch (e) {} const r = origFinish.apply(this, arguments); r.plong = L; return r; };
 })();`;
 
+// 0.19.1a A0: sonda polityki — co kwartał partia rządząca i koalicjant, skład sceny, poziom infrastruktury, udział obronny, zanieczyszczenie, ustawy; pola ministerstw/ETS dopisują kolejne części. Wynik: pole politics.
+const PROBE_POLITICS = `(function () {
+    const s = window.__sim, T = s.politics = { q: [] };
+    const take = () => {
+        const el = macro.election || {}, soc = typeof society === 'object' ? society : null, en = soc?.energy || {};
+        const party = typeof getRulingParty === 'function' ? getRulingParty() : null;
+        const min = soc?.ministries || null, ets = soc?.ets || null;
+        T.q.push({ q: macro.quarter, r: el.ruling || null, c: el.coalition?.partner || null, parties: (el.parties || (typeof PARTY_IDS !== 'undefined' ? PARTY_IDS : [])).slice(),
+            infra: min?.infra ? min.infra.level : soc?.laws?.infrastructure ?? null, def: typeof getDefenseShare === 'function' ? getDefenseShare() : (party?.defenseShare ?? null), defLevel: min?.defense?.level ?? null,
+            pol: en.pollution ?? null, eco: en.pressure ?? null, ets: soc?.laws?.emissionTrading ?? null, etsP: ets ? ets.price : null, etsFake: ets ? ets.fake : null, etsCap: ets ? ets.cap : null,
+            unemp: macro.unemployment, mails: typeof politicalMailLog === 'object' ? politicalMailLog[macro.quarter] || 0 : null });
+    };
+    const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
+    const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.politics = T; return r; };
+})();`;
+
 async function oneRun(index) {
     localStorage.setItem('gra_inwestycyjna_debug_mode', '1');
     localStorage.setItem('gra_inwestycyjna_skip_intro', '1');
@@ -1567,6 +1583,7 @@ async function oneRun(index) {
     w.eval(PROBE_017);
     w.eval(PROBE_018);
     w.eval(PROBE_LONG);
+    w.eval(PROBE_POLITICS);
     const quarterMs = 300000 / SPEED;
     const startQ = w.eval('macro.quarter');
     w.eval('__sim.sample()');

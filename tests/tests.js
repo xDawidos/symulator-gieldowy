@@ -5938,24 +5938,18 @@ group('0.17.2 E3: ustawy i Zieloni', () => {
             assertEq(getEnergyPolicyStability({ power: { type: 'coal' } }), 1, 'węgiel');
         });
     });
-    test('Zieloni: stary zapis zostaje przy Socjaldemokratach, zamiana tylko poza rządem i przy zanieczyszczeniu', () => {
-        const greens = society.greens, ruling = macro.election.ruling, coalition = macro.election.coalition;
+    test('Zieloni: wchodzą przy zanieczyszczeniu na miejsce najsłabszej partii spoza rdzenia i rządu (0.19.1a A1)', () => {
+        const greens = society.greens, saved = JSON.parse(JSON.stringify(macro.election));
         try {
-            delete society.greens; ensureSocietyState();
-            assertEq(getFourthParty(), 'social', 'stary zapis');
-            assert(!maybeSwapGreens(90, 0), 'stary zapis bez zamiany');
-            society.greens = false; macro.election.ruling = 'social'; macro.election.coalition = null;
-            assert(!maybeSwapGreens(90, 0), 'socjaldemokraci rządzą');
-            macro.election.ruling = 'market';
+            society.greens = false; macro.election.ruling = 'market'; macro.election.coalition = null;
+            macro.election.parties = ['people', 'state', 'market', 'social', 'tech', 'libert']; ensureParties();
             assert(!maybeSwapGreens(10, 0), 'czysto');
-            assert(maybeSwapGreens(90, 0) && getFourthParty() === 'green', 'zamiana');
+            assert(maybeSwapGreens(90, 0) && PARTY_IDS.includes('green') && PARTY_IDS.length === 6, 'zamiana');
+            assert(['people', 'state', 'market'].every(id => PARTY_IDS.includes(id)), 'rdzeń zostaje');
+            assert(!maybeSwapGreens(90, 0), 'drugi raz nie');
             const support = computePartySupport(false);
-            assert(support.green > 0 && support.social === undefined, 'poparcie Zielonych');
-            assert(resolveElection(support).winner, 'wybory działają');
-        } finally {
-            if (greens === undefined) delete society.greens; else society.greens = greens;
-            macro.election.ruling = ruling; macro.election.coalition = coalition; syncFourthParty();
-        }
+            assert(support.green > 0 && resolveElection(support).winner, 'poparcie Zielonych, wybory działają');
+        } finally { if (greens === undefined) delete society.greens; else society.greens = greens; macro.election = saved; ensureParties(); }
     });
 });
 
@@ -6177,7 +6171,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 26, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 27, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -9672,8 +9666,8 @@ group('0.15.1: Sztuka przejęć (arbitraż, oferty, due diligence, pakiety, wezw
     test('Socjaldemokraci: 4. partia, głosy biednych, program — progi CIT i ustawa antymonopolowa', () => {
         world();
         assert(RULING_PARTIES.social && PARTY_IDS.includes('social') && PARTY_COLORS.social, 'partia, lista, kolor');
-        for (const [cls, row] of Object.entries(CLASS_VOTE)) assert(row.length === 4 && row.reduce((s, v) => s + v, 0) === 100, `${cls}: 4 partie, suma 100`);
-        assert(CLASS_VOTE.poor[3] > CLASS_VOTE.rich[3] && CLASS_VOTE.poor[3] > CLASS_VOTE.poor[2], 'biedni głosują na Socjaldemokratów');
+        for (const [cls, row] of Object.entries(CLASS_VOTE)) assert(row.people + row.state + row.market + row.social === 100, `${cls}: 4 dawne partie, suma 100`);
+        assert(CLASS_VOTE.poor.social > CLASS_VOTE.rich.social && CLASS_VOTE.poor.social > CLASS_VOTE.poor.market, 'biedni głosują na Socjaldemokratów');
         const support = computePartySupport(false);
         assertNear(PARTY_IDS.reduce((s, id) => s + support[id], 0), 100, 'poparcie sumuje się do 100', 1e-6);
         for (let i = 0; i < 100; i++) { const c = pickLawChange('social'); assert(!c || ['corpTaxBrackets', 'antitrust', 'benefits', 'tenderThreshold', 'energySuppliers', 'climatePolicy'].includes(c[0]), `program: ${c && c[0]}`); }
@@ -14557,7 +14551,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 26, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 27, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15055,7 +15049,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 26); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 27); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -17920,14 +17914,14 @@ group('0.18.6 Porządki', () => {
         } finally { runEnergyEvent = saved; Math.random = realRandom; }
         assert(runs.length === 1, `tylko przy presji 100 zdarzenie przy losowaniu 1,5 × szansy (${runs})`);
         // Zieloni: przy presji ≥ 60 wchodzą od zanieczyszczenia 50
-        const savedSoc = { greens: society.greens, energy: society.energy, ruling: macro.election?.ruling, partner: macro.election?.coalition };
+        const savedSoc = { greens: society.greens, energy: society.energy, election: JSON.parse(JSON.stringify(macro.election)) };
         try {
-            society.greens = false; macro.election.ruling = 'liberal'; macro.election.coalition = null;
+            society.greens = false; macro.election.parties = null; macro.election.ruling = 'market'; macro.election.coalition = null; ensureParties();
             society.energy = { pollution: 52, pressure: 10, stats: {} };
             assert(!maybeSwapGreens(52, 0.1), 'bez presji: próg 60');
             society.energy.pressure = 65; society.greens = false;
             assert(maybeSwapGreens(52, 0.4), 'presja 65: wchodzą od 50, szansa 50%');
-        } finally { society.greens = savedSoc.greens; society.energy = savedSoc.energy; macro.election.ruling = savedSoc.ruling; macro.election.coalition = savedSoc.partner; if (typeof syncFourthParty === 'function') syncFourthParty(); }
+        } finally { society.greens = savedSoc.greens; society.energy = savedSoc.energy; macro.election = savedSoc.election; ensureParties(); }
     });
     test('O4 (U2): linia kryzysu nie rusza przed 10 kw. spokoju, po 10 kw. tak; szoki zewnętrzne także w bessie, Czarny czwartek przy dystrybucji z premią > 15%', () => {
         resetWorld([makeCompany('AAA', { sector: ['Technologia'] }), makeCompany('BBB', { sector: ['Turystyka'] })]);
@@ -18373,5 +18367,57 @@ group('0.19.1a AP Poprawki z gry', () => {
         playerFund.clients.push({ type: 'ethical', units: 1, satisfaction: 50 });
         assert(/Klienci etyczni patrzą/.test(renderEthicalFundCard()), 'z klientem etycznym uwaga jest');
         playerFund.clients.pop();
+    });
+});
+
+group('0.19.1a A1 Scena polityczna', () => {
+    const scene = fn => { const greens = society.greens, el = JSON.parse(JSON.stringify(macro.election)), un = macro.unemployment, soc = JSON.stringify(society.budget || {}), cor = oversight.corruption, ed = society.education; try { society.greens = false; macro.election.parties = null; macro.election.ruling = 'market'; macro.election.coalition = null; macro.election.dropWatch = {}; ensureParties(); fn(macro.election); } finally { society.greens = greens; macro.election = el; macro.unemployment = un; society.budget = JSON.parse(soc); oversight.corruption = cor; society.education = ed; ensureParties(); } };
+    const flat = v => Object.fromEntries(PARTY_IDS.map(id => [id, v[id] ?? 15]));
+    test('start: 6 partii, 9 typów w puli, technokraci 6–9% i liga 4–6% poparcia, każda z programem ekonomicznym i kolorem', () => scene(e => {
+        assertEq(e.parties.length, 6); assertEq(Object.keys(RULING_PARTIES).length, 9);
+        for (const [id, p] of Object.entries(RULING_PARTIES)) { assert(p.type && p.icon && p.econ && TRADE_LABELS[p.econ.trade] && [-1, 0, 1].includes(p.econ.bank) && PARTY_COLORS[id] && PARTY_PROGRAMS[id], id); for (const x of [...p.econ.like, ...p.econ.dislike]) assert(SECTORS[x] || Object.values(SECTORS).some(sec => sec.subsectors?.[x]), `sektor programu: ${x}`); }
+        const cls = society.classes; society.classes = Object.fromEntries(SOCIETY_CLASSES.map(c => [c.id, c.start]));
+        try { const s = getClassBasedSupport(); assert(s.tech >= 6 && s.tech <= 9 && s.libert >= 4 && s.libert <= 6, `tech ${s.tech}, libert ${s.libert}`); } finally { society.classes = cls; }
+    }));
+    test('wyjście po 2 wyborach < 5%: nie z rządu, nie z rdzenia; najwyżej 1 zmiana na wybory', () => scene(e => {
+        society.education = 10; macro.unemployment = 0.04; society.budget.deficitQuarters = 0; oversight.corruption = 10;
+        e.coalition = { partner: 'tech', weights: {} };
+        const low = { ...flat({}), libert: 3, social: 3, tech: 3, people: 3 };
+        updatePartyScene(low); assertEq(e.parties.length, 6, 'raz poniżej progu nic nie zmienia'); assertEq(e.dropWatch.libert, 1);
+        updatePartyScene(low); assertEq(e.parties.length, 5, 'jedna partia wypada'); assert(PARTY_IDS.includes('tech') && PARTY_IDS.includes('people'), 'rząd i rdzeń zostają');
+        assert(e.lastChange && e.lastChange.out && !PARTY_IDS.includes(e.lastChange.out), 'wpis zmiany');
+        updatePartyScene({ ...low, social: 9, libert: 9 }); assert(!e.dropWatch.social, 'powrót nad próg zeruje licznik');
+    }));
+    test('wejście na wolne miejsce: komuniści przy bezrobociu ≥ 10%; bez warunku miejsce zostaje wolne', () => scene(e => {
+        society.education = 10; society.budget.deficitQuarters = 0; oversight.corruption = 10; macro.unemployment = 0.05;
+        replaceParty('libert', null, {}); const phase = economyCycle.phase, line = crisisLine, en = society.energy; economyCycle.phase = 'expansion'; crisisLine = null; society.energy = null;
+        try {
+            updatePartyScene(flat({})); assertEq(e.parties.length, 5, 'bez warunku nikt nie wchodzi');
+            macro.unemployment = 0.10; replaceParty('social', 'anarch', {}); replaceParty('anarch', null, {}); e.parties.push('social'); syncParties();
+            updatePartyScene(flat({})); assert(PARTY_IDS.includes('commie'), 'komuniści'); assertEq(e.parties.length, 6);
+        } finally { economyCycle.phase = phase; crisisLine = line; society.energy = en; }
+    }));
+    test('anarchiści: najwyżej 8% poparcia, nie rządzą, w koalicji blokują ustawy', () => scene(e => {
+        e.parties = ['people', 'state', 'market', 'social', 'tech', 'anarch']; syncParties();
+        e.donations = { anarch: getFundAssets() }; assert(computePartySupport(false).anarch <= 8 + 1e-6, 'limit'); e.donations = {};
+        const r = resolveElection({ people: 10, state: 10, market: 20, social: 10, tech: 10, anarch: 40 }); assertEq(r.winner, 'market'); assertEq(r.coalition.partner, 'anarch');
+        e.coalition = r.coalition; assertEq(pickLawChange('market'), null, 'blokada');
+    }));
+    test('program ekonomiczny: średnia premia rynku 0 ± 0,1%, lubiany sektor wyżej, bank ±0,25 pp', () => scene(e => {
+        const list = [makeCompany('EA', { sector: ['Finanse'] }), makeCompany('EB', { sector: ['Żywność'] }), makeCompany('EC', { sector: ['Technologia'] }), makeCompany('ED', { sector: ['Chemia'] })];
+        resetWorld(list);
+        for (const id of Object.keys(RULING_PARTIES)) { e.ruling = id; let cap = 0, sum = 0; for (const s of list) { const c = s.price * s.totalShares; cap += c; sum += c * getPartySectorPremium(s); } assert(Math.abs(sum / cap) < 1e-9, id); }
+        e.ruling = 'market'; assert(getPartySectorPremium(list[0]) > getPartySectorPremium(list[1]), 'Finanse nad Żywnością'); assertEq(getPartyBankStance(), 0);
+        const t0 = getTaylorRate(); e.ruling = 'state'; assertNear(t0 - getTaylorRate(), 0.0025, 'gołębi', 1e-6);
+    }));
+    test('migracja v26: 4 dawne partie → 6, partia rządząca zostaje, każda z 5 dawnych partii u władzy', () => {
+        const snap = JSON.stringify(macro.election), g = society.greens;
+        try {
+            for (const id of ['market', 'state', 'people', 'social', 'green']) {
+                society.greens = id === 'green'; macro.election = { quartersLeft: 5, ruling: id, coalition: null, campaign: true, donations: { market: 5, state: 0, people: 0, social: 0 } };
+                ensureMacroState(); ensureSocietyState();
+                assertEq(macro.election.parties.length, 6, id); assert(macro.election.parties.includes(id) && macro.election.parties.includes('tech') && macro.election.parties.includes(id === 'green' ? 'green' : 'libert'), id); assertEq(macro.election.donations.market, 5);
+            }
+        } finally { macro.election = JSON.parse(snap); society.greens = g; ensureParties(); }
     });
 });

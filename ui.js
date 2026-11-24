@@ -9548,7 +9548,7 @@ function dismissNotification(id) {
 // =================================================================================
 
 const CLASS_COLORS = { poor: '#c2410c', lowerMid: '#d97706', mid: '#16a34a', upperMid: '#0891b2', rich: '#2563eb', veryRich: '#7c3aed' };
-const PARTY_COLORS = { people: '#65a30d', state: '#dc2626', market: '#2563eb', social: '#db2777' };
+const PARTY_COLORS = { people: '#65a30d', state: '#dc2626', market: '#2563eb', social: '#db2777', tech: '#0891b2', green: '#16a34a', libert: '#ca8a04', commie: '#b91c1c', anarch: '#64748b' };
 
 function openCountryPanel() {
     stateTab = 'country';

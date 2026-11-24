@@ -3598,7 +3598,7 @@ function getValuationMultiplier(stock) {
     const cycleMult = 1 + profile.beta * (phaseMult - 1);
     const baseRate = Number(centralBank?.baseInterestRate) || 0.05;
     const rateMult = 1 - profile.rateSens * (baseRate - 0.05) * 4;
-    const sectorMult = typeof getSectorValuationFactor === 'function' ? getSectorValuationFactor(stock) : 1; // cykl sektora (macro.js)
+    const sectorMult = typeof getSectorValuationFactor === 'function' ? getSectorValuationFactor(stock) * (1 + getPartySectorPremium(stock)) : 1; // cykl sektora (macro.js); 0.19.1a A1: program partii, średnia rynku zero
     const interest = typeof getAristocratValuationFactor === 'function' ? getAristocratValuationFactor(stock) : 1; // zainteresowanie arystokratą
     const projects = typeof getSpecialProjectValuation === 'function' ? getSpecialProjectValuation(stock) : 1; // projekty specjalne
     const starMult = stock.marketStar?.type === 'unicorn' ? 1.25 : (stock.marketStar?.type === 'fading_star' ? 0.80 : 1);
@@ -4821,13 +4821,41 @@ const SECTOR_CYCLE_PHASES = {
     trough:  { name: 'Dołek',  icon: '🕳️', adj: -0.001, val: 0.97, next: 'boom',    length: [1, 3] }
 };
 
+// 0.19.1a A1: pula 9 typów, 6 miejsc na scenie (macro.election.parties). `econ` — program ekonomiczny: like/dislike (sektor albo podsektor,
+// premia wyceny ±PARTY_SECTOR_PREMIUM, średnia rynku zero), bank (−1 gołębi, +1 jastrzębi: cel stopy ±0,25 pp), trade (tylko zapis i opis; doktryny czyta 0.19.4).
 const RULING_PARTIES = {
-    market: { name: 'Koalicja Rynkowa', privatization: 1.6, nationalization: 0.5, subsidies: 0.7, stateMood: -0.02, defenseShare: 0.02 },
-    state:  { name: 'Blok Państwowy',   privatization: 0.4, nationalization: 1.6, subsidies: 1.5, stateMood: 0.03, defenseShare: 0.035 },
-    people: { name: 'Ludowcy',          privatization: 0.8, nationalization: 1.0, subsidies: 1.3, stateMood: 0.01, defenseShare: 0.02 }, // 0.13: płaca minimalna, zasiłki, mieszkania
+    market: { name: 'Koalicja Rynkowa', type: 'liberalna', icon: 'rynek', privatization: 1.6, nationalization: 0.5, subsidies: 0.7, stateMood: -0.02, defenseShare: 0.02,
+        econ: { like: ['Finanse', 'Technologia'], dislike: [], bank: 0, trade: 'free' } },
+    state:  { name: 'Blok Państwowy', type: 'centrum', icon: 'panstwo', privatization: 0.4, nationalization: 1.6, subsidies: 1.5, stateMood: 0.03, defenseShare: 0.035,
+        econ: { like: ['Energia', 'Budowlany'], dislike: [], bank: -1, trade: 'mixed' } },
+    people: { name: 'Ludowcy', type: 'populistyczna', icon: 'klienci', privatization: 0.8, nationalization: 1.0, subsidies: 1.3, stateMood: 0.01, defenseShare: 0.02, // 0.13: płaca minimalna, zasiłki, mieszkania
+        econ: { like: ['Żywność', 'Usługi'], dislike: [], bank: -1, trade: 'protect' } },
     // 0.15.1: lubią nacjonalizacje, nie lubią koncernów (ustawa antymonopolowa), wspierają małe firmy (progi CIT)
-    social: { name: 'Socjaldemokraci',  privatization: 0.5, nationalization: 1.4, subsidies: 1.2, stateMood: 0.015, defenseShare: 0.015 }, // 0.17 S6: defenseShare — udział budżetu obronnego w przychodach budżetu
-    green:  { name: 'Zieloni',          privatization: 0.7, nationalization: 1.1, subsidies: 1.4, stateMood: 0.01, defenseShare: 0.015 } // 0.17.2 E3: zamiast Socjaldemokratów (getFourthParty)
+    social: { name: 'Socjaldemokraci', type: 'socjaldemokracja', icon: 'serce', privatization: 0.5, nationalization: 1.4, subsidies: 1.2, stateMood: 0.015, defenseShare: 0.015,
+        econ: { like: ['Medycyna'], dislike: [], bank: 0, trade: 'mixed' } },
+    tech:   { name: 'Partia Ekspertów', type: 'technokraci', icon: 'badania', privatization: 1.1, nationalization: 0.8, subsidies: 1.0, stateMood: 0.005, defenseShare: 0.025,
+        econ: { like: ['Badania', 'Technologia'], dislike: [], bank: 1, trade: 'free' } },
+    green:  { name: 'Zieloni', type: 'Zieloni', icon: 'lisc', privatization: 0.7, nationalization: 1.1, subsidies: 1.4, stateMood: 0.01, defenseShare: 0.015,
+        econ: { like: ['OZE'], dislike: ['Energetyka węglowa'], bank: 0, trade: 'mixed' } },
+    libert: { name: 'Liga Wolnej Gospodarki', type: 'libertariańska', icon: 'lombard', privatization: 1.8, nationalization: 0.3, subsidies: 0.5, stateMood: -0.025, defenseShare: 0.02,
+        econ: { like: ['Finanse'], dislike: [], bank: 1, trade: 'free' } },
+    commie: { name: 'Front Robotniczy', type: 'komunistyczna', icon: 'piesc', privatization: 0.2, nationalization: 2.0, subsidies: 1.6, stateMood: 0.03, defenseShare: 0.03,
+        econ: { like: [], dislike: ['Finanse', 'Nieruchomości'], bank: -1, trade: 'autarky' } },
+    anarch: { name: 'Ruch Bez Władzy', type: 'anarchistyczna', icon: 'blokada', privatization: 1.0, nationalization: 1.0, subsidies: 1.0, stateMood: -0.01, defenseShare: 0.015,
+        econ: { like: [], dislike: [], bank: 0, trade: 'mixed' } }
+};
+const CORE_PARTIES = ['market', 'state', 'people']; // H3: rdzeń sceny, nie wypadają
+const PARTY_SLOTS = 6, PARTY_DROP_SUPPORT = 5, PARTY_DROP_ELECTIONS = 2, ANARCH_SUPPORT_CAP = 8, PARTY_BANK_SHIFT = 0.0025, PARTY_SECTOR_PREMIUM = 0.015;
+const TRADE_LABELS = { free: 'wolny handel', mixed: 'umiarkowany', protect: 'protekcjonizm', autarky: 'autarkia' };
+const BANK_STANCE_LABELS = { '-1': 'gołębi', 0: 'neutralny', 1: 'jastrzębi' };
+/** Warunki wejścia typu z puli na wolne miejsce (sprawdzane na wyborach). „Zaufanie do państwa” ze specyfikacji = poziom życia (brak osobnego wskaźnika). */
+const PARTY_ENTRY = {
+    social: () => economyCycle.phase === 'recession' || macro.unemployment > 0.09,
+    tech: () => (Number(society.education) || 0) >= 60,
+    green: () => (Number(society.energy?.pollution) || 0) >= GREENS_SWAP_POLLUTION,
+    libert: () => (Number(society.budget?.deficitQuarters) || 0) >= 4,
+    commie: () => macro.unemployment >= 0.10 || (typeof crisisLine === 'object' && crisisLine ? CRISIS_STAGES.indexOf(crisisLine.stage) >= 2 : false),
+    anarch: () => (Number(oversight?.corruption) || 0) >= 60 || (typeof getLifeQuality === 'function' && getLifeQuality() < 30)
 };
 
 let macro = createMacroState();
@@ -4842,7 +4870,7 @@ function createMacroState() {
         expectation: { change: 0, label: 'bez zmian' },
         lastDecision: null,
         sectorCycles: createSectorCycles(),
-        election: { quartersLeft: getRandomIntInRange(6, 12), ruling: Math.random() < 0.5 ? 'market' : 'state', campaign: false, donations: { market: 0, state: 0, people: 0, social: 0 }, favor: null, coalition: null, support: null },
+        election: { quartersLeft: getRandomIntInRange(6, 12), ruling: Math.random() < 0.5 ? 'market' : 'state', campaign: false, donations: {}, favor: null, coalition: null, support: null, parties: null, dropWatch: {} },
         recentEvents: [],
         shocks: { inflation: 0 }
     };
@@ -4874,7 +4902,7 @@ function ensureMacroState() {
     macro = { ...fresh, ...(macro || {}) };
     macro.sectorCycles = normalizeSectorCycles(macro.sectorCycles, fresh.sectorCycles);
     macro.election = { ...fresh.election, ...(macro.election || {}) };
-    macro.election.donations = { market: 0, state: 0, people: 0, social: 0, ...(macro.election.donations || {}) };
+    macro.election.donations = { ...(macro.election.donations || {}) };
     macro.shocks = { ...fresh.shocks, ...(macro.shocks || {}) };
     if (!Array.isArray(macro.history)) macro.history = [];
     if (!Array.isArray(macro.recentEvents)) macro.recentEvents = [];
@@ -4906,6 +4934,41 @@ function getSectorCycleAdj(stock) {
 /** Mnożnik wyceny z fazy sektora (boom drożej, spadek taniej). */
 function getSectorValuationFactor(stock) {
     return weightedCycleValue(stock, 'val', 1);
+}
+
+/** Partie programu ekonomicznego: rządząca i koalicjant z wagami (suma 1). */
+function getProgramParties(election = macro?.election) {
+    const main = RULING_PARTIES[election?.ruling] ? election.ruling : 'market', partner = election?.coalition?.partner;
+    if (!RULING_PARTIES[partner]) return [[main, 1]];
+    const a = Number(election.coalition.weights?.[main]) || 1, b = Number(election.coalition.weights?.[partner]) || 1;
+    return [[main, a / (a + b)], [partner, b / (a + b)]];
+}
+function getPartyBankStance() { return getProgramParties().reduce((sum, [id, w]) => sum + w * RULING_PARTIES[id].econ.bank, 0); }
+function getPartySectorRaw(sector, subsector) {
+    let total = 0;
+    for (const [id, w] of getProgramParties()) {
+        const { like, dislike } = RULING_PARTIES[id].econ;
+        total += w * ((like.includes(sector) || like.includes(subsector) ? 1 : 0) - (dislike.includes(sector) || dislike.includes(subsector) ? 1 : 0));
+    }
+    return total * PARTY_SECTOR_PREMIUM;
+}
+let partyPremium = { key: null, mean: 0, raw: {} };
+/** Premia wyceny z programu partii: minus średnia ważona kapitalizacją, odświeżana co kwartał, więc rynek jako całość ma zero. */
+function getPartySectorPremium(stock) {
+    if (!stock || stock.assetType || stock.kind) return 0; // obce spółki (kind) mają własny rząd (A8)
+    const e = macro?.election, key = `${macro?.quarter}:${e?.ruling}:${e?.coalition?.partner}`;
+    const rawOf = x => { const k = getMainSector(x) + '|' + getMainSubsector(x); return partyPremium.raw[k] ?? (partyPremium.raw[k] = getPartySectorRaw(getMainSector(x), getMainSubsector(x))); };
+    if (partyPremium.key !== key) {
+        partyPremium = { key, mean: 0, raw: {} };
+        let cap = 0, sum = 0;
+        for (const x of stocks) {
+            if (x.assetType || x.isBankrupt || !(x.price > 0)) continue;
+            const c = x.price * x.totalShares;
+            cap += c; sum += c * rawOf(x);
+        }
+        if (cap > 0) partyPremium.mean = sum / cap;
+    }
+    return rawOf(stock) - partyPremium.mean;
 }
 
 function advanceSectorCycles() {
@@ -4971,6 +5034,7 @@ function getTaylorRate() {
     let target = macro.inflation + NEUTRAL_REAL_RATE + 0.5 * (macro.inflation - INFLATION_TARGET) - 0.5 * (macro.unemployment - NATURAL_UNEMPLOYMENT);
     if (traits.includes('Jastrząb')) target += 0.005;
     if (traits.includes('Gołąb')) target -= 0.005;
+    target += PARTY_BANK_SHIFT * getPartyBankStance(); // 0.19.1a A1
     return clampValue(target, ...BC_RATE_LIMITS);
 }
 
@@ -5088,7 +5152,7 @@ function supportElectionCampaign(partyId, amount) {
     amount = Math.floor(Number(amount));
     if (!RULING_PARTIES[partyId] || !playerFund) return false;
     if (!election.campaign) { showToast('Darowizny przyjmowane są tylko w trakcie kampanii.', 'warning'); return false; }
-    election.donations = { market: 0, state: 0, people: 0, social: 0, ...(election.donations || {}) };
+    election.donations = { ...(election.donations || {}) };
     const assets = getFundAssets();
     const given = Object.values(election.donations).reduce((sum, value) => sum + (Number(value) || 0), 0);
     if (!(amount >= 100)) { showToast(`Minimalna darowizna: ${formatZl(100, 0)}.`, 'warning'); return false; }
@@ -5106,7 +5170,7 @@ function supportElectionCampaign(partyId, amount) {
 
 function settlePoliticalFavor() {
     const election = macro.election;
-    const d = { market: 0, state: 0, people: 0, social: 0, ...(election.donations || {}) };
+    const d = { ...(election.donations || {}) };
     const total = Object.values(d).reduce((sum, value) => sum + (Number(value) || 0), 0);
     if (total > 0) {
         const backed = Object.keys(d).sort((a, b) => d[b] - d[a])[0];
@@ -5116,7 +5180,7 @@ function settlePoliticalFavor() {
             body: won ? 'Nowa władza pamięta o wsparciu: łagodniejsze kontrole KNF i więcej kontraktów MON dla spółek funduszu przez 2 lata gry.'
                 : 'Wygrani pamiętają, kogo wspierał fundusz: KNF przygląda się uważniej, kontrakty MON omijają spółki funduszu przez 2 lata gry.', importance: 2 });
     }
-    election.donations = { market: 0, state: 0, people: 0, social: 0 };
+    election.donations = {};
 }
 
 /** 0.13: wybory z poparciem liczonym z klas (3 partie), koalicja przy zwycięzcy < 40%. */
@@ -5133,21 +5197,22 @@ function advanceElectionCycle() {
     if (election.quartersLeft > 0) return;
 
     const previous = election.ruling;
-    maybeSwapGreens();
+    const greensIn = maybeSwapGreens();
     const result = resolveElection(computePartySupport(true));
     election.terms = result.winner === previous ? (Number(election.terms) || 1) + 1 : 1;
     election.ruling = result.winner;
     election.coalition = result.coalition;
     election.support = result.support;
     election.history = [...(election.history || []), { quarter: macro.quarter, winner: result.winner, coalition: result.coalition?.partner || null }].slice(-8);
+    const ballot = PARTY_IDS.map(id => `${RULING_PARTIES[id].name} ${formatNumberPl(result.support[id], 0)}%`).join(', ');
+    if (!greensIn) updatePartyScene(result.support);
     const change = previous !== result.winner;
     election.campaign = false;
     election.quartersLeft = ELECTION_INTERVAL_QUARTERS;
     settlePoliticalFavor();
     if (typeof drawEducationPriority === 'function') drawEducationPriority();
     const party = getRulingParty();
-    const results = PARTY_IDS.map(id => `${RULING_PARTIES[id].name} ${formatNumberPl(result.support[id], 0)}%`).join(', ');
-    logEvent(`🗳️ WYBORY: ${change ? `zmiana władzy — wygrywa ${RULING_PARTIES[result.winner].name}` : `${RULING_PARTIES[result.winner].name} utrzymuje władzę`}${result.coalition ? ` (koalicja z: ${RULING_PARTIES[result.coalition.partner].name})` : ''}. Wyniki: ${results}. ${party.nationalization > 1 ? 'Więcej dotacji i nacjonalizacji.' : 'Kurs na prywatyzację i mniej dotacji.'}`, 'state');
+    logEvent(`🗳️ WYBORY: ${change ? `zmiana władzy — wygrywa ${RULING_PARTIES[result.winner].name}` : `${RULING_PARTIES[result.winner].name} utrzymuje władzę`}${result.coalition ? ` (koalicja z: ${RULING_PARTIES[result.coalition.partner].name})` : ''}. Wyniki: ${ballot}. ${party.nationalization > 1 ? 'Więcej dotacji i nacjonalizacji.' : 'Kurs na prywatyzację i mniej dotacji.'}`, 'state');
     if (change) {
         for (const stock of stocks.filter(s => s.isStateOwned && !s.isBankrupt)) {
             applyPriceEffect(stock.symbol, party.stateMood * 2, party.stateMood > 0 ? 'positive' : 'negative', 'market');
@@ -5380,28 +5445,76 @@ const PARTY_PROGRAMS = {
     social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['climatePolicy', 1]], education: 'high', deficit: 'cit' },
     green:  { moves: [['climatePolicy', 1], ['energyPolicy', 4, 'set'], ['antitrust', 1], ['rights', 1], ['benefits', 1]], education: 'high', deficit: 'cit' },
     state:  { moves: [['rights', 1], ['housing', 1], ['tenderThreshold', 1], ['infrastructure', 1], ['energySuppliers', 1], ['energyPolicy', 3, 'set']], education: 'high', deficit: 'cit' },
-    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['infrastructure', 1], ['climatePolicy', -1], ['energyPolicy', 1, 'set']], education: 'medium', deficit: 'cit' }
+    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['infrastructure', 1], ['climatePolicy', -1], ['energyPolicy', 1, 'set']], education: 'medium', deficit: 'cit' },
+    tech:   { moves: [['infrastructure', 1], ['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
+    libert: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1]], education: 'medium', deficit: 'cut' },
+    commie: { moves: [['minWage', 1], ['benefits', 1], ['rights', 1], ['housing', 1], ['corpTaxBrackets', 1], ['antitrust', 1]], education: 'medium', deficit: 'cit' },
+    anarch: { moves: [], education: 'medium', deficit: 'cit' } // w koalicji blokuje zmiany ustaw (isLawBlockedByCoalition)
 };
-// Preferencje wyborcze klas: [Ludowcy, Blok Państwowy, Koalicja Rynkowa].
-const CLASS_VOTE = { poor: [35, 25, 10, 30], lowerMid: [30, 30, 25, 15], mid: [24, 36, 32, 8], upperMid: [14, 35, 46, 5], // 0.17.1 S3: klasa średnia i wyższa średnia mniej za Koalicją Rynkową (struktura klas prawie stała, przewaga z wag 5–6 pp → ok. 3 pp)
-    rich: [5, 20, 72, 3], veryRich: [5, 15, 78, 2] };
-const PARTY_IDS = ['people', 'state', 'market', 'social']; // czwarte miejsce: Socjaldemokraci albo Zieloni (syncFourthParty)
-// 0.17.2 E3: Zieloni. Wagi zamiast kolumny Socjaldemokratów, szansa na start gry, zamiana na wyborach przy wysokim zanieczyszczeniu.
-const GREEN_VOTE = { poor: 14, lowerMid: 14, mid: 14, upperMid: 10, rich: 5, veryRich: 4 };
+// Preferencje wyborcze klas (klasa → partia). Ludowcy, Blok, Koalicja i Socjaldemokraci jak w 0.13–0.17.1 (suma 100);
+// nowe typy dochodzą ponad 100 i przez normalizację zabierają poparcie proporcjonalnie (technokraci ok. 7,5%, libertarianie 5%, komuniści 4%, anarchiści 3%).
+const CLASS_VOTE = {
+    poor:     { people: 35, state: 25, market: 10, social: 30, green: 14, tech: 3,  libert: 3,  commie: 9, anarch: 5 },
+    lowerMid: { people: 30, state: 30, market: 25, social: 15, green: 14, tech: 7,  libert: 4,  commie: 6, anarch: 4 },
+    mid:      { people: 24, state: 36, market: 32, social: 8,  green: 14, tech: 11, libert: 6,  commie: 3, anarch: 3 },
+    upperMid: { people: 14, state: 35, market: 46, social: 5,  green: 10, tech: 14, libert: 8,  commie: 1, anarch: 2 }, // 0.17.1 S3
+    rich:     { people: 5,  state: 20, market: 72, social: 3,  green: 5,  tech: 12, libert: 10, commie: 0, anarch: 1 },
+    veryRich: { people: 5,  state: 15, market: 78, social: 2,  green: 4,  tech: 10, libert: 12, commie: 0, anarch: 1 }
+};
+const PARTY_IDS = ['people', 'state', 'market', 'social', 'tech', 'libert']; // partie na scenie: lustro macro.election.parties (ensureParties)
+// 0.17.2 E3: Zieloni — szansa na miejsce na starcie i wejście na wyborach przy wysokim zanieczyszczeniu.
 const GREENS_START_CHANCE = 0.25, GREENS_SWAP_POLLUTION = 60, GREENS_SWAP_CHANCE = 0.3, GREENS_POLLUTION_SUPPORT = 0.1;
-const getFourthParty = () => PARTY_IDS[3];
-/** Pole society.greens: true po wejściu Zielonych, false w nowej grze bez nich, brak w starych zapisach (Socjaldemokraci na stałe). */
-function syncFourthParty() { PARTY_IDS[3] = society?.greens === true ? 'green' : 'social'; }
-/** Na wyborach: przy wysokim zanieczyszczeniu Zieloni zajmują miejsce Socjaldemokratów poza rządem. */
+/** Scena zgodna z zapisem; brak listy (nowa gra i zapis do v26): 4 dawne partie + Partia Ekspertów + Zieloni albo Liga. */
+function ensureParties() {
+    const e = macro.election, saved = Array.isArray(e.parties) ? [...new Set(e.parties.filter(id => RULING_PARTIES[id]))] : [];
+    if (!saved.length) saved.push('people', 'state', 'market', 'social', 'tech', typeof society === 'object' && society?.greens === true ? 'green' : 'libert');
+    e.parties = saved;
+    for (const id of [e.ruling, e.coalition?.partner]) if (RULING_PARTIES[id] && !saved.includes(id)) saved.push(id);
+    if (!e.dropWatch || typeof e.dropWatch !== 'object') e.dropWatch = {};
+    syncParties();
+}
+function syncParties() { PARTY_IDS.splice(0, PARTY_IDS.length, ...macro.election.parties); }
+const isPartyInPower = id => macro.election.ruling === id || macro.election.coalition?.partner === id;
+/** Najsłabsza partia do wymiany: spoza rdzenia i spoza rządu. */
+function getWeakestParty(support = computePartySupport(false)) {
+    return PARTY_IDS.filter(id => !CORE_PARTIES.includes(id) && !isPartyInPower(id)).sort((a, b) => (support[a] || 0) - (support[b] || 0))[0] || null;
+}
+function replaceParty(out, next, support) {
+    const e = macro.election;
+    e.parties = e.parties.filter(id => id !== out);
+    if (next) e.parties.push(next);
+    if (out) delete e.dropWatch[out];
+    e.lastChange = { q: macro.quarter, out: out || null, outSupport: out ? Math.round((support?.[out] || 0) * 10) / 10 : null, in: next || null };
+    if (out === 'green' && society.greens === true) society.greens = false;
+    if (next === 'green') society.greens = true;
+    syncParties();
+}
+/** Na wyborach: przy wysokim zanieczyszczeniu Zieloni wchodzą na scenę (wolne miejsce albo miejsce najsłabszej partii spoza rdzenia i rządu). */
 function maybeSwapGreens(pollution = Number(society?.energy?.pollution) || 0, roll = Math.random()) {
-    const election = macro.election;
     const pressure = typeof getEcoPressure === 'function' ? getEcoPressure() : 0, strong = pressure >= (typeof ECO_PRESSURE_RULES === 'object' ? ECO_PRESSURE_RULES.greensPressure : 101); // 0.18.6 O5: przy presji ≥ 60 Zieloni wchodzą od zanieczyszczenia 50, z szansą 50%
-    if (society.greens !== false || pollution < (strong ? ECO_PRESSURE_RULES.greensPollution : GREENS_SWAP_POLLUTION) || roll >= (strong ? ECO_PRESSURE_RULES.greensChance : GREENS_SWAP_CHANCE)) return false;
-    if (election.ruling === 'social' || election.coalition?.partner === 'social') return false;
-    society.greens = true;
-    syncFourthParty();
-    logSociety('🌿 Zieloni wchodzą do polityki i zajmują miejsce Socjaldemokratów. Zanieczyszczenie stało się tematem wyborów.');
+    if (PARTY_IDS.includes('green') || society.greens === true || pollution < (strong ? ECO_PRESSURE_RULES.greensPollution : GREENS_SWAP_POLLUTION) || roll >= (strong ? ECO_PRESSURE_RULES.greensChance : GREENS_SWAP_CHANCE)) return false;
+    const support = computePartySupport(false), out = PARTY_IDS.length < PARTY_SLOTS ? null : getWeakestParty(support);
+    if (PARTY_IDS.length >= PARTY_SLOTS && !out) return false;
+    replaceParty(out, 'green', support);
+    logSociety(`🌿 Zieloni wchodzą do polityki${out ? `, poza scenę schodzi ${RULING_PARTIES[out].name}` : ''}. Zanieczyszczenie stało się tematem wyborów.`);
     return true;
+}
+/** Po wyborach: licznik partii poniżej progu, wyjście po 2 wyborach z rzędu, wejście z puli na wolne miejsce. Najwyżej 1 zmiana na wybory. */
+function updatePartyScene(support) {
+    const e = macro.election;
+    for (const id of PARTY_IDS) {
+        if (CORE_PARTIES.includes(id) || isPartyInPower(id) || support[id] >= PARTY_DROP_SUPPORT) delete e.dropWatch[id];
+        else e.dropWatch[id] = (e.dropWatch[id] || 0) + 1;
+    }
+    const out = PARTY_IDS.filter(id => e.dropWatch[id] >= PARTY_DROP_ELECTIONS).sort((a, b) => support[a] - support[b])[0] || null;
+    const pool = out || PARTY_IDS.length < PARTY_SLOTS ? Object.keys(PARTY_ENTRY).filter(id => id !== out && !PARTY_IDS.includes(id) && PARTY_ENTRY[id]()) : [];
+    const next = pool.length ? getRandomElement(pool) : null;
+    if (!out && !next) return null;
+    replaceParty(out, next, support);
+    const parts = [out ? `${RULING_PARTIES[out].name} drugi raz poniżej progu ${PARTY_DROP_SUPPORT}% i znika ze sceny (${formatNumberPl(support[out], 1)}%)` : '', next ? `do Sejmu wchodzi ${RULING_PARTIES[next].name} (${RULING_PARTIES[next].type})` : ''].filter(Boolean);
+    logSociety(`Scena polityczna: ${parts.join('; ')}.`);
+    if (typeof logEvent === 'function') logEvent(`Scena polityczna: ${parts.join('; ')}.`, 'state');
+    return e.lastChange;
 }
 const COALITION_THRESHOLD = 0.40;
 // Socjaldemokraci (decyzja użytkownika): sami nie wygrywają — są koalicjantem lewicy i rosną w kryzysie.
@@ -5458,7 +5571,7 @@ function ensureSocietyState() {
     society = { ...fresh, ...society };
     society.classes = { ...fresh.classes, ...(society.classes || {}) };
     society.laws = { ...fresh.laws, ...(society.laws || {}) };
-    syncFourthParty();
+    ensureParties(); // 0.19.1a A1: po wczytaniu pola greens
     society.wages = { ...fresh.wages, ...(society.wages || {}) };
     society.migration = { ...fresh.migration, ...(society.migration || {}) };
     society.budget = { ...fresh.budget, ...(society.budget || {}) };
@@ -5819,7 +5932,9 @@ function getLawMakingParty(withPartner = false) {
     return election?.ruling || 'market';
 }
 
+const isLawBlockedByCoalition = () => macro?.election?.coalition?.partner === 'anarch'; // A1: anarchiści w koalicji blokują zmiany ustaw
 function pickLawChange(partyId = getLawMakingParty()) {
+    if (isLawBlockedByCoalition()) return null;
     const program = PARTY_PROGRAMS[partyId] || PARTY_PROGRAMS.market;
     // ['ustawa', poziom, 'set']: ustawa bez kierunku (polityka energetyczna), partia chce konkretnej opcji
     const moves = program.moves.map(([law, value, mode]) => [law, mode === 'set' ? value - (Number(society.laws[law]) || 0) : value]);
@@ -6037,11 +6152,15 @@ function getClassBasedSupport() {
     const support = Object.fromEntries(PARTY_IDS.map(id => [id, 0]));
     for (const cls of SOCIETY_CLASSES) {
         const share = Number(society?.classes?.[cls.id]) || 0;
-        const prefs = CLASS_VOTE[cls.id];
-        PARTY_IDS.forEach((id, i) => { support[id] += share * (id === 'green' ? GREEN_VOTE[cls.id] : prefs[i]); });
+        PARTY_IDS.forEach(id => { support[id] += share * (CLASS_VOTE[cls.id][id] || 0); });
     }
+    const total = PARTY_IDS.reduce((sum, id) => sum + support[id], 0) || 1;
+    PARTY_IDS.forEach(id => { support[id] = support[id] / total * 100; });
     return support;
 }
+/** Lewica protestu i koalicji: najsilniejsza z partii spoza Ludowców (Socjaldemokraci, Zieloni, komuniści). */
+const LEFT_PARTIES = ['social', 'green', 'commie'];
+function getLeftParty(support) { return PARTY_IDS.filter(id => LEFT_PARTIES.includes(id) && support[id] > 0).sort((a, b) => support[b] - support[a])[0] || null; }
 
 /** Poparcie partii (w %, suma 100): klasy, zmęczenie władzą, koniunktura, darowizny, szum ±5 pp. */
 function computePartySupport(withNoise = true) {
@@ -6057,17 +6176,18 @@ function computePartySupport(withNoise = true) {
         support[ruling] -= penalty;
         const others = PARTY_IDS.filter(id => id !== ruling);
         // Głosy protestu: głównie partie lewicowe (Ludowcy, Socjaldemokraci), reszta po równo.
-        const protest = others.filter(id => id === 'people' || id === getFourthParty()), rest = others.filter(id => !protest.includes(id));
-        others.forEach(id => { support[id] += penalty * (protest.includes(id) ? (rest.length ? PROTEST_TO_PEOPLE : 1) / protest.length : (1 - PROTEST_TO_PEOPLE) / rest.length); });
+        const left = getLeftParty(support), protest = others.filter(id => id === 'people' || id === left), rest = others.filter(id => !protest.includes(id)), restSum = rest.reduce((t, id) => t + support[id], 0) || 1;
+        others.forEach(id => { support[id] += penalty * (protest.includes(id) ? (rest.length ? PROTEST_TO_PEOPLE : 1) / protest.length : (1 - PROTEST_TO_PEOPLE) * support[id] / restSum); }); // 0.19.1a A1: reszta proporcjonalnie do poparcia
     }
-    if (badTimes && ruling !== getFourthParty() && support.social !== undefined) support.social += SOCIAL_CRISIS_BONUS;
+    if (badTimes && ruling !== 'social' && support.social !== undefined) support.social += SOCIAL_CRISIS_BONUS;
     if (support[ruling] !== undefined && typeof getLifeVoteAdj === 'function') support[ruling] += getLifeVoteAdj(); // 0.17.2 E6
     if (support.green !== undefined) support.green += Math.max(0, (Number(society.energy?.pollution) || 0) - 30) * GREENS_POLLUTION_SUPPORT + (typeof getEcoPressure === 'function' ? getEcoPressure() * ECO_PRESSURE_RULES.greensSupport : 0); // 0.18.6 O5: + presja × 0,05 pp
     const donations = election.donations || {};
     const assets = Math.max(1, typeof getFundAssets === 'function' && playerFund ? getFundAssets() : 1);
     PARTY_IDS.forEach(id => { support[id] += Math.min(10, (Number(donations[id]) || 0) / assets * 500); });
-    if (withNoise) PARTY_IDS.forEach(id => { support[id] += (Math.random() - 0.5) * 10; });
+    if (withNoise) PARTY_IDS.forEach(id => { support[id] += (Math.random() - 0.5) * 10 * Math.min(1, support[id] / 20); }); // 0.19.1a A1: mała partia ma mniejszy błąd sondażu
     PARTY_IDS.forEach(id => { support[id] = Math.max(1, support[id]); });
+    if (support.anarch !== undefined) support.anarch = Math.min(support.anarch, PARTY_IDS.reduce((t, id) => t + (id === 'anarch' ? 0 : support[id]), 0) * ANARCH_SUPPORT_CAP / (100 - ANARCH_SUPPORT_CAP));
     const total = PARTY_IDS.reduce((sum, id) => sum + support[id], 0);
     PARTY_IDS.forEach(id => { support[id] = support[id] / total * 100; });
     return support;
@@ -6075,10 +6195,10 @@ function computePartySupport(withNoise = true) {
 
 /** Wynik wyborów: zwycięzca, a przy < 40% koalicja z drugą partią (parametry ważone poparciem). */
 function resolveElection(support) {
-    const ranked = [...PARTY_IDS].sort((a, b) => support[b] - support[a]);
-    const winner = ranked[0];
+    const ranked = PARTY_IDS.filter(id => support[id] > 0).sort((a, b) => support[b] - support[a]);
+    const winner = ranked.find(id => id !== 'anarch');
     // Ludowcy i Blok Państwowy wolą Socjaldemokratów jako koalicjanta, jeśli ci mają choć 10%.
-    const left = getFourthParty(), partner = (winner === 'people' || winner === 'state') && support[left] >= SOCIAL_COALITION_MIN ? left : ranked[1];
+    const left = getLeftParty(support), partner = (winner === 'people' || winner === 'state') && left && support[left] >= SOCIAL_COALITION_MIN ? left : ranked.find(id => id !== winner);
     const coalition = support[winner] < COALITION_THRESHOLD * 100 ? { partner, weights: { [winner]: support[winner], [partner]: support[partner] } } : null;
     return { winner, coalition, support };
 }
