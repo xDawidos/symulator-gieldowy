@@ -5928,10 +5928,10 @@ group('0.17.2 E3: ustawy i Zieloni', () => {
         assert(withLaws({ energySuppliers: 2 }, () => applyEnergySuppliers(1)) < 1, 'państwowa');
     });
     test('polityka energetyczna: partia chce konkretnej opcji, a wybrany typ jest stabilniejszy', () => {
-        withLaws({ energyPolicy: 0, climatePolicy: 4, emissionTrading: 3, antitrust: 2, rights: 2, benefits: 3 }, () => {
+        withLaws({ energyPolicy: 0, climatePolicy: 4, emissionTrading: 3, evSubsidy: 1, antitrust: 2, rights: 2, benefits: 3 }, () => {
             assertEq(JSON.stringify(pickLawChange('green')), JSON.stringify(['energyPolicy', 4]), 'skok na OZE');
         });
-        withLaws({ energyPolicy: 4, climatePolicy: 4, emissionTrading: 3, antitrust: 2, rights: 2, benefits: 3 }, () => {
+        withLaws({ energyPolicy: 4, climatePolicy: 4, emissionTrading: 3, evSubsidy: 1, antitrust: 2, rights: 2, benefits: 3 }, () => {
             assertEq(pickLawChange('green'), null, 'już osiągnięte');
             assertEq(getEnergyPolicyType(), 'oze', 'typ');
             assert(getEnergyPolicyStability({ power: { type: 'oze' } }) < 1, 'OZE');
@@ -9670,7 +9670,7 @@ group('0.15.1: Sztuka przejęć (arbitraż, oferty, due diligence, pakiety, wezw
         assert(CLASS_VOTE.poor.social > CLASS_VOTE.rich.social && CLASS_VOTE.poor.social > CLASS_VOTE.poor.market, 'biedni głosują na Socjaldemokratów');
         const support = computePartySupport(false);
         assertNear(PARTY_IDS.reduce((s, id) => s + support[id], 0), 100, 'poparcie sumuje się do 100', 1e-6);
-        for (let i = 0; i < 100; i++) { const c = pickLawChange('social'); assert(!c || ['corpTaxBrackets', 'antitrust', 'benefits', 'tenderThreshold', 'energySuppliers', 'climatePolicy', 'emissionTrading'].includes(c[0]), `program: ${c && c[0]}`); }
+        for (let i = 0; i < 100; i++) { const c = pickLawChange('social'); assert(!c || ['corpTaxBrackets', 'antitrust', 'benefits', 'tenderThreshold', 'energySuppliers', 'climatePolicy', 'emissionTrading', 'bankTax', 'sugarTax'].includes(c[0]), `program: ${c && c[0]}`); }
         assert(PARTY_PROGRAMS.market.moves.some(([law, d]) => law === 'antitrust' && d < 0), 'Koalicja Rynkowa łagodzi ustawę antymonopolową');
     });
 
@@ -18534,5 +18534,38 @@ group('0.19.1a A11 Czarny rynek uprawnień', () => {
         rnd(0.01, () => processFakePermits(e, x)); assertEq(getFakePermitShare(c), 0, 'unieważnione'); assertNear(cash - c.cash, Math.round(3 * value), 'kara', 1); assertNear(g0 - getEsgGBase(c), 30, 'G −30', 1e-6);
         macro.quarter += 8; assertNear(getEsgGBase(c), g0, 'po 8 kw.', 1e-6);
         oversight.energy.level = 4; macro.quarter = 80; buyFakePermits(c, 0.6); rnd(0.99, () => processFakePermits(e, x)); assert(x.audit && x.audit.share > 0.05 && x.auditUntil === 84, 'audyt');
+    }));
+});
+
+group('0.19.1a A5 Sponsoring, lobbing, polityki sektorowe', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const world5 = fn => () => { const keep = JSON.stringify([society, macro.election]), t = governmentTreasury, nep = skills.nepotism.unlockedLevel; try { const c = makeCompany('LBA'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); playerCash = 1e9; macro.election.ruling = 'market'; macro.election.coalition = null; macro.election.favor = null; macro.election.parties = null; society.greens = false; ensureParties(); society.ministries = null; ensureMinistries(); society.lobbyBoosts = []; fn(c); } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; governmentTreasury = t; skills.nepotism.unlockedLevel = nep; ensureParties(); } };
+    test('pakiet sponsoringu: +5% względnego poparcia, limit 3 na partię i 2% aktywów, tylko w kampanii', world5(() => {
+        assert(!buySponsorPackage('tech'), 'poza kampanią'); macro.election.campaign = true; const price = getSponsorPackagePrice(); assertEq(price, Math.round(getFundAssets() * 0.0025), '0,25%');
+        const s0 = computePartySupport(false); assert(buySponsorPackage('tech'), 'zakup'); const s1 = computePartySupport(false); assertNear(s1.tech / (100 - s1.tech) / (s0.tech / (100 - s0.tech)), 1.05, '+5% względem reszty', 1e-6);
+        assert(buySponsorPackage('tech') && buySponsorPackage('tech') && !buySponsorPackage('tech'), '3 pakiety'); let n = 3; while (n < 20 && buySponsorPackage(PARTY_IDS[n % 4])) n++; assert(n <= 8, `limit 2% aktywów (${n})`);
+        playerCash = 1e6; assertEq(getSponsorPackagePrice(), 50000, 'minimum'); settlePoliticalFavor(); assertEq(getSponsorPackages('tech'), 0, 'po wyborach zero');
+    }));
+    test('lobbing: szansa 5–45% z rozbiciem (program, przychylność), koszt 0,1% aktywów na kwartał, podejrzenia +2, limit 1 (2 od nepotyzmu 2)', world5(() => {
+        const up = { kind: 'law', law: 'minWage', dir: 1 }, down = { kind: 'law', law: 'minWage', dir: -1 };
+        assertNear(getLobbyChance(down).total, 0.25, 'zgodny z programem', 1e-9); assertNear(getLobbyChance(up).total, 0.05, 'sprzeczny', 1e-9);
+        macro.election.favor = { sign: 1, quartersLeft: 5 }; assertNear(getLobbyChance(down).total, 0.35, 'przychylność', 1e-9); macro.election.favor = { sign: -1, quartersLeft: 5 }; assertNear(getLobbyChance(up).total, 0.05, 'krańce 5%', 1e-9); macro.election.favor = null;
+        const cash = playerCash, cost = getLobbyCost(), sus = getRecord('player').suspicion; assert(startLobby(down, 2), 'start'); assertNear(cash - playerCash, cost, 'koszt', 1e-6); assertNear(getRecord('player').suspicion - sus, 2, 'podejrzenia', 1e-9);
+        assertEq(startLobby(up, 2), null, 'limit 1'); skills.nepotism.unlockedLevel = 2; assert(startLobby({ kind: 'law', law: 'rndRelief', dir: 1 }, 1), 'druga od nepotyzmu 2');
+        rnd(0.99, processLobbyQuarterly); assertEq(getLobbyState().campaigns.length, 1, 'jednokwartalna się kończy'); rnd(0.99, processLobbyQuarterly); assertEq(getLobbyState().campaigns.length, 0, 'koniec po 2 kw.');
+    }));
+    test('sukces: waga ustawy ×3, poziom ministra +1, pozycja planu na najbliższy kwartał', world5(() => {
+        startLobby({ kind: 'law', law: 'minWage', dir: -1 }, 4); rnd(0.01, processLobbyQuarterly); assertEq(society.lobbyBoosts.length, 1, 'wpis');
+        let hits = 0; for (let i = 0; i < 300; i++) { society.lobbyBoosts = [{ law: 'minWage', dir: -1 }]; if (pickLawChange('market')?.[0] === 'minWage') hits++; } let base = 0; for (let i = 0; i < 300; i++) if (pickLawChange('market')?.[0] === 'minWage') base++; assert(hits > base * 1.6, `waga ${hits} / ${base}`);
+        society.lobbyBoosts = [{ law: 'rndRelief', dir: 1 }]; let off = 0; for (let i = 0; i < 300; i++) { society.lobbyBoosts = [{ law: 'rndRelief', dir: 1 }]; if (pickLawChange('market')?.[0] === 'rndRelief') off++; } assert(off > 0, 'spoza programu też możliwe');
+        const lvl = getMinistry('infra').level; applyLobbySuccess({ kind: 'ministry', ministry: 'infra' }); assertEq(getMinistry('infra').level, lvl + 1);
+        getMinistry('infra').plan = [{ q: macro.quarter + 2, type: 'rail' }, { q: macro.quarter + 4, type: 'port' }]; applyLobbySuccess({ kind: 'plan', type: 'port' }); assert(getMinistry('infra').plan[0].type === 'port' && getMinistry('infra').plan[0].q === macro.quarter + 1, 'plan');
+    }));
+    test('polityki sektorowe: 8, start wyłączone, marża sektora o wpisaną wartość, zapowiedź rusza kurs, w ruchach partii', world5(() => {
+        assertEq(SECTOR_POLICY_IDS.length, 8); assert(SECTOR_POLICY_IDS.every(id => SOCIAL_LAWS[id].start === 0 && UI_ICON_PATHS[SOCIAL_LAWS[id].uiIcon]), 'start i ikona');
+        for (const id of SECTOR_POLICY_IDS) for (const [sector, pp] of Object.entries(SECTOR_POLICIES[id].effects)) { const main = SECTORS[sector] ? sector : Object.keys(SECTORS).find(k => SECTORS[k].subsectors?.[sector]); assert(main, sector); const c = makeCompany('SPX', { sector: [main] }); c.segments = [{ sector: main, share: 1, ...(main !== sector ? { subsector: sector } : {}) }]; society.laws[id] = 1; assertNear(getSectorPolicyMarginAdj(c), pp / 100, id, 1e-9); society.laws[id] = 0; assertEq(getSectorPolicyMarginAdj(c), 0); }
+        const c = makeCompany('SPF', { sector: ['Żywność'] }); resetWorld([c]); const p = c.price; announceLawChange('sugarTax', 1, 'social'); assertEq(society.pendingLaw.law, 'sugarTax'); society.pendingLaw = null;
+        assert(getSectorPolicyPriceEffects('sugarTax', 1)['Żywność'] < 0 && getSectorPolicyPriceEffects('sugarTax', -1)['Żywność'] > 0, 'impuls');
+        assert(PARTY_PROGRAMS.people.moves.some(m => m[0] === 'housingRelief') && PARTY_PROGRAMS.green.moves.some(m => m[0] === 'evSubsidy') && PARTY_PROGRAMS.tech.moves.some(m => m[0] === 'rndRelief') && PARTY_PROGRAMS.market.moves.some(m => m[0] === 'bankTax' && m[1] < 0), 'ruchy');
     }));
 });

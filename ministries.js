@@ -232,3 +232,87 @@ function buyForState(child, n) {
 function processMinistryInitiatives() {
     for (const id of MINISTRY_IDS) { maybeStartMinistryProgram(id); maybeNationalize(id); }
 }
+
+// ---------------------------------------------------------------------------------
+// A5: lobbing gracza (cel: ustawa albo polityka sektorowa, poziom ministerstwa, pozycja planu MI)
+// ---------------------------------------------------------------------------------
+const LOBBY_RULES = { cost: 0.001, quarters: [1, 4], base: 0.15, program: 0.10, favor: 0.10, min: 0.05, max: 0.45, suspicion: 2, limit: 1, limitNepotism: 2 };
+function getLobbyState() {
+    if (!playerProfile) return { campaigns: [] };
+    if (!playerProfile.lobby || !Array.isArray(playerProfile.lobby.campaigns)) playerProfile.lobby = { campaigns: [], next: 1 };
+    return playerProfile.lobby;
+}
+const getLobbyLimit = () => getSkillLevel('nepotism') >= 2 ? LOBBY_RULES.limitNepotism : LOBBY_RULES.limit;
+const getLobbyCost = () => Math.max(1, Math.round(getFundAssets() * LOBBY_RULES.cost));
+/** Zgodność celu z programem rządu: 1 zgodny, −1 sprzeczny, 0 obojętny. */
+function getLobbyProgramFit(target) {
+    if (target.kind === 'law') return Math.sign(getProgramParties().reduce((sum, [id, w]) => {
+        const move = PARTY_PROGRAMS[id].moves.find(([law]) => law === target.law);
+        const dir = !move ? 0 : move[2] === 'set' ? Math.sign(move[1] - (Number(society.laws[target.law]) || 0)) : Math.sign(move[1]);
+        return sum + w * dir * target.dir;
+    }, 0));
+    if (target.kind === 'ministry') return target.ministry === 'infra' ? Math.sign(getProgramParties().reduce((s, [id, w]) => s + w * (MINISTRIES.infra.program[id] || 0), 0)) : Math.sign(getDefenseProgramLevel() - getMinistry('defense').level);
+    return 0;
+}
+/** Szansa powodzenia na kwartał z rozbiciem (suma = razem po przycięciu 5–45%). */
+function getLobbyChance(target) {
+    const R = LOBBY_RULES, program = getLobbyProgramFit(target) * R.program, favor = (typeof getPoliticalFavor === 'function' ? getPoliticalFavor() : 0) * R.favor;
+    return { base: R.base, program, favor, total: Math.round(clampValue(R.base + program + favor, R.min, R.max) * 1000) / 1000 };
+}
+function isLobbyTargetValid(target) {
+    if (target.kind === 'law') { const law = SOCIAL_LAWS[target.law], to = (Number(society.laws[target.law]) || 0) + target.dir; return Boolean(law) && Math.abs(target.dir) === 1 && to >= 0 && to < law.levels.length; }
+    if (target.kind === 'ministry') return Boolean(MINISTRIES[target.ministry]) && getMinistry(target.ministry).level < 4;
+    if (target.kind === 'plan') return getMinistry('infra').plan.some(p => p.type === target.type);
+    return false;
+}
+function describeLobbyTarget(t) {
+    if (t.kind === 'law') return `${SOCIAL_LAWS[t.law].name}: ${SOCIAL_LAWS[t.law].sectorPolicy ? (t.dir > 0 ? 'włączyć' : 'wyłączyć') : t.dir > 0 ? 'wyżej' : 'niżej'}`;
+    if (t.kind === 'ministry') return `${MINISTRIES[t.ministry].name}: ${MINISTRIES[t.ministry].policy.toLowerCase()} +1`;
+    return `Plan inwestycji: ${INFRA_TYPES[t.type].name} wcześniej`;
+}
+function canStartLobby(target, quarters = 4) {
+    const st = getLobbyState(), cost = getLobbyCost();
+    if (!playerFund) return { ok: false, cost, reason: 'Brak funduszu.' };
+    if (st.campaigns.length >= getLobbyLimit()) return { ok: false, cost, reason: `Kampanie lobbingu: ${st.campaigns.length} z ${getLobbyLimit()}.` };
+    if (!isLobbyTargetValid(target)) return { ok: false, cost, reason: 'Tego celu nie da się już zmienić.' };
+    if (st.campaigns.some(c => JSON.stringify(c.target) === JSON.stringify(target))) return { ok: false, cost, reason: 'Ta kampania już trwa.' };
+    if (!(quarters >= LOBBY_RULES.quarters[0] && quarters <= LOBBY_RULES.quarters[1])) return { ok: false, cost, reason: 'Kampania trwa 1–4 kwartały.' };
+    if (playerCash < cost) return { ok: false, cost, reason: 'Za mało gotówki funduszu.' };
+    return { ok: true, cost };
+}
+function startLobby(target, quarters = 4) {
+    const check = canStartLobby(target, quarters);
+    if (!check.ok) { showToast(check.reason, 'warning'); return null; }
+    const st = getLobbyState(), c = { id: st.next = (st.next || 0) + 1, target: { ...target }, quarters, left: quarters, start: macro.quarter, log: [], paid: 0 };
+    st.campaigns.push(c);
+    payLobbyQuarter(c);
+    logEvent(`Fundusz zaczyna kampanię lobbingu (${describeLobbyTarget(target)}, ${quarters} kw.).`, 'review');
+    return c;
+}
+function payLobbyQuarter(c) {
+    const cost = getLobbyCost();
+    if (playerCash < cost) return false;
+    playerCash -= cost; c.paid += cost;
+    recordPayment('player-fund', 'external:lobbing', cost, `Lobbing: ${describeLobbyTarget(c.target)}`);
+    getRecord('player').suspicion += LOBBY_RULES.suspicion;
+    return true;
+}
+/** „Zakończ” nie zwraca zapłaconych kwartałów. */
+function stopLobby(id) { const st = getLobbyState(); st.campaigns = st.campaigns.filter(c => c.id !== id); }
+function applyLobbySuccess(target, by) {
+    if (target.kind === 'law') society.lobbyBoosts = [...(society.lobbyBoosts || []), { law: target.law, dir: target.dir, by }];
+    else if (target.kind === 'ministry') setMinistryLevel(target.ministry, 1, 'lobbing');
+    else { const plan = getMinistry('infra').plan, item = plan.find(p => p.type === target.type); if (item) { plan.splice(plan.indexOf(item), 1); item.q = macro.quarter + 1; plan.unshift(item); } }
+}
+function processLobbyQuarterly() {
+    const st = getLobbyState();
+    for (const c of [...st.campaigns]) {
+        const valid = isLobbyTargetValid(c.target), won = valid && Math.random() < getLobbyChance(c.target).total;
+        c.left--; c.log.push(won);
+        if (won) applyLobbySuccess(c.target, 'player');
+        if (won || !valid || c.left <= 0 || !payLobbyQuarter(c)) {
+            stopLobby(c.id);
+            logEvent(won ? `Lobbing: rząd zajmie się sprawą (${describeLobbyTarget(c.target)}).` : `Kampania lobbingu zakończona bez skutku (${describeLobbyTarget(c.target)}).`, 'review');
+        }
+    }
+}

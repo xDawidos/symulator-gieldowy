@@ -5168,6 +5168,28 @@ function supportElectionCampaign(partyId, amount) {
     return true;
 }
 
+/** 0.19.1a A5: pakiet sponsoringu 0,25% aktywów (min. 50 000 PLN) = +5% względnego poparcia partii, najwyżej 3 na partię; limit kampanii 2% aktywów. */
+const SPONSOR_RULES = { share: 0.0025, min: 50000, boost: 0.05, max: 3 };
+function getSponsorPackagePrice() { return Math.max(SPONSOR_RULES.min, Math.round(getFundAssets() * SPONSOR_RULES.share)); }
+function getSponsorPackages(partyId) { return Number(macro.election.packages?.[partyId]) || 0; }
+function canBuySponsorPackage(partyId) {
+    const e = macro.election, given = Object.values(e.donations || {}).reduce((sum, v) => sum + (Number(v) || 0), 0), price = getSponsorPackagePrice();
+    if (!e.campaign) return { ok: false, price, reason: 'Pakiety tylko w kampanii wyborczej.' };
+    if (!PARTY_IDS.includes(partyId)) return { ok: false, price, reason: 'Partii nie ma na scenie.' };
+    if (getSponsorPackages(partyId) >= SPONSOR_RULES.max) return { ok: false, price, reason: 'Masz już 3 pakiety tej partii.' };
+    if (given + price > getFundAssets() * ELECTION_DONATION_LIMIT) return { ok: false, price, reason: 'Limit 2% aktywów na kampanię wykorzystany.' };
+    if (playerCash < price) return { ok: false, price, reason: 'Za mało gotówki funduszu.' };
+    return { ok: true, price };
+}
+function buySponsorPackage(partyId) {
+    const check = canBuySponsorPackage(partyId);
+    if (!check.ok) { showToast(check.reason, 'warning'); return false; }
+    if (!supportElectionCampaign(partyId, check.price)) return false;
+    const e = macro.election;
+    e.packages = { ...(e.packages || {}), [partyId]: getSponsorPackages(partyId) + 1 };
+    return true;
+}
+
 function settlePoliticalFavor() {
     const election = macro.election;
     const d = { ...(election.donations || {}) };
@@ -5181,6 +5203,7 @@ function settlePoliticalFavor() {
                 : 'Wygrani pamiętają, kogo wspierał fundusz: KNF przygląda się uważniej, kontrakty MON omijają spółki funduszu przez 2 lata gry.', importance: 2 });
     }
     election.donations = {};
+    election.packages = {};
 }
 
 /** 0.13: wybory z poparciem liczonym z klas (3 partie), koalicja przy zwycięzcy < 40%. */
@@ -5402,6 +5425,32 @@ const SOCIAL_LAWS = {
     // 0.19.1a A3: krajowy handel emisjami (energy.js)
     emissionTrading: { name: 'Handel emisjami', icon: '🌫️', uiIcon: 'emisje', levels: ['brak', 'pilotaż', 'pełny', 'zaostrzony'], start: 0 }
 };
+// 0.19.1a A5: polityki sektorowe — te same tory co ustawy (zapowiedź, ruchy partii, lobbing), poziomy wyłączona/włączona, start wyłączone.
+// effects: zmiana marży sektora albo podsektora w pp.
+const SECTOR_POLICIES = {
+    sugarTax:      { name: 'Podatek cukrowy', uiIcon: 'koszyk', effects: { 'Żywność': -1, 'Medycyna': 0.3 } },
+    alcoholTax:    { name: 'Akcyza na alkohol', uiIcon: 'raport', effects: { 'Alkohole': -1.5 } },
+    farmSubsidy:   { name: 'Dopłaty rolnicze', uiIcon: 'lisc', effects: { 'Rolnictwo': 1 } },
+    rndRelief:     { name: 'Ulga B+R', uiIcon: 'badania', effects: { 'Badania': 0.8, 'Technologia': 0.8 } },
+    bankTax:       { name: 'Podatek bankowy', uiIcon: 'bank', effects: { 'Bankowość': -1 } },
+    digitalTax:    { name: 'Podatek cyfrowy', uiIcon: 'kraj', effects: { 'Technologia': -0.7, 'Media': -0.7, 'Gaming': -0.7 } },
+    evSubsidy:     { name: 'Dopłaty do aut elektrycznych', uiIcon: 'prad', effects: { 'Motoryzacja': 0.6 } },
+    housingRelief: { name: 'Ulga mieszkaniowa', uiIcon: 'dom', effects: { 'Budowlany': 0.6, 'Nieruchomości': 0.6 } }
+};
+const SECTOR_POLICY_IDS = Object.keys(SECTOR_POLICIES);
+for (const id of SECTOR_POLICY_IDS) SOCIAL_LAWS[id] = { name: SECTOR_POLICIES[id].name, icon: '', uiIcon: SECTOR_POLICIES[id].uiIcon, levels: ['wyłączona', 'włączona'], start: 0, sectorPolicy: true };
+/** Zmiana marży spółki z włączonych polityk (część przychodu), według segmentów. */
+function getSectorPolicyMarginAdj(stock) {
+    const laws = society?.laws;
+    if (!laws || !stock || stock.kind === 'share') return 0;
+    let total = 0;
+    for (const id of SECTOR_POLICY_IDS) {
+        if (!(Number(laws[id]) > 0)) continue;
+        const eff = SECTOR_POLICIES[id].effects;
+        for (const seg of getStockSegments(stock)) total += ((eff[seg.subsector] ?? eff[seg.sector]) || 0) / 100 * seg.share;
+    }
+    return total;
+}
 // Progi CIT: [mała spółka (dolne 50% kapitalizacji), duża (górne 10%)] — zmiana stawki w pp.
 const CORP_TAX_BRACKETS = [[0, 0], [-0.04, 0.02], [-0.06, 0.05]];
 // Ustawa antymonopolowa: próg KNF dla koncernu (udział w sektorze) i próg blokady fuzji przez urząd.
@@ -5441,14 +5490,14 @@ const RIGHTS_UNION_MULT = [0.7, 1, 1.5];
 
 // Programy partii: kierunek zmian ustaw i priorytet edukacji.
 const PARTY_PROGRAMS = {
-    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
-    social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['climatePolicy', 1], ['emissionTrading', 1]], education: 'high', deficit: 'cit' },
-    green:  { moves: [['climatePolicy', 1], ['emissionTrading', 1], ['energyPolicy', 4, 'set'], ['antitrust', 1], ['rights', 1], ['benefits', 1]], education: 'high', deficit: 'cit' },
+    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 2, 'set'], ['bankTax', -1], ['digitalTax', -1], ['sugarTax', -1], ['alcoholTax', -1]], education: 'high', deficit: 'cut' },
+    social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['climatePolicy', 1], ['emissionTrading', 1], ['bankTax', 1], ['sugarTax', 1]], education: 'high', deficit: 'cit' },
+    green:  { moves: [['climatePolicy', 1], ['emissionTrading', 1], ['energyPolicy', 4, 'set'], ['antitrust', 1], ['rights', 1], ['benefits', 1], ['evSubsidy', 1]], education: 'high', deficit: 'cit' },
     state:  { moves: [['rights', 1], ['housing', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['energyPolicy', 3, 'set']], education: 'high', deficit: 'cit' },
-    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 1, 'set']], education: 'medium', deficit: 'cit' },
-    tech:   { moves: [['emissionTrading', 1], ['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
-    libert: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1]], education: 'medium', deficit: 'cut' },
-    commie: { moves: [['minWage', 1], ['benefits', 1], ['rights', 1], ['housing', 1], ['corpTaxBrackets', 1], ['antitrust', 1]], education: 'medium', deficit: 'cit' },
+    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 1, 'set'], ['farmSubsidy', 1], ['housingRelief', 1]], education: 'medium', deficit: 'cit' },
+    tech:   { moves: [['emissionTrading', 1], ['rndRelief', 1], ['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
+    libert: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1], ['bankTax', -1], ['digitalTax', -1], ['sugarTax', -1], ['alcoholTax', -1], ['farmSubsidy', -1], ['evSubsidy', -1], ['housingRelief', -1]], education: 'medium', deficit: 'cut' },
+    commie: { moves: [['bankTax', 1], ['digitalTax', 1], ['alcoholTax', -1], ['minWage', 1], ['benefits', 1], ['rights', 1], ['housing', 1], ['corpTaxBrackets', 1], ['antitrust', 1]], education: 'medium', deficit: 'cit' },
     anarch: { moves: [], education: 'medium', deficit: 'cit' } // w koalicji blokuje zmiany ustaw (isLawBlockedByCoalition)
 };
 // Preferencje wyborcze klas (klasa → partia). Ludowcy, Blok, Koalicja i Socjaldemokraci jak w 0.13–0.17.1 (suma 100);
@@ -5933,6 +5982,20 @@ function getLawMakingParty(withPartner = false) {
     return election?.ruling || 'market';
 }
 
+/** 0.19.1a A5: udany lobbing waży ruch ×3; ruch spoza programu wchodzi na listę z wagą 1. Wpisy zużywają się przy wyborze ustawy. */
+const LOBBY_LAW_WEIGHT = 3;
+function pickWithLobby(options) {
+    const pool = options.map(([law, delta]) => ({ law, delta, w: 1 }));
+    for (const b of society.lobbyBoosts || []) {
+        const hit = pool.find(o => o.law === b.law && Math.sign(o.delta) === b.dir), level = Number(society.laws[b.law]) || 0;
+        if (hit) hit.w *= LOBBY_LAW_WEIGHT;
+        else if (SOCIAL_LAWS[b.law] && level + b.dir >= 0 && level + b.dir < SOCIAL_LAWS[b.law].levels.length && !(b.law === 'tenderThreshold' && level + b.dir > getTenderThresholdKnfCap())) pool.push({ law: b.law, delta: b.dir, w: 1 });
+    }
+    society.lobbyBoosts = [];
+    let r = Math.random() * pool.reduce((t, o) => t + o.w, 0);
+    for (const o of pool) { r -= o.w; if (r < 0) return [o.law, o.delta]; }
+    return pool.length ? [pool[pool.length - 1].law, pool[pool.length - 1].delta] : null;
+}
 const isLawBlockedByCoalition = () => macro?.election?.coalition?.partner === 'anarch'; // A1: anarchiści w koalicji blokują zmiany ustaw
 function pickLawChange(partyId = getLawMakingParty()) {
     if (isLawBlockedByCoalition()) return null;
@@ -5945,9 +6008,11 @@ function pickLawChange(partyId = getLawMakingParty()) {
         if (law === 'tenderThreshold' && level + delta > getTenderThresholdKnfCap()) return false; // partia nie przeforsuje progu ponad limit KNF
         return level + delta >= 0 && level + delta < SOCIAL_LAWS[law].levels.length;
     });
-    return options.length ? getRandomElement(options) : null;
+    return pickWithLobby(options);
 }
 
+/** Polityka sektorowa: 1 pp marży = 2% kursu przy zapowiedzi. Podsektory działają tylko na marżę. */
+function getSectorPolicyPriceEffects(id, delta) { return Object.fromEntries(Object.entries(SECTOR_POLICIES[id].effects).map(([s, pp]) => [s, pp * 0.02 * Math.sign(delta)])); }
 /** Impuls ceny po zapowiedzi ustawy albo decyzji ministra (0.19.1a A2: wspólne). */
 function applyLawPriceEffects(effects, law = null) {
     if (!effects || typeof stocks === 'undefined' || typeof applyPriceEffect !== 'function') return;
@@ -5964,7 +6029,7 @@ function applyLawPriceEffects(effects, law = null) {
 function announceLawChange(law, delta, partyId = getLawMakingParty(), reason = '') {
     const from = Number(society.laws[law]) || 0;
     society.pendingLaw = { law, delta, from, to: from + delta, party: partyId, effectiveQuarter: society.quarter + 1, reason };
-    const effects = LAW_ANNOUNCEMENT_EFFECTS[law]?.[delta > 0 ? 1 : '-1'] || {};
+    const effects = SECTOR_POLICIES[law] ? getSectorPolicyPriceEffects(law, delta) : LAW_ANNOUNCEMENT_EFFECTS[law]?.[delta > 0 ? 1 : '-1'] || {};
     applyLawPriceEffects(effects, law);
     society.lastAnnouncement = { ...society.pendingLaw, quarter: society.quarter };
     logSociety(`📜 Zapowiedź ustawy: ${SOCIAL_LAWS[law].icon} ${SOCIAL_LAWS[law].name} — ${describeLawLevel(law, from)} → ${describeLawLevel(law, from + delta)} od przyszłego kwartału (${RULING_PARTIES[partyId]?.name || 'rząd'}${reason ? `, ${reason}` : ''}). Rynek dyskontuje zapowiedź.`);
@@ -6138,6 +6203,7 @@ function advanceSocialPolicy() {
         society.housingProgram--;
         if (Math.random() < 0.5 * Math.max(1, Number(society.laws.housing) || 0)) commissionSocialHousing();
     }
+    if (typeof processLobbyQuarterly === 'function') processLobbyQuarterly(); // 0.19.1a A5, A14
     society.lawTimer--;
     if (society.lawTimer <= 0) {
         society.lawTimer = 4;
@@ -6187,9 +6253,7 @@ function computePartySupport(withNoise = true) {
     if (badTimes && ruling !== 'social' && support.social !== undefined) support.social += SOCIAL_CRISIS_BONUS;
     if (support[ruling] !== undefined && typeof getLifeVoteAdj === 'function') support[ruling] += getLifeVoteAdj(); // 0.17.2 E6
     if (support.green !== undefined) support.green += Math.max(0, (Number(society.energy?.pollution) || 0) - 30) * GREENS_POLLUTION_SUPPORT + (typeof getEcoPressure === 'function' ? getEcoPressure() * ECO_PRESSURE_RULES.greensSupport : 0); // 0.18.6 O5: + presja × 0,05 pp
-    const donations = election.donations || {};
-    const assets = Math.max(1, typeof getFundAssets === 'function' && playerFund ? getFundAssets() : 1);
-    PARTY_IDS.forEach(id => { support[id] += Math.min(10, (Number(donations[id]) || 0) / assets * 500); });
+    PARTY_IDS.forEach(id => { support[id] *= 1 + SPONSOR_RULES.boost * getSponsorPackages(id); }); // 0.19.1a A5: pakiety sponsoringu zamiast dawnego +10 pp z kwoty
     if (withNoise) PARTY_IDS.forEach(id => { support[id] += (Math.random() - 0.5) * 10 * Math.min(1, support[id] / 20); }); // 0.19.1a A1: mała partia ma mniejszy błąd sondażu
     PARTY_IDS.forEach(id => { support[id] = Math.max(1, support[id]); });
     if (support.anarch !== undefined) support.anarch = Math.min(support.anarch, PARTY_IDS.reduce((t, id) => t + (id === 'anarch' ? 0 : support[id]), 0) * ANARCH_SUPPORT_CAP / (100 - ANARCH_SUPPORT_CAP));

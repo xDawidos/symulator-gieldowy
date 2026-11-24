@@ -3308,7 +3308,7 @@ function computeQuarterResults(stock) {
     const stabilizedBaseMargin = baseMargin - competitiveErosion;
     // 0.13: marża = marża_bazowa + udział_kosztu_pracy × (1 − indeks); neutralnie (indeks 1,0) bez zmian.
     const controller = stock.deputies ? (1 - getDeputyFactor(stock, 'costs')) * (1 - stabilizedBaseMargin) : 0; // 0.17.3 R3: Kontroler, koszty −0,5%
-    const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller));
+    const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock))); // 0.19.1a A5: polityki sektorowe
     const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0);
 
     // Działające inwestycje: kwartalny zysk lub strata (investments.js).
@@ -3781,6 +3781,7 @@ function payCityTaxFromEarnings(stock) {
 }
 
 /** Raport kwartalny: wynik operacyjny spółki (typy specjalne, model przychodów, koszty stałe). */
+const BANK_MARGIN_REF = 0.40;
 function computeQuarterOperatingResult(stock, marketCap, totalUnlockedTechs) {
     let quarterlyEarnings = 0;
     // Dochód bazowy typów specjalnych (lombard, biuro rachunkowe). Spółki standardowe mają model przychodów.
@@ -3845,7 +3846,7 @@ function computeQuarterOperatingResult(stock, marketCap, totalUnlockedTechs) {
         // Wynik = marża odsetkowa z księgi banku (finance.js); stary wzór tylko bez danych.
         const ledgerResult = typeof getBankQuarterlyEarnings === 'function' ? getBankQuarterlyEarnings(stock) : null;
         if (ledgerResult !== null) {
-            quarterlyEarnings = ledgerResult;
+            quarterlyEarnings = ledgerResult > 0 ? ledgerResult * (1 + getSectorPolicyMarginAdj(stock) / BANK_MARGIN_REF) : ledgerResult; // 0.19.1a A5: podatek bankowy — −1 pp marży wzorcowej 40%
         } else {
             const loanIncome = stock.balanceSheet.assets * 0.01;
             const depositCosts = stock.balanceSheet.liabilities * 0.005;
