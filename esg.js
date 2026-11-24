@@ -465,10 +465,11 @@ function getEthicalOrderWarning(stock, qty) {
 // ---------------------------------------------------------------------------------
 const ESG_RATEU_RULES = { n: 10, topImpulse: 0.01, bottomImpulse: -0.015, priceShare: 0.0002, priceMin: 15000, priceMax: 300000, bigMult: 1.5, smallMult: 0.7, bigNoise: 3, smallNoise: 8, perQ: 4, readyQ: 1, validQ: 4, ecoLevel: 4 };
 const getEsgScoreOf = r => Number.isFinite(r?.e) ? ESG_RULES.weights.e * r.e + ESG_RULES.weights.s * r.s + ESG_RULES.weights.g * r.g : ({ A: 80, B: 65, C: 50, D: 30 }[r?.grade] ?? 0);
+const ESG_GRADE_RANK = { A: 0, B: 1, C: 2, D: 3 };
 /** Ranking RateU: spółki z ważną oceną publiczną, od najlepszej. */
 function getRateURanking() {
     const list = stocks.filter(s => ESG_TIERS.includes(s.exchange) && !s.isBankrupt && !s.assetType && getEsgRating(s))
-        .sort((a, b) => getEsgScoreOf(b.esgRating) - getEsgScoreOf(a.esgRating));
+        .sort((a, b) => (ESG_GRADE_RANK[getEsgRating(a)] ?? 9) - (ESG_GRADE_RANK[getEsgRating(b)] ?? 9) || getEsgScoreOf(b.esgRating) - getEsgScoreOf(a.esgRating)); // 0.19.1a E2: najpierw pokazana litera
     const n = Math.min(ESG_RATEU_RULES.n, Math.floor(list.length / 2));
     return { all: list, top: list.slice(0, n), bottom: list.slice(-n).reverse() };
 }
