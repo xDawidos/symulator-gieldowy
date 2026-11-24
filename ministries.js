@@ -104,7 +104,7 @@ function drawInfraPlanItem(q) {
 function processInfraPlan(inf) {
     const due = inf.plan.filter(p => p.q <= macro.quarter);
     inf.plan = inf.plan.filter(p => p.q > macro.quarter);
-    for (const item of due) announceInfraProject(getInfraOpenTypes().includes(item.type) ? item.type : pickInfraType(), 'plan Ministerstwa Infrastruktury');
+    for (const item of due) { const p = announceInfraProject(getInfraOpenTypes().includes(item.type) ? item.type : pickInfraType(), 'plan Ministerstwa Infrastruktury'); if (p && item.suggested) markSuggestedProject(p); }
     const next = drawInfraPlanItem(macro.quarter + MINISTRY_RULES.planQuarters);
     if (next) inf.plan.push(next);
     if ((Number(society.budget?.deficitQuarters) || 0) === MINISTRY_RULES.deficitCut && inf.plan.length) {
@@ -368,7 +368,7 @@ function revealBotLobby(stock) {
 // ---------------------------------------------------------------------------------
 // A6: nepotyzm 2–4 (stan: playerProfile.nepotism)
 // ---------------------------------------------------------------------------------
-const NEPOTISM_INFO_RISK = 0.02;
+const NEPOTISM_INFO_RISK = 0.02, NEPOTISM_INVEST_RISK = 0.06, NEPOTISM_BID_BONUS = 1.1;
 const NEPOTISM_RULES = { yearQ: 4, saleMax: 0.03, discount: 0.02, consent: { 1: 0.6, 0: 0.3, '-1': 0.1 }, saleRisk: 0.04, favorRisk: 0.7, suspicion: 20, trust: 5 };
 function getNepotismState() { return playerProfile ? (playerProfile.nepotism = playerProfile.nepotism || {}) : {}; }
 const getNepotismConsent = () => NEPOTISM_RULES.consent[getPoliticalFavor()] ?? NEPOTISM_RULES.consent[0];
@@ -464,3 +464,38 @@ function politicalMail(mail) {
     if (sent) politicalMailLog[q] = (politicalMailLog[q] || 0) + 1;
     return sent;
 }
+
+/** Poziom 4: projekt z katalogu w spółce państwowej albo pozycja planu MI (raz na rok, ryzyko afery 6%). */
+function canSuggestInvestment() {
+    const st = getNepotismState();
+    if (getSkillLevel('nepotism') < 4) return { ok: false, reason: 'Wymaga Nepotyzmu 4.' };
+    if (st.lastSuggest != null && macro.quarter - st.lastSuggest < NEPOTISM_RULES.yearQ) return { ok: false, reason: `Następna sugestia: ${formatQuarterDate(st.lastSuggest + NEPOTISM_RULES.yearQ)}.` };
+    return { ok: true };
+}
+function suggestInvestment(choice) {
+    const check = canSuggestInvestment();
+    if (!check.ok) { showToast(check.reason, 'warning'); return null; }
+    let text;
+    if (choice.type) { // pozycja planu ministerstwa
+        if (!getInfraOpenTypes().includes(choice.type)) { showToast('Limit takich projektów wykorzystany.', 'warning'); return null; }
+        const plan = getMinistry('infra').plan, item = plan.find(p => p.type === choice.type) || null;
+        if (item) item.suggested = true;
+        else { if (plan.length >= MINISTRY_RULES.planQuarters) plan.pop(); plan.push({ q: macro.quarter + 1, type: choice.type, suggested: true }); plan.sort((a, b) => a.q - b.q); }
+        text = `plan inwestycji: ${INFRA_TYPES[choice.type].name}`;
+    } else {
+        const stock = stocks.find(s => s.symbol === choice.symbol);
+        if (!stock?.isStateOwned) { showToast('Tylko spółki Skarbu Państwa.', 'warning'); return null; }
+        const r = startCompanyInvestment(stock, choice.investment, 'owner');
+        if (!r.ok) { showToast(r.message, 'warning'); return null; }
+        const tender = activeTenders.filter(t => t.clientCompany === stock).at(-1);
+        if (tender) tender.suggested = true;
+        text = `${stock.name}: ${getCatalogEntryById(choice.investment)?.name || choice.investment}`;
+    }
+    getNepotismState().lastSuggest = macro.quarter;
+    logEvent(`Sugestia inwestycji przyjęta (${text}).`, 'review');
+    if (Math.random() < getNepotismRisk(NEPOTISM_INVEST_RISK)) triggerNepotismScandal(`inwestycja: ${text}`);
+    return true;
+}
+function markSuggestedProject(p) { for (const t of activeTenders) if (t.infra?.pid === p.id) t.suggested = true; }
+/** Mnożnik oceny oferty w przetargu z sugestii: spółka kontrolowana przez fundusz ×1,1. */
+function getSuggestedBidFactor(bid, tender) { return tender?.suggested && typeof canFundControlAgm === 'function' && canFundControlAgm(bid.bidder) ? NEPOTISM_BID_BONUS : 1; }

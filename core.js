@@ -683,7 +683,7 @@ function getBidCriteriaScores(bid, tender) {
     // Malejące korzyści z doświadczenia: 10 pkt ≈ 22, 40 pkt ≈ 63, 80 pkt ≈ 86.
     const experienceScore = clamp(100 * (1 - Math.exp(-experience / 40)));
 
-    return {
+    const scores = {
         price: clamp(100 * (1 - price / budget)),
         quality: 0.6 * timeScore + 0.4 * experienceScore,
         capacity: getBuilderCapacityScore(bid.bidder, tender),
@@ -691,6 +691,9 @@ function getBidCriteriaScores(bid, tender) {
         exchangeLevel: (exchangeLevels[bid.bidder.exchange] || 1) * 20,
         isStateOwned: clientPublic && bidderPublic ? 100 : 0
     };
+    const boost = typeof getSuggestedBidFactor === 'function' ? getSuggestedBidFactor(bid, tender) : 1; // 0.19.1a A6: sugestia inwestycji
+    if (boost !== 1) for (const key of Object.keys(scores)) scores[key] = clamp(scores[key] * boost);
+    return scores;
 }
 
 function calculateBidScore(bid, tender) {

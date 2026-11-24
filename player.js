@@ -206,7 +206,8 @@ const skills = {
         levels: [
             { level: 1, name: 'Znajomości', cost: 1200, description: 'Dostęp do akcji spółek Skarbu Państwa.' },
             { level: 2, name: 'Sugestia sprzedaży', cost: 3500, risk: 4, description: 'Raz na rok prosisz spółkę państwową o sprzedaż do 3% akcji z pakietu Skarbu Państwa. Druga kampania lobbingu naraz.' },
-            { level: 3, name: 'Poufne informacje', cost: 8000, risk: 2, description: 'Kwartał wcześniej: zapowiedź ustawy, plany ministerstw i najbliższe zdarzenie spółek państwowych.' }
+            { level: 3, name: 'Poufne informacje', cost: 8000, risk: 2, description: 'Kwartał wcześniej: zapowiedź ustawy, plany ministerstw i najbliższe zdarzenie spółek państwowych.' },
+            { level: 4, name: 'Sugerowanie inwestycji', cost: 15000, risk: 6, description: 'Raz na rok wskazujesz spółce państwowej projekt albo pozycję planu ministerstwa. Twoja spółka w przetargu na tę pozycję: +10% oceny oferty.' }
         ]
     },
     'startupInvestor': {

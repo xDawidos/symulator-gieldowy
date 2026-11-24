@@ -18606,4 +18606,11 @@ group('0.19.1a A6 Nepotyzm 2–4', () => {
         } finally { announceLawChange = real; }
     }));
     test('limit 3 maili politycznych na kwartał', worldN(() => { for (const k in politicalMailLog) delete politicalMailLog[k]; let n = 0; for (let i = 0; i < 6; i++) if (politicalMail({ sender: CORPORATION_SENDER, subject: 't', body: 't', importance: 2 })) n++; assertEq(n, 3); }));
+    test('poziom 4: pozycja planu raz na rok, spółka gracza w tym przetargu +10% oceny; bez poziomu 4 odmowa', worldN((c, d) => {
+        society.infra = initInfraState(); getMinistry('infra').plan = []; assert(rnd(0.99, () => suggestInvestment({ type: 'rail' })), 'sugestia'); assert(getMinistry('infra').plan[0].suggested, 'w planie'); assertEq(suggestInvestment({ type: 'port' }), null, 'raz na rok');
+        macro.quarter += 1; rnd(0.99, () => processInfraPlan(getMinistry('infra'))); const t = activeTenders.filter(x => x.infra).at(-1); assert(t?.suggested, 'przetarg z sugestii');
+        const bid = { bidder: d, price: t.budget * 0.8, time: t.buildingType.durationDays }, real = canFundControlAgm; canFundControlAgm = () => false; try { const a = getBidCriteriaScores(bid, t); canFundControlAgm = () => true; const b = getBidCriteriaScores(bid, t); assertNear(b.price / a.price, 1.1, '+10%', 1e-6); } finally { canFundControlAgm = real; activeTenders.splice(activeTenders.indexOf(t), 1); }
+        skills.nepotism.unlockedLevel = 3; macro.quarter += 4; assert(!canSuggestInvestment().ok, 'poziom 3');
+    }));
+    test('szósty zmysł nadal pomija spółki państwowe (mówi tylko o sektorze)', worldN((c) => { const cyc = macro.sectorCycles, real = showToast; let msg = ''; showToast = t => { msg = t; }; try { macro.sectorCycles = { 'Żywność': { phase: 'trough', quartersLeft: 1 } }; triggerSixthSenseEvent(); assert(/Żywność/.test(msg) && !msg.includes(c.name) && !/państw/i.test(msg), msg); } finally { macro.sectorCycles = cyc; showToast = real; } }));
 });
