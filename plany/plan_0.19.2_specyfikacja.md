@@ -1,8 +1,8 @@
 # 0.19.2 „Mapa kraju” — specyfikacja (2026-11-24)
 
-Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i korzysta z wyjść 0.19.1a/b (`plan_0.19.1_specyfikacja.md`, sekcja „Do kolejnych wersji”). Stan wyjściowy to `zmiany-AI` po scaleniu 0.19.1b. Liczby są startowe: chat kodu stroi je w kalibracji, a każdą zmianę wpisuje do raportu kontroli.
+Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i korzysta z wyjść 0.19.1a/b (`plan_0.19.1_specyfikacja.md`, sekcja „Do kolejnych wersji”). Stan wyjściowy to `zmiany-AI` po scaleniu 0.19.1c (Porządki z gry, zapis v29). Liczby są startowe: chat kodu stroi je w kalibracji, a każdą zmianę wpisuje do raportu kontroli.
 
-**Podział (decyzja użytkownika M1):** **0.19.2a Miasta** (model, szczeble, otwieranie, tagi, polityki i wybory lokalne, migracja, zdarzenia, infrastruktura, policja i poziom życia na miasto, mapa), **0.19.2b Gospodarka miast** (siedziby i oddziały, pojemność, kategorie dóbr 0–4 na mapie, galerie jako ogniwo dystrybucji, REIT z najmu, indeksy zdrowia i nauki na miasto, prąd miast, łącza) i **0.19.2c Projekty i eventy miejskie** (dopisek użytkownika, M6: katalog projektów miejskich z limitami, eventy łączone, szpitale i uczelnie jako obiekty, Grupy Naukowe). Każda wersja ma osobną kontrolę (`raporty/kontrola_0.19.2a.md`, `…b.md`, `…c.md`) i osobny pomiar GIG.
+**Podział (decyzja użytkownika M1):** **0.19.2a Miasta** (model, szczeble, otwieranie, tagi, polityki i wybory lokalne, migracja, zdarzenia, infrastruktura, policja i poziom życia na miasto, mapa), **0.19.2b Gospodarka miast** (siedziby i oddziały, pojemność, kategorie dóbr 0–4 na mapie, galerie jako ogniwo dystrybucji, REIT z najmu, indeksy zdrowia i nauki na miasto, prąd miast, łącza) i **0.19.2c Projekty i eventy miejskie** (dopisek użytkownika, M6: katalog projektów miejskich z limitami, eventy łączone, szpitale i uczelnie jako obiekty, Grupy Naukowe). Dopisek z listy 2026-11-24: **0.19.2d Budynki i działki** (M11). Każda wersja ma osobną kontrolę (`raporty/kontrola_0.19.2a.md`, `…b.md`, `…c.md`, `…d.md`) i osobny pomiar GIG.
 
 ## Decyzje użytkownika (2026-11-24)
 
@@ -18,6 +18,8 @@ Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i
 | M8 | Limity: port kosmiczny najwyżej 3 na kraj, lotnisko 1 na miasto i 1 dodatkowe w Stolicy, dworzec najwyżej 4 na miasto; pozostałe dobiera planowanie. Na pewno „wieżowiec” i „obwodnica miejska” | D1 |
 | M9 | Nie wszystkie miasta mają uczelnie, a państwo może finansować ich powstanie. **Grupy Naukowe tworzy państwo, potem część akcji trafia na giełdę** | D7, D8 |
 | M10 | Liczba oddziałów **rośnie z poziomem rozwoju spółki** (mała 1, średnia 3, duża do 6 w kraju) | G1 |
+| M11 | **Punkty infrastruktury:** miasto ma pulę punktów (Stolica 100), które zajmują budynki: biurowiec 2, fabryka 3, magazyn 2. Punkty zastępują wzór pojemności już w 0.19.2b (G2), a budynki, biura, działki, spółki miejskie i współfinansowanie przez spółki to **nowa 0.19.2d** | G2, 0.19.2d |
+| M12 | **Ogólny cel zanieczyszczeń znika.** Każde miasto ma własny poziom i politykę, a tagi zmieniają wynik (np. Port −5, Zagłębie surowcowe +10) | C3, G2a |
 | (0.19.1 U12) | Wybory samorządowe z tymi samymi partiami co Sejm, w połowie kadencji | C4 |
 
 ## Inwentaryzacja (kod `zmiany-AI`, 2026-11-24, przed 0.19.1)
@@ -40,7 +42,7 @@ Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i
 | Megaprojekty | `MEGA_PROJECTS` (`state.js:705`, 9 pozycji: m.in. metro, szpital, kampus, stadion), szpital i kampus stają się spółkami państwowymi (`state.js:923–926`) | Projekty miejskie w 0.19.2c (D1–D3) |
 | REIT | `REIT_TYPES` (`reits.js:23`): `health` (najsłabszy, CAGR 1,0%), `retail`, `residential`, `office`, `hospitality` | Najem z popytu miasta (B5); hotele w 0.19.3 |
 | Prąd | `getEnergyDemand` (`energy.js:177`): gospodarstwa domowe jako `householdShare` kraju | Udział domowy dzielony na miasta (B7) |
-| Zapis | `city` i `cityInvestment` w `main.js:228, 279, 624, 691`; po 0.19.1b `SAVE_FORMAT_VERSION = 28` | a → 29, b → 30 |
+| Zapis | `city` i `cityInvestment` w `main.js:228, 279, 624, 691`; po 0.19.1c `SAVE_FORMAT_VERSION = 29` | a → 30, b → 31, c → 32, d → 33 |
 
 **Uwaga o liczbach wierszy:** odnoszą się do `zmiany-AI` sprzed scalenia 0.19.1 i po nim się przesuną. Chat kodu szuka po nazwach funkcji.
 
@@ -86,10 +88,10 @@ Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i
 
 | Tag | Skutek | Ograniczenie |
 |---|---|---|
-| Zagłębie surowcowe | wydobycie −3% kosztów, zanieczyszczenie +5 | może powstać po odkryciu złoża |
+| Zagłębie surowcowe | wydobycie −3% kosztów, zanieczyszczenie +10 (M12) | może powstać po odkryciu złoża |
 | Zagłębie przemysłowe | praca w kat. 1–2 −2% kosztów, zanieczyszczenie +4 | — |
 | Węzeł kolejowy | fracht lądowy −5% dla spółek z siedzibą | — |
-| Port | fracht morski −5%, import przez port | tylko nad morzem |
+| Port | fracht morski −5%, import przez port, zanieczyszczenie −5 (M12) | tylko nad morzem |
 | Miasto akademickie | Nauka i specjaliści +, Badania i Technologia +1% wzrostu | ≥ 1 uczelnia |
 | Kurort | Turystyka +, **zakaz brudnego przemysłu** (brak oddziałów emitentów > średniej) | — |
 | Centrum finansowe | Finanse i Bankowość +, siedziby spółek zagranicznych | tylko Stolica (wyjątki: Frankfurt, New York) |
@@ -145,13 +147,13 @@ Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i
 | **C5** | Migracja wewnętrzna i rozkład migracji kraju | testy: ≤ 1% ludności miasta na kwartał; suma przepływów = migracja kraju; seria 20 lat: udział Stolicy i wojewódzkich rośnie o 1–4 pp |
 | **C6** | 8 zdarzeń lokalnych z limitami | testy: ≤ 1 na miasto na rok, ≤ 2 na kwartał; odkrycie złoża dodaje tag i może otworzyć miasto |
 | **C7** | Infrastruktura 0–100, budżet MI i policji na miasta, bezpieczeństwo i poziom życia miasta | testy: średnia ważona poziomu życia miast i prowincji = kraj ± 0,1; budżety MI i MOiB bez zmian sumy; seria: GIG ±0,3 pp, marże 0 ± 0,3 pp |
-| **C8** | UI według makiet 47–50 (mapa kraju, karta miasta zamiast `openCityInvestmentModal`, wybory lokalne, zdarzenia i migracja), mapa szlaków z listą miast (makieta 16), komórka „Wkład w Miasto” w podsumowaniu dekady (makieta 23), Akademia (miasta, tagi, wybory lokalne), zapis v29, kontrola `raporty/kontrola_0.19.2a.md`, wiersz w mapie | bramki niżej |
+| **C8** | UI według makiet 47–50 (mapa kraju, karta miasta zamiast `openCityInvestmentModal`, wybory lokalne, zdarzenia i migracja), mapa szlaków z listą miast (makieta 16), komórka „Wkład w Miasto” w podsumowaniu dekady (makieta 23), Akademia (miasta, tagi, wybory lokalne), zapis v30, kontrola `raporty/kontrola_0.19.2a.md`, wiersz w mapie | bramki niżej |
 
 **Kolejność:** C0 → C1 → C2 → C3 → C4 → C5 → C6 → C7 → C8. Commit po każdej części.
 
-**Pliki:** `cities.js` i `cities_data.js` (nowe), `state.js` (burmistrz, wybory, przetargi miasta, megaprojekty z miastem), `player.js` (`city` → Stolica), `core.js` (migracja, poparcie lokalne, sondaż), `ministries.js` (budżet MI i MOiB na miasta, `road_link`, `rail_link`), `infrastructure.js` (typy połączeń), `events.js` (zdarzenia lokalne), `energy.js` (poziom życia miasta), `ui.js`, `countries_ui.js` (mapa szlaków), `chains_ui.js`, `style.css`, `learning.js`, `main.js` (v29), `index.html`, `img/` (ikony tagów), `tests/tests.js`, `tests/przebiegi.html` (sonda `cities`).
+**Pliki:** `cities.js` i `cities_data.js` (nowe), `state.js` (burmistrz, wybory, przetargi miasta, megaprojekty z miastem), `player.js` (`city` → Stolica), `core.js` (migracja, poparcie lokalne, sondaż), `ministries.js` (budżet MI i MOiB na miasta, `road_link`, `rail_link`), `infrastructure.js` (typy połączeń), `events.js` (zdarzenia lokalne), `energy.js` (poziom życia miasta), `ui.js`, `countries_ui.js` (mapa szlaków), `chains_ui.js`, `style.css`, `learning.js`, `main.js` (v30), `index.html`, `img/` (ikony tagów), `tests/tests.js`, `tests/przebiegi.html` (sonda `cities`).
 
-**Zapis v29:** `cities` (stan 19 miast: ok. 30 pól na miasto), `cityLinks`, `localElection`, zdarzenia lokalne. `city` i `cityInvestment` zostają jako widok Stolicy (kompatybilność kodu). Szacunek: +6–10 KB zapisu (H10).
+**Zapis v30:** `cities` (stan 19 miast: ok. 30 pól na miasto), `cityLinks`, `localElection`, zdarzenia lokalne. `city` i `cityInvestment` zostają jako widok Stolicy (kompatybilność kodu). Szacunek: +6–10 KB zapisu (H10).
 
 **Czas kroku:** 19 miast × kilka liczb na kwartał, migracja i poparcie O(miast²) przy 19 miastach < 1 ms, zdarzenia < 1 ms. Razem ≤ 3 ms/kw.
 
@@ -167,7 +169,7 @@ Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i
 | Poziom życia | średnia ważona miast i prowincji = kraj ± 0,1 |
 | Komunikaty | ≤ 2 zdarzenia lokalne na kwartał; łącznie z polityką ≤ 3 maile na kwartał (limit z 0.19.1a) |
 | Czas kroku | 6,5 roku ≤ 900 ms/kw.; wzrost ≤ 20 ms w obu seriach |
-| Zapis | v28 → v29 bez błędów; rozmiar + ≤ 5% |
+| Zapis | v29 → v30 bez błędów; rozmiar + ≤ 5% |
 | Błędy | 0 w 34 grach |
 
 ---
@@ -180,7 +182,7 @@ Startuje po kontroli 0.19.2a i scaleniu jej do `zmiany-AI`.
 
 - **Siedziby (B1):** każda krajowa spółka ma `stock.hq` (miasto). Przydział na start według sektora i tagu (wydobycie do Zagłębia surowcowego, elektrownie do Miasta energetycznego, Finanse i spółki zagraniczne do Stolicy, córki do wojewódzkich), spółki miejskie do swoich miast. Siedziba nie zmienia się sama (przeniesienie to decyzja zarządu: koszt 2% przychodu, raz na 5 lat).
 - **Oddziały (B1, M10):** każda spółka ma 1 siedzibę i limit oddziałów **w całym kraju** według poziomu rozwoju: mała (giełdy wejścia i najniższe poziomy) 1, średnia (Srebrna, Złota) 3, duża (Platynowa i elitarne) 6. W jednym mieście najwyżej 1 oddział tej samej spółki. Miasto nie ma sztywnego limitu, ogranicza je pojemność (B2). Spadek poziomu nie zamyka oddziałów, tylko blokuje nowe. Koszt otwarcia 3–5% rocznego przychodu, utrzymanie 0,5% na kwartał. Oddział daje aktywność podsektora +3–6% (przychód) i skutki tagu miasta, ale zajmuje pojemność miasta. Boty otwierają oddziały według oceny „zysk z tagu i popytu / koszt” (wzór PR2 z 0.19.3), z polityką „Przyciąganie inwestorów” −30% kosztu.
-- **Pojemność miasta (B2)** = f(infrastruktura, ludność, wykształcenie). Przekroczenie: płace w mieście +2% na każde 10% ponad pojemność, podatek miejski +0,5 pp, zanieczyszczenie +3, zadowolenie −5.
+- **Pojemność miasta (B2, M11) = punkty infrastruktury.** Start: Stolica 100, wojewódzkie 60, powiatowe 25 (H19); pula rośnie ze „stanem infrastruktury” 0–100 (C7: ±0,3 punktu na każdy punkt ponad 50) i z inwestycjami. Zajęcie: siedziba 0,4 (miejsce w biurowcu), oddział 0,2, zakład produkcyjny 3, magazyn 2, galeria 3, szpital i uczelnia 2, osiedle mieszkaniowe 1 na 2% mieszkańców miasta. Na starcie wykorzystanie 60–80% we wszystkich miastach (kalibracja G0). Przekroczenie: płace w mieście +2% na każde 10% ponad pojemność, podatek miejski +0,5 pp, zanieczyszczenie +3, zadowolenie −5.
 - **Kategorie dóbr 0–4 (B3, widok na klasy z 0.18, bez zmiany grafu):** 0 = **usługi lokalne** (bezpieczeństwo z policji, komunalne ze spółek miejskich, opieka ze szpitali): wskaźnik pokrycia potrzeb miasta 0–100%, bez magazynu, wpływa na poziom życia miasta; 1–2 = M i P, produkcja głównie w powiatowych (skutki tagów); 3 = Z i K, sprzedaż przez powierzchnię handlową (B4); 4 = L, popyt skupiony w Stolicy i wojewódzkich (udział klas zamożnych), a produkcja zaawansowanej kat. 4 (technologia, farmacja) wymaga indeksu nauki miasta siedziby ≥ 50 (indeks z 0.19.1b na miasto).
 - **Galerie jako ogniwo dystrybucji (B4):** w każdym mieście 60% konsumpcji dóbr Z realizuje się przez powierzchnię handlową: galerie (REIT `retail`, na giełdach prywatnych także prywatne i miejskie), sieci handlowe (Usługi) i e-commerce (udział rośnie z łączami). Brak powierzchni (pokrycie < 80%) obniża sprzedaż dóbr Z w mieście proporcjonalnie i daje popyt na budowę galerii (przetarg miasta). Kalibracja: na starcie pokrycie 100% w otwartych miastach, więc wynik spółek bez zmian.
 - **REIT z najmu (B5, U8 z 2026-11-13):** czynsz REIT `health`, `office`, `residential` i `retail` zależy od popytu w miastach, gdzie są ich budynki: szpitale wynajmowane miastu i państwu (z budżetu Ministerstwa Zdrowia), biura spółkom z siedzibą i oddziałami, mieszkania według ludności i klas, galerie według konsumpcji Z. Cel: CAGR REIT `health` w 20 latach ≥ 4% (dziś 1,0%), pozostałe typy ±1 pp od bazy. Hotele (`hospitality`) dostają popyt z Turystyki w 0.19.3.
@@ -194,17 +196,18 @@ Startuje po kontroli 0.19.2a i scaleniu jej do `zmiany-AI`.
 |---|---|---|
 | **G0** | Baza po 0.19.2a; sonda REIT (CAGR typów), sprzedaż dóbr Z, popyt prądu | raport `raporty/diagnoza_gospodarka_miast_0.19.2b.md` |
 | **G1** | Siedziby i oddziały, decyzje botów, karta spółki | testy: każda krajowa spółka ma siedzibę; limit oddziałów 1 / 3 / 6 według poziomu i ≤ 1 w mieście; spadek poziomu nie zamyka oddziałów; Kurort bez emitentów; seria 20 lat: 20–40% spółek ma ≥ 1 oddział, marże 0 ± 0,3 pp |
-| **G2** | Pojemność miasta i skutki przekroczenia | testy: przekroczenie podnosi płace i zanieczyszczenie; seria: ≤ 3 miasta ponad pojemność w 80% kwartałów |
+| **G2** | Punkty infrastruktury (M11) jako pojemność i skutki przekroczenia | testy: zajęte + wolne = pula; na starcie 60–80%; przekroczenie podnosi płace i zanieczyszczenie; seria: ≤ 3 miasta ponad pojemność w 80% kwartałów |
+| **G2a** | **Zanieczyszczenie na miasto (M12):** poziom miasta z emisji siedzib i oddziałów (jak `POLLUTION_RULES`, z pamięcią 0,9), ludności i tagów; wartość kraju = średnia ważona mieszkańcami (miasta + prowincja). Norma kraju i jej wzrost (`getPollutionNormFactor`) zostają tylko jako tło dla prowincji. Miasto wybiera politykę (Strefa czystego powietrza z C4), a UEiE, opłaty, limity i presja ekologiczna czytają poziomy miast (presja rośnie od miast ≥ 60, ważona mieszkańcami). Modyfikatory tagów są na starcie skalibrowane tak, żeby kraj = 40 | testy: średnia ważona = kraj ± 0,5; start 40 ± 0,5; zanieczyszczone miasto obniża poziom życia tylko u siebie; seria 20 lat: poziom kraju w granicach bazy ± 5, Zieloni i wybory ± 2 pp |
 | **G3** | Kategorie dóbr 0–4 na mapie, pokrycie usług lokalnych, wymóg nauki dla kat. 4 | testy: pokrycie 0–100%; spółka kat. 4 w mieście z nauką < 50 nie rozwija zaawansowanej produkcji; marże Technologii i Farmacji ±1 pp |
 | **G4** | Galerie jako ogniwo dystrybucji | testy: na starcie pokrycie 100% i wynik bez zmian; pokrycie 70% obniża sprzedaż Z w mieście o ok. 12%; seria: GIG ±0,3 pp |
 | **G5** | REIT z najmu | seria 20 lat: CAGR `health` ≥ 4%; pozostałe typy ±1 pp od G0 |
 | **G6** | Indeksy zdrowia i nauki na miasto, przypisanie istniejących uczelni, instytutów i szpitali | testy: na start 3 miasta z uczelnią, ≤ 1 na miasto; średnia ważona indeksów miast = kraj ± 0,5 |
 | **G7** | Prąd miast, lokalny blackout, łącza `broadband` | testy: suma popytu miast + prowincji + przemysłu = popyt kraju; blackout lokalny tylko przy warunku; łącza podnoszą informację miasta |
-| **G8** | UI (makiety 51–53), Akademia, zapis v30, kontrola `raporty/kontrola_0.19.2b.md`, wiersz w mapie | bramki: GIG 20 lat 10–13% i ±0,3 pp od G0; marże 0 ± 0,3 pp; czas kroku 6,5 roku ≤ 900 ms/kw. i wzrost ≤ 20 ms; zapis + ≤ 5%; 0 błędów |
+| **G8** | UI (makiety 51–53), Akademia, zapis v31, kontrola `raporty/kontrola_0.19.2b.md`, wiersz w mapie | bramki: GIG 20 lat 10–13% i ±0,3 pp od G0; marże 0 ± 0,3 pp; czas kroku 6,5 roku ≤ 900 ms/kw. i wzrost ≤ 20 ms; zapis + ≤ 5%; 0 błędów |
 
-**Pliki:** `cities.js` (pojemność, kategorie, pokrycie), `companies.js` (siedziby, oddziały, decyzje botów), `chains.js` i `goods.js` (dystrybucja przez powierzchnię handlową, popyt kat. 4), `reits.js` (najem), `energy.js` (prąd miast), `infrastructure.js` i `ministries.js` (`broadband`), `state.js` (przetargi miasta: galerie), `ui.js`, `style.css`, `learning.js`, `main.js` (v30), `tests/`.
+**Pliki:** `cities.js` (pojemność, kategorie, pokrycie), `companies.js` (siedziby, oddziały, decyzje botów), `chains.js` i `goods.js` (dystrybucja przez powierzchnię handlową, popyt kat. 4), `reits.js` (najem), `energy.js` (prąd miast), `infrastructure.js` i `ministries.js` (`broadband`), `state.js` (przetargi miasta: galerie), `ui.js`, `style.css`, `learning.js`, `main.js` (v31), `tests/`.
 
-**Zapis v30:** `stock.hq`, `stock.branches[]`, `cities[id].capacity`, `coverage`, `retailArea`, `broadband`. Migracja: siedziby z reguły startowej przy pierwszym kwartale.
+**Zapis v31:** `stock.hq`, `stock.branches[]`, `cities[id].capacity`, `coverage`, `retailArea`, `broadband`. Migracja: siedziby z reguły startowej przy pierwszym kwartale.
 
 **Czas kroku:** oddziały to do 6 na spółkę (większość ma 0–3); agregaty miast liczone raz na kwartał (pętla po spółkach jedna), REIT z pamięcią na kwartał. Szacunek 3–6 ms/kw. Ryzyko w G1 i G4: przy przekroczeniu budżetu agregaty przez pamięć podręczną jak `clearEmissionCache`.
 
@@ -322,21 +325,52 @@ Przyrost przepustowości lotniczej kraju zostaje łącznie 0,30, ale dzieli się
 | **D6** | Wielkie imprezy łączone (4) | testy: fazy, współgospodarze, termin, niepowodzenie; 1 naraz i ≥ 6 lat przerwy; seria: 2–3 na 20 lat, niepowodzenie 15–35% |
 | **D7** | Szpitale (3 poziomy), uczelnie z finansowaniem państwa | testy: limity; nowa uczelnia ≤ 1 na 2 lata; start pokrycia opieki 70–90%; suma wydatków Ministerstw Zdrowia i Nauki w granicach budżetu |
 | **D8** | Grupy Naukowe: powstanie, dochód, skutki, oferta akcji | testy: ≥ 3 instytucje, ≤ 4 Grupy; państwo ≥ 51%; instytucja w jednej Grupie; w serii 1–3 Grupy po 20 latach |
-| **D9** | UI (makiety 54–57), Akademia, zapis v31, kontrola `raporty/kontrola_0.19.2c.md`, wiersz w mapie | bramki niżej |
+| **D9** | UI (makiety 54–57), Akademia, zapis v32, kontrola `raporty/kontrola_0.19.2c.md`, wiersz w mapie | bramki niżej |
 
-**Pliki:** `cities.js`, `cities_data.js` (rzeka, limity), `state.js` (projekty, konsorcja, bonusy, oferty czasowe), `infrastructure.js` (lotniska), `ministries.js` (zamawiający, uczelnie, Grupy), `companies.js` (Grupy w modelu instytutów), `reits.js` (najem szpitali), `ai.js` (handel Grupą), `events.js`, `ui.js`, `style.css`, `learning.js`, `main.js` (v31), `tests/`.
+**Pliki:** `cities.js`, `cities_data.js` (rzeka, limity), `state.js` (projekty, konsorcja, bonusy, oferty czasowe), `infrastructure.js` (lotniska), `ministries.js` (zamawiający, uczelnie, Grupy), `companies.js` (Grupy w modelu instytutów), `reits.js` (najem szpitali), `ai.js` (handel Grupą), `events.js`, `ui.js`, `style.css`, `learning.js`, `main.js` (v32), `tests/`.
 
-**Zapis v31:** `cityObjects` (id, miasto, typ, poziom, stan), `specialProjects` z miastem i zamawiającym, `bigEvent`, `universities`, `hospitals`, `stock.sciGroup`. Migracja: ukończone megaprojekty jako obiekty Stolicy, trwające kończą się po staremu.
+**Zapis v32:** `cityObjects` (id, miasto, typ, poziom, stan), `specialProjects` z miastem i zamawiającym, `bigEvent`, `universities`, `hospitals`, `stock.sciGroup`. Migracja: ukończone megaprojekty jako obiekty Stolicy, trwające kończą się po staremu.
 
 **Bramki 0.19.2c:** GIG 20 lat 10–13% i ±0,3 pp od D0; marże 0 ± 0,3 pp; suma bonusów rynkowych D0 ± 10%; czas kroku 6,5 roku ≤ 900 ms/kw., wzrost ≤ 20 ms (szacunek 2–4 ms: pętla po obiektach raz na kwartał); zapis + ≤ 5%; ≤ 3 maile na kwartał łącznie; 0 błędów.
+
+---
+
+# 0.19.2d Budynki i działki
+
+Startuje po kontroli 0.19.2c i scaleniu. Źródło: lista użytkownika z 2026-11-24 (L10, L11, L17, L18).
+
+## Model
+
+- **Budynki (BD1):** obiekty w mieście z właścicielem: biurowiec, fabryka, magazyn, galeria, osiedle, warsztat komunalny. Biurowiec zajmuje 2 punkty i ma 5 miejsc: spółka kupuje lub wynajmuje 1/5, żeby mieć biuro (siedziba, oddział). Fabryka 3, magazyn 2. Mieszkania zajmują punkty i rosną z ludnością miasta, a zbyt mało mieszkań ogranicza migrację i podnosi czynsze. Najwyżej ok. 12 budynków na miasto jako osobne obiekty, reszta jako liczba (czas kroku i zapis).
+- **Działki (BD2):** miasto ma 2–6 działek w sprzedaży (cena od stanu infrastruktury, ludności i tagu); kupują spółki, miasto, REIT i państwo. Można kupić działkę albo gotowy budynek. **Szara strefa:** działka o 20–40% taniej, ale z ryzykiem (wykrycie: kara i unieważnienie, afera burmistrza), wzór `bribePolice` i A12.
+- **Przejęcia (BD3):** przejęcie i fuzja przenoszą też aktywa stałe (budynki, biura, działki); wycena przejęcia liczy je po wartości godziwej, a zbędne budynki można sprzedać.
+- **Współfinansowanie infrastruktury (BD4):** spółki i konsorcja dopłacają do publicznej inwestycji, która dodaje punkty (np. +5 za drogę dojazdową), a w zamian mają pierwszeństwo do wolnych punktów przez 8 kw. i opłatę z obiektu (wzór D2). Limit: ≤ 30% kosztu z jednej spółki.
+- **Spółki miejskie (BD5):** w większych miastach działają lokalnie i na OTC: Transport Miejski, Koleje Stolicy, Wodociągi, Ciepłownia, Komunalna (dziś 9 spółek, `companies.js:5077`). Część może wejść na giełdę; najpierw przez OTC, gdy K5 (0.20.2) powstanie, do tego czasu jak dziś. Lista z przypisaniem do miast w `cities_data.js`.
+- **Na starcie** budynki odpowiadają dzisiejszym siedzibom i oddziałom, więc wynik spółek się nie zmienia (bramka).
+
+## Części 0.19.2d
+
+| Część | Zakres | Test i bramka |
+|---|---|---|
+| **BD0** | Baza po 0.19.2c; sonda wolnych punktów i kosztów biur | raport `raporty/diagnoza_budynki_0.19.2d.md` |
+| **BD1** | Budynki, biura w biurowcach, mieszkania | testy: zajęte punkty = suma budynków; brak punktów blokuje budowę; wyniki spółek na starcie ± 0,1 pp |
+| **BD2** | Działki i zakup z szarej strefy | testy: zakup przenosi własność; ryzyko i kara; seria: GIG ± 0,3 pp |
+| **BD3** | Aktywa stałe przy przejęciach i fuzjach | testy: suma aktywów przed = po; cena przejęcia zawiera budynki |
+| **BD4** | Współfinansowanie infrastruktury | testy: limit 30%; pierwszeństwo 8 kw.; punkty rosną po odbiorze |
+| **BD5** | Spółki miejskie (lista, przypisanie, kilka debiutów) | testy: spółka działa tylko w swoim mieście; liczba spółek w granicach `LISTING_SOFT_CAP` |
+| **BD6** | UI (makiety 58–60), Akademia, zapis v33, kontrola `raporty/kontrola_0.19.2d.md` | GIG 20 lat 10–13% i ±0,3 pp; marże 0 ± 0,3 pp; wzrost czasu kroku ≤ 20 ms; zapis + ≤ 5%; 0 błędów |
+
+**Pliki:** `cities.js` i `cities_data.js`, `companies.js` (siedziby), `ma.js` (aktywa stałe), `reits.js`, `state.js` (szara strefa, przetargi), `ministries.js`, `ui.js`, `main.js` (v33), `tests/`.
 
 ---
 
 ## Granica z 0.19.3 (Usługi i projekty)
 
 - **0.19.2c przejmuje PR5 (zamawiający) i PR6 (powtarzalne megaprojekty i pula wydarzeń)** z `plan_0.19.md`, razem z częścią PR7 dotyczącą karty projektu miejskiego.
-- **W 0.19.3 zostają:** PR0–PR4 (pomiar, katalog spółek, wybór botów według zwrotu, skala, wsad z grafu), PR7 dla projektów spółek, PR8 oraz Turystyka i usługi cyfrowe. 0.19.3 nie wymaga już podziału. Wsad z grafu (PR4: stal, tarcica) obejmie też obiekty z 0.19.2c.
+- **W 0.19.3 zostają:** **Recykling** (niżej), PR0–PR4 (pomiar, katalog spółek, wybór botów według zwrotu, skala, wsad z grafu), PR7 dla projektów spółek, PR8 oraz Turystyka i usługi cyfrowe. 0.19.3 nie wymaga już podziału. Wsad z grafu (PR4: stal, tarcica) obejmie też obiekty z 0.19.2c.
 - **Poprawki w `plan_0.19.md` (do dyrygenta):** nagłówek tabeli PR mówi „Części (w 0.19.2, po modelu miast)”, powinno być 0.19.3; do tego skreślić PR5 i PR6 oraz dopisać 0.19.2a/b/c.
+
+- **Recykling w 0.19.3 (L1):** nowa specjalizacja Usług: spółki redukują zanieczyszczenie miast (−1 do −6 punktów na miasto, wymaga oddziału), kupują pojazdy (`trucks`) i mają wtórny surowiec (niewielka dodatkowa podaż stali, miedzi i papieru). Zarobek: opłata z budżetu miasta albo dofinansowanie z Ministerstwa Infrastruktury, sprzedaż surowca wtórnego; część spółek państwowa, część prywatna z dopłatą. Korzysta z G2a. Cena i dopłaty są decyzją miasta, żeby recykling nie był darmowym bonusem.
 
 ## Decyzje planowania (drobne)
 
@@ -360,6 +394,8 @@ Przyrost przepustowości lotniczej kraju zostaje łącznie 0,30, ale dzieli się
 | H16 | Uczestnik konsorcjum spoza miasta dostaje opłatę z obiektu zamiast bonusu | po M7 nie miałby powodu, żeby wpłacać |
 | H17 | Grupa Naukowa jako `assetType: 'ResearchInstitute'` z listą instytucji (`sciGroup`), bez nowego typu aktywa | wycena, raporty i kotwica ceny instytutów już działają |
 | H18 | Limity oddziałów według poziomu: 1 / 3 / 6; spadek poziomu blokuje tylko nowe | decyzja M10; zamykanie oddziałów przy degradacji dawałoby podwójną karę |
+| H19 | Punkty infrastruktury: Stolica 100, wojewódzkie 60, powiatowe 25 (użytkownik podał tylko Stolicę); zajęcia innych budynków według planowania | jedna pula, łatwa do strojenia; kalibracja wykorzystania 60–80% na starcie |
+| H20 | Szara strefa na działkach: upust 20–40%, wykrycie według korupcji miasta | spójne z A11–A12 z 0.19.1a |
 
 ## Propozycje planowania (dodatki)
 
@@ -393,22 +429,28 @@ Ciemny motyw, ikony SVG, PLN, „udział”, kolor nigdy jedynym nośnikiem, bez
 | **57 Szpitale** | c / D7 | szpitale w karcie miasta: poziom, łóżka, pokrycie opieki słowem i liczbą, kto finansuje, plan budowy |
 | **53 Dopisy do makiet 16, 23 i 32** | a / C8, C2 | mapa szlaków: karta kraju z listą miast; podsumowanie dekady: komórka „Wkład w Miasto”; karta MI: plan inwestycji z połączeniami między miastami (`road_link`, `rail_link`) |
 
-Kolejność dla designu: 47, 48 przed C8 (najlepiej równolegle z C1–C4), 49–50 i 53 przed C8, 51–52 równolegle z kodem 0.19.2a, a 54–57 równolegle z kodem 0.19.2b.
+| **58 Budynki i działki miasta** | d / BD1, BD2, BD4 | pula punktów (zajęte, wolne, słowem i paskiem), lista budynków z właścicielem, biurowiec z miejscami, działki z ceną, oznaczenie szarej strefy słowem, inwestycja infrastrukturalna z konsorcjum |
+| **59 Spółki miejskie** | d / BD5 | lista spółek miasta, status (miejska, OTC, debiut), wkład w miasto |
+| **60 Biuro w karcie spółki** | d / BD1, BD3 | budynki i biura spółki, aktywa stałe w przejęciu |
+
+Kolejność dla designu: 47, 48 przed C8 (najlepiej równolegle z C1–C4), 49–50 i 53 przed C8, 51–52 równolegle z kodem 0.19.2a, a 54–57 równolegle z kodem 0.19.2b, a 58–60 równolegle z kodem 0.19.2c.
 
 ## Polecenie dla chatu kodu
 
-> Jesteś czatem KODU wersji **0.19.2a „Miasta”** gry Capital Quest (JS bez bundlera). Odpowiadaj po polsku. Pracujesz w osobnym worktree na gałęzi `claude/impl-0192a-miasta` od `zmiany-AI` **po scaleniu 0.19.1b**. Nie scalaj do `zmiany-AI` (robi to dyrygent po kontroli i zgodzie użytkownika). Pliki w `plany/` czytasz, a zmieniasz tylko raport kontroli i wiersz w mapie.
+> Jesteś czatem KODU wersji **0.19.2a „Miasta”** gry Capital Quest (JS bez bundlera). Odpowiadaj po polsku. Pracujesz w osobnym worktree na gałęzi `claude/impl-0192a-miasta` od `zmiany-AI` **po scaleniu 0.19.1c**. Nie scalaj do `zmiany-AI` (robi to dyrygent po kontroli i zgodzie użytkownika). Pliki w `plany/` czytasz, a zmieniasz tylko raport kontroli i wiersz w mapie.
 >
-> **Warunki wstępne:** 0.19.1a i 0.19.1b są scalone (ministerstwa, partie, indeksy zdrowia i nauki, Gini w kodzie). Przeczytaj `plany/plan_0.19.2_specyfikacja.md` (część 0.19.2a, decyzje M1–M5 i H1–H12), `plany/plan_0.19.md` (0.19.2), `plany/plan_0.19.1_specyfikacja.md` (ministerstwa, partie, sekcja „Do kolejnych wersji”), makiety 47–50 i 53, gdy będą zaakceptowane. Jeśli którejś brak, rób logikę bez DOM i zostaw UI na koniec.
+> **Warunki wstępne:** 0.19.1a, 0.19.1b i 0.19.1c są scalone (ministerstwa, partie, indeksy zdrowia i nauki, Gini w kodzie). Przeczytaj `plany/plan_0.19.2_specyfikacja.md` (część 0.19.2a, decyzje M1–M5 i H1–H12), `plany/plan_0.19.md` (0.19.2), `plany/plan_0.19.1_specyfikacja.md` (ministerstwa, partie, sekcja „Do kolejnych wersji”), makiety 47–50 i 53, gdy będą zaakceptowane. Jeśli którejś brak, rób logikę bez DOM i zostaw UI na koniec.
 >
 > **Kolejność:** C0 → C1 → C2 → C3 → C4 → C5 → C6 → C7 → C8. **Commit po każdej części** (opis z numerem części i wynikiem bramki).
 >
-> **Zasady:** logika bez DOM w `cities.js`, dane w `cities_data.js`; `city` zostaje jako widok Stolicy (H10); ikony SVG zamiast emoji; PLN, „udział”, „konto prywatne”; bez nowych okien modalnych; kolor nie jest jedynym nośnikiem; zasada średniej zero dla tagów; poziom życia miast średnio równy krajowi; `SAVE_FORMAT_VERSION` 28 → 29 raz (w C1) z migracją `city` → Stolica; liczby ze specyfikacji są startowe, a zmiany wpisujesz do raportu. Drobne decyzje podejmujesz sam i zapisujesz w raporcie. Duże (zakres, nowa mechanika, odrzucenie części) zgłaszasz dyrygentowi jednym pytaniem.
+> **Zasady:** logika bez DOM w `cities.js`, dane w `cities_data.js`; `city` zostaje jako widok Stolicy (H10); ikony SVG zamiast emoji; PLN, „udział”, „konto prywatne”; bez nowych okien modalnych; kolor nie jest jedynym nośnikiem; zasada średniej zero dla tagów; poziom życia miast średnio równy krajowi; `SAVE_FORMAT_VERSION` 29 → 30 raz (w C1) z migracją `city` → Stolica; liczby ze specyfikacji są startowe, a zmiany wpisujesz do raportu. Drobne decyzje podejmujesz sam i zapisujesz w raporcie. Duże (zakres, nowa mechanika, odrzucenie części) zgłaszasz dyrygentowi jednym pytaniem.
 >
 > **Weryfikacja:** po każdej części `tests/tests.html` (0 błędów, nowe testy z kolumny „Test i bramka”). Po C1, C2, C4, C5 i C7 seria w `tests/przebiegi.html` (24 × 6,5 roku; po C2 i C5 także 10 × 20 lat dla otwierania i migracji). Bazę C0 i nową wersję mierzysz po kolei, w tych samych warunkach. Czas kroku: 6,5 roku ≤ 900 ms/kw., wzrost ≤ 20 ms w obu seriach. Mało zrzutów: jeden na nową kartę i mapę (także szerokość 375 px dla listy miast). Na końcu (C8) seria 24 × 6,5 roku i 10 × 20 lat, raport `plany/raporty/kontrola_0.19.2a.md` z tabelą bramek i wiersz w `plany/plan_0.13-0.16_mapa.md`.
 >
 > **Gotowe:** bramki 0.19.2a spełnione albo opisane w raporcie z powodem, testy zielone, commity na gałęzi. W raporcie końcowym podaj gałąź, hash ostatniego commitu i listę odchyleń.
 
-Dla 0.19.2b polecenie jest takie samo, z gałęzią `claude/impl-0192b-gospodarka-miast` od `zmiany-AI` po scaleniu 0.19.2a, kolejnością G0 → G1 → … → G8, zapisem v29 → v30, makietami 51–52 i bramkami 0.19.2b.
+Dla 0.19.2b polecenie jest takie samo, z gałęzią `claude/impl-0192b-gospodarka-miast` od `zmiany-AI` po scaleniu 0.19.2a, kolejnością G0 → G1 → … → G8, zapisem v30 → v31, makietami 51–52 i bramkami 0.19.2b.
 
-Dla 0.19.2c: gałąź `claude/impl-0192c-projekty` od `zmiany-AI` po scaleniu 0.19.2b, kolejność D0 → D1 → … → D9, zapis v30 → v31, makiety 54–57 i bramki 0.19.2c. Katalogu i limitów chat kodu nie rozszerza bez pytania, bo każdy obiekt z bonusem zmienia GIG.
+Dla 0.19.2c: gałąź `claude/impl-0192c-projekty` od `zmiany-AI` po scaleniu 0.19.2b, kolejność D0 → D1 → … → D9, zapis v31 → v32, makiety 54–57 i bramki 0.19.2c. Katalogu i limitów chat kodu nie rozszerza bez pytania, bo każdy obiekt z bonusem zmienia GIG.
+
+Dla 0.19.2d: gałąź `claude/impl-0192d-budynki` od `zmiany-AI` po scaleniu 0.19.2c, kolejność BD0 → … → BD6, zapis v32 → v33, makiety 58–60 i bramki 0.19.2d.

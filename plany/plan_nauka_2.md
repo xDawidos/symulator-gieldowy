@@ -30,7 +30,7 @@ Nowy system badań, nowe łańcuchy i materiały wyższych klas; surowiec najmni
 
 ## Propozycje planowania (do decyzji w specyfikacji)
 
-- **Numer i miejsce:** Nauka 2 potrzebuje indeksu nauki (0.19.1b), miast (0.19.2) i powtarzalnych megaprojektów (0.19.3). Propozycja: **0.19.5 Nauka 2** po Handlu światowym, a bramka testowa serii przechodzi na 0.19.6. Alternatywa: osobna seria po 0.20.
+- **Numer i miejsce:** Nauka 2 potrzebuje indeksu nauki (0.19.1b), miast (0.19.2) i katalogu projektów (0.19.2c). **Od 2026-11-24 w serii 0.19 jest też Sektory 2 (0.19.5, decyzja użytkownika)**, więc propozycja: **0.19.6 Nauka 2**, a bramka serii 0.19.7. Kolejność 0.19.5 → 0.19.6 jest potrzebna: sektor Kosmiczne i Rozwojowe z drzewa użytkownika pojawia się po eurekach, a chemtech (paliwo rakietowe z 0.19.5c) zaopatruje port kosmiczny.
 - **Podział:** zakres to XL. Propozycja: **Nauka 2a** (N0–N2: system badań i dobra kat. 3–4) i **Nauka 2b** (N3–N6: eureki, nowe sektory, linie i superprojekty).
 - **Rytm linii:** najwyżej 1 aktywna linia fabularna naraz i pierwsza najwcześniej po 5 latach gry, żeby nie zasypać gracza i nie pomylić linii z kryzysami.
 - **Ryzyko kalibracji:** nowe sektory zmieniają skład GIG. Spółki nowych sektorów wchodzą do indeksu po 4 kw. notowań, a ich udział w GIG jest ograniczony do 10% przez pierwsze 3 lata.
