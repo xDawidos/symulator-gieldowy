@@ -18,7 +18,7 @@ Jeden czat (dyrygent) prowadzi serię 0.19.x i uruchamia podczaty. Zakres wersji
 |---|---|---|---|---|
 | 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | 31–32 gotowe; ▶ 37–42, 45–46 i dopiski do 31 (sesja design-0191) | ▶ gałąź `claude/impl-0191a-polityka…` (sesja kod-0191a), AP → A0 … AK | ⬜ |
 | 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ⬜ 43–44 po zestawie 0.19.1a | ⬜ po scaleniu 0.19.1a | ⬜ |
-| 0.19.2 Mapa kraju | ⬜ | ⬜ | ⬜ | ⬜ |
+| 0.19.2 Mapa kraju | ▶ specyfikacja (sesja plan-0191) | ⬜ makiety od 47 | ⬜ | ⬜ |
 | 0.19.3 Usługi i projekty | ⬜ | ⬜ | ⬜ | ⬜ |
 | 0.19.4 Handel światowy | ⬜ | ⬜ | ⬜ | ⬜ |
 | 0.19.5 Bramka testowa | ⬜ | — | ⬜ | ⬜ |
