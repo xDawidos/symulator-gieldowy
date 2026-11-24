@@ -565,7 +565,7 @@ function applySpecialEvents(issuer) {
 /** Debiut krajowy: startup kraju wchodzi na jego giełdę (szansa zależy od koniunktury, do limitu). */
 function maybeCountryDebut(id) {
     const def = COUNTRY_DEFS[id], st = countryState[id], regime = marketRegimes[id];
-    if (getCountryIssuers(id).length >= getCountryLimit(id)) return null;
+    if (getCountryIssuers(id).length >= getCountryLimit(id) || isCountryBorderClosed(id)) return null;
     if (macro.quarter - st.lastDebutQ < 4 || Math.random() >= COUNTRY_RULES.debutChance * Math.max(0.2, 1 + regime.premium * 3)) return null;
     const listed = getCountryIssuers(id), mainOf = c => (Array.isArray(c.sector) ? c.sector[0] : c.sector);
     const roomy = def.companies.filter(c => c.kind === 'normal' && listed.filter(i => i.sector === mainOf(c)).length + 1 <= Math.max(2, Math.ceil((listed.length + 1) * COUNTRY_RULES.sectorShareCap))); // limit koncentracji sektora liczony na giełdę kraju
@@ -773,6 +773,7 @@ function buyTicket(country, holder = 'player') {
     if (!def) return { ok: false, reason: 'Nieznany kraj.' };
     if (!isAirportBuilt()) return { ok: false, reason: 'Bilety sprzedaje dopiero lotnisko — miasto musi je wybudować.' };
     if (hasTicket(id, country)) return { ok: false, reason: 'Masz już bilet na ten rynek.' };
+    if (isCountryJoined(country) && isCountryBorderClosed(country)) return { ok: false, reason: `Granica zamknięta do ${formatQuarterDate(getCountryPolitics(country).borderUntil)}.` }; // 0.19.1a A9
     const price = getTicketPrice(country);
     if (isPlayer) {
         if (typeof playerFund !== 'object' || !playerFund) return { ok: false, reason: 'Bilet kupuje fundusz.' };
@@ -1416,3 +1417,59 @@ function processCountryPoliticsQuarterly() {
     for (const id of list) stepCountryPolitics(id);
     if (typeof processForeignPoliticalEvents === 'function') processForeignPoliticalEvents(list);
 }
+
+// ---------------------------------------------------------------------------------
+// 0.19.1a A9: wydarzenia państw obcych (≤ 1 na kraj na rok, ≤ 2 na kwartał łącznie; mail tylko posiadaczowi akcji kraju)
+// ---------------------------------------------------------------------------------
+const FOREIGN_EVENT_RULES = { chance: 0.08, perYearQ: 4, perQuarter: 2 };
+function shiftCountryCurrency(id, pct) {
+    const code = COUNTRY_DEFS[id].currency, def = CURRENCIES[code];
+    if (def && fxRates[code]) fxRates[code] = Math.max(def.min, Math.min(def.max, fxRates[code] * (1 + pct)));
+}
+function addCountryPremium(id, v, quarters) { getCountryPolitics(id).prem.push({ v, until: macro.quarter + quarters }); }
+function moveCountryIssuers(id, pct, filter = () => true) { for (const i of getCountryIssuers(id)) if (i.kind === 'share' && filter(i)) i.price = Math.max(0.05, i.price * (1 + pct)); }
+const FOREIGN_POLITICAL_EVENTS = {
+    celebrity:  { name: 'Prezydent-celebryta', icon: 'gwiazdka', weight: p => p.ruling === 'people' ? 3 : 1, test: p => p.termLeft !== null, run: id => { addCountryPremium(id, -0.02, 4); shiftCountryCurrency(id, -0.03); return 'premia rynku −2 pp na 4 kw., waluta −3%'; } },
+    border:     { name: 'Zamknięcie granicy', icon: 'blokada', weight: p => p.stance < 0 ? 2 : 0.5, test: p => p.stance < 40, run: (id, p) => { const n = getRandomIntInRange(2, 4); p.borderUntil = macro.quarter + n; addCountryStanceMod(id, 'zamknięta granica', -15); return `bez nowych biletów i debiutów przez ${n} kw.`; } },
+    exodus:     { name: 'Ucieczka ludzi', icon: 'wyjscie', weight: () => 1, test: p => p.econ < -0.2, run: (id, p) => { p.econ = Math.max(-1, p.econ - 0.2); addCountryPremium(id, -0.01, 4); const add = 0.003; society.population = Math.round(society.population * (1 + add)); for (const k of Object.keys(society.classes)) society.classes[k] = (society.classes[k] + (k === 'poor' ? add : 0)) / (1 + add); return 'gospodarka słabnie, do Polski napływa 0,3% ludności'; } },
+    subsidy:    { name: 'Dofinansowanie sektora', icon: 'moneta', weight: p => p.ruling === 'state' || p.ruling === 'tech' ? 2 : 1, test: p => p.budget > -4, run: id => { const sectors = [...new Set(getCountryIssuers(id).filter(i => i.kind === 'share').map(i => i.sector))], s = getRandomElement(sectors); if (!s) return ''; if (typeof addSectorShock === 'function') addSectorShock(s, 0.03, { holdQ: 4, fadeQ: 2, country: id }); return `${s}: kursy +3% na 4 kw.`; } },
+    nationalize: { name: 'Nacjonalizacja spółki', icon: 'panstwo', weight: p => p.ruling === 'commie' || p.ruling === 'state' ? 2 : 0.5, test: (p, id) => getNationalizationCandidates(id).length > 0, run: id => nationalizeForeignCompany(id) },
+    tax:        { name: 'Reforma podatkowa', icon: 'raport', weight: () => 1, test: () => true, run: (id, p) => { const up = (COUNTRY_PROGRAM_SIGN[p.ruling] || (Math.random() < 0.5 ? 1 : -1)) > 0; addCountryPremium(id, up ? 0.02 : -0.02, 4); return `premia rynku ${up ? '+' : '−'}2 pp na 4 kw.`; } },
+    snap:       { name: 'Wybory przedterminowe', icon: 'glosowanie', weight: p => p.econ < 0 ? 2 : 0.5, test: p => p.termLeft !== null && p.termLeft > 2, run: (id, p) => { p.termLeft = 1; return 'wybory w przyszłym kwartale'; } },
+    strike:     { name: 'Strajk generalny', icon: 'piesc', weight: p => p.econ < 0 ? 2 : 1, test: (p, id) => id !== 'CN', run: id => { moveCountryIssuers(id, -0.02); return 'kursy kraju −2%'; } },
+    scandal:    { name: 'Skandal korupcyjny', icon: 'alert', weight: () => 1, test: () => true, run: (id, p) => { addCountryPremium(id, -0.01, 4); if (p.termLeft !== null) p.termLeft = Math.max(1, p.termLeft - 2); return 'premia rynku −1 pp na 4 kw., wybory wcześniej'; } },
+    budget:     { name: 'Kryzys budżetowy', icon: 'spadek', weight: () => 4, test: p => p.budget < -5, run: (id, p) => { countryState[id].rate = Math.min(0.12, countryState[id].rate + 0.01); shiftCountryCurrency(id, -0.05); p.budget += 2; return 'stopa +1 pp, waluta −5%'; } },
+    deal:       { name: 'Umowa z Polską', icon: 'umowa', weight: p => p.stance > 0 ? 2 : 0.5, test: p => p.stance > -30, run: id => { addCountryStanceMod(id, 'umowa z Polską', 20); moveCountryIssuers(id, 0.01); return 'nastawienie +20'; } },
+    sanctions:  { name: 'Sankcje na spółkę', icon: 'blokada', weight: () => 0.7, test: (p, id) => getCountryIssuers(id).some(i => i.kind === 'share' && !i.state && !i.giant), run: id => { const i = getRandomElement(getCountryIssuers(id).filter(x => x.kind === 'share' && !x.state && !x.giant)), cut = getRandomInRange(0.15, 0.25); i.price = Math.max(0.05, i.price * (1 - cut)); return `${i.name}: kurs −${formatNumberPl(cut * 100, 0)}%`; } }
+};
+/** Spółki do nacjonalizacji: zwykłe, nie gigant, nie zależne, w kraju zostaje co najmniej 6 spółek. */
+function getNationalizationCandidates(id) { const list = getCountryIssuers(id); return list.length > 6 ? list.filter(i => i.kind === 'share' && !i.state && !i.giant && !i.special && !i.parentId && !i.homeListed && !i.tradeHalted) : []; }
+/** Państwo odkupuje wszystkie akcje po kursie −10%; posiadacze dostają gotówkę, spółka schodzi z giełdy. */
+function nationalizeForeignCompany(id, issuer = getRandomElement(getNationalizationCandidates(id))) {
+    if (!issuer) return '';
+    const price = issuer.price * 0.9, name = issuer.name, sym = getShareSymbol(issuer);
+    delistForeignIssuer(issuer, price);
+    return `${name} (${sym}) przechodzi do państwa po ${formatNumberPl(price, 2)} ${COUNTRY_DEFS[id].currency} (kurs −10%)`;
+}
+function runForeignPoliticalEvent(id, key) {
+    const def = FOREIGN_POLITICAL_EVENTS[key], pol = getCountryPolitics(id), held = getCountryIssuers(id).some(i => getIssuerHeld(i) > 0);
+    const effect = def.run(id, pol) || '';
+    pol.lastEventQ = macro.quarter;
+    pol.events = [{ q: macro.quarter, id: key, name: def.name, icon: def.icon, effect }, ...pol.events].slice(0, COUNTRY_POL_RULES.keepEvents);
+    logPolitics(`${COUNTRY_DEFS[id].name}: ${def.name}.${effect ? ` ${effect[0].toUpperCase()}${effect.slice(1)}.` : ''}`, { mail: held, sender: 'PULS', subject: `${COUNTRY_DEFS[id].name}: ${def.name}` });
+    return pol.events[0];
+}
+function processForeignPoliticalEvents(list = getPoliticalCountries()) {
+    const R = FOREIGN_EVENT_RULES, out = [];
+    for (const id of [...list].sort(() => Math.random() - 0.5)) {
+        if (out.length >= R.perQuarter) break;
+        const pol = getCountryPolitics(id);
+        if (macro.quarter - pol.lastEventQ < R.perYearQ || Math.random() >= R.chance) continue;
+        const pool = Object.entries(FOREIGN_POLITICAL_EVENTS).filter(([, e]) => e.test(pol, id)).map(([key, e]) => [key, e.weight(pol)]);
+        let r = Math.random() * pool.reduce((t, [, w]) => t + w, 0), pick = pool[0]?.[0];
+        for (const [key, w] of pool) { r -= w; if (r <= 0) { pick = key; break; } }
+        if (pick) out.push({ country: id, ...runForeignPoliticalEvent(id, pick) });
+    }
+    return out;
+}
+const isCountryBorderClosed = id => (Number(getCountryPolitics(id)?.borderUntil) || 0) > macro.quarter;

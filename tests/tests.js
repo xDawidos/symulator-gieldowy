@@ -18707,3 +18707,22 @@ group('0.19.1a A8 Polityka krajów obcych', () => {
     }));
     test('czas: 10 krajów ≤ 3 ms na kwartał', withC(ALL, () => { const t0 = performance.now(); for (let i = 0; i < 20; i++) { macro.quarter++; processCountryPoliticsQuarterly(); } const ms = (performance.now() - t0) / 20; assert(ms <= 3, `${ms.toFixed(2)} ms`); }));
 });
+
+group('0.19.1a A9 Wydarzenia państw obcych', () => {
+    const withC = (ids, fn) => () => { const q = macro.quarter, keep = JSON.stringify(society), fx = JSON.stringify(fxRates); resetCountriesState(); try { resetWorld([makeCompany('CPB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); for (const id of ids) joinCountry(id); fn(); } finally { resetCountriesState(); macro.quarter = q; society = JSON.parse(keep); fxRates = JSON.parse(fx); } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('12 wydarzeń, każde działa, ikona i nazwa bez emoji; najwyżej 3 ostatnie w stanie', withC(['DE', 'US', 'FR'], () => {
+        const keys = Object.keys(FOREIGN_POLITICAL_EVENTS); assertEq(keys.length, 12);
+        for (const key of keys) { assert(UI_ICON_PATHS[FOREIGN_POLITICAL_EVENTS[key].icon], key); const e = runForeignPoliticalEvent('DE', key); assert(e.name && e.effect && !/\p{Extended_Pictographic}/u.test(e.name + e.effect), key); assertEq(checkCountryInvariants().length, 0, `${key}: ${checkCountryInvariants()[0] || ''}`); }
+        assertEq(getCountryPolitics('DE').events.length, 3);
+    }));
+    test('limity: ≤ 1 na kraj na rok, ≤ 2 na kwartał; mail tylko posiadaczowi; zamknięta granica blokuje bilet', withC(['DE', 'US', 'FR', 'CZ', 'SE', 'JP'], () => {
+        const chance = FOREIGN_EVENT_RULES.chance; FOREIGN_EVENT_RULES.chance = 1;
+        try { const per = {}; for (let q = 0; q < 12; q++) { macro.quarter++; const out = processForeignPoliticalEvents(); assert(out.length <= 2, 'na kwartał'); for (const e of out) { assert(!(macro.quarter - (per[e.country] ?? -99) < 4), 'na rok'); per[e.country] = macro.quarter; } } } finally { FOREIGN_EVENT_RULES.chance = chance; }
+        const n = mailbox.messages.length; runForeignPoliticalEvent('CZ', 'strike'); assertEq(mailbox.messages.length, n, 'bez akcji bez maila'); const i = getCountryIssuers('CZ')[0]; i.holders.player = 10; delete politicalMailLog[macro.quarter]; runForeignPoliticalEvent('CZ', 'strike'); assertEq(mailbox.messages.length, n + 1, 'posiadacz dostaje mail');
+        runForeignPoliticalEvent('SE', 'border'); assert(isCountryBorderClosed('SE'), 'granica'); const real = isAirportBuilt; isAirportBuilt = () => true; try { const r = buyTicket('SE'); assert(!r.ok && /Granica/.test(r.reason), r.reason); } finally { isAirportBuilt = real; }
+    }));
+    test('nacjonalizacja: posiadacz dostaje gotówkę po kursie −10%, spółka znika z giełdy', withC(['DE'], () => {
+        const i = getNationalizationCandidates('DE')[0]; i.holders.player = 100; const price = i.price, before = playerCash; const text = nationalizeForeignCompany('DE', i); assert(/−10%/.test(text) && !foreignIssuers[i.id], 'zdjęta'); assertNear(playerCash - before, toPln(price * 0.9 * 100, 'EUR'), 'gotówka', 1);
+    }));
+});
