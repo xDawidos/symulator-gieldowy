@@ -2190,7 +2190,8 @@ function redeemClientUnits(client, units) {
  * 0.13.1 (B4): każde zmniejszenie pozycji funduszu bez ręcznej sprzedaży (umorzenia, zastaw, konfiskata,
  * wykup, bankructwo, fuzja) zostawia ślad z przyczyną: dziennik pozycji, wpis w poczcie korporacji, powiadomienie.
  */
-function notePlayerPositionLoss(symbol, quantity, reason, value = null) {
+const FORCED_SALE_MIN = { abs: 1000, nav: 0.001 }; // 0.19.1a E3: brak poniżej 1 000 PLN albo 0,1% NAV nie wywołuje sprzedaży
+function notePlayerPositionLoss(symbol, quantity, reason, value = null, notify = true) {
     if (!(quantity > 0)) return;
     if (playerFund) {
         if (!Array.isArray(playerFund.positionLog)) playerFund.positionLog = [];
@@ -2199,7 +2200,7 @@ function notePlayerPositionLoss(symbol, quantity, reason, value = null) {
     }
     const text = `📉 Twoje akcje ${symbol}: −${formatInt(Math.round(quantity))} szt. bez Twojej decyzji — ${reason}${value ? ` (${formatZl(value, 0)})` : ''}.`;
     logEvent(text, 'warning');
-    if (typeof pushNotification === 'function') pushNotification(text, null);
+    if (notify && typeof pushNotification === 'function') pushNotification(text, null);
 }
 
 /**
@@ -2229,6 +2230,7 @@ function forceLiquidation(amountNeeded, reason = 'redemption') {
     let needed = amountNeeded;
     if (needed > 0 && typeof liquidateForeignCash === 'function') { needed -= liquidateForeignCash(needed, reason === 'margin' ? 'brak złotych na spłatę pożyczki lombardowej' : 'brak złotych na wypłaty dla klientów'); if (needed > 0 && typeof liquidateForeignShares === 'function') needed -= liquidateForeignShares(needed); if (needed > 0 && typeof liquidateHiddenCash === 'function') needed -= liquidateHiddenCash(needed); } // 0.16.1: najpierw obca gotówka, potem kwity GDR
     const sold = [];
+    if (needed < Math.max(FORCED_SALE_MIN.abs, FORCED_SALE_MIN.nav * (getFundAssets() || 0))) return sold; // 0.19.1a E3: groszowy brak pokrywa gotówka do zera
     const positions = Object.entries(playerPortfolio)
         .filter(([, holding]) => holding.assetType === 'stock' || !holding.assetType)
         .map(([symbol, holding]) => ({ symbol, holding, stock: stocks.find(s => s.symbol === symbol) }))
@@ -2251,8 +2253,14 @@ function forceLiquidation(amountNeeded, reason = 'redemption') {
         needed -= proceeds;
 
         playerFund.current.forcedSales++;
-        notePlayerPositionLoss(symbol, quantity, FORCED_SALE_REASONS[reason] || FORCED_SALE_REASONS.redemption, proceeds);
+        notePlayerPositionLoss(symbol, quantity, FORCED_SALE_REASONS[reason] || FORCED_SALE_REASONS.redemption, proceeds, false);
         sold.push({ symbol, quantity, proceeds });
+    }
+    // E3: jedno zbiorcze powiadomienie na kwartał (wpisy w dzienniku zostają per pozycja)
+    const q = typeof macro === 'object' ? macro.quarter : 0;
+    if (sold.length && playerFund.forcedNoticeQ !== q && typeof pushNotification === 'function') {
+        playerFund.forcedNoticeQ = q;
+        pushNotification(`Wymuszona sprzedaż akcji funduszu w tym kwartale: ${FORCED_SALE_REASONS[reason] || FORCED_SALE_REASONS.redemption}. Szczegóły w dzienniku.`, null);
     }
 
     if (playerFund.current.forcedSales > 0) playerFund.trust = Math.max(0, playerFund.trust - 2);
