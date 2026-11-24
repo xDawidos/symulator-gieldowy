@@ -25,7 +25,7 @@ Poziomy obrony: minimalny 1,5%, umiarkowany 2,0%, standardowy 2,5%, wysoki 3,0%,
 - Plan ≤ 3 pozycje, malejąco; przy braku „Brak zamówień w tym kwartale”. Brak emoji.
 
 ## Dla czatu kodu
-- **Blok Państwowy dziś ma `defenseShare` 0,035** (`core.js:4826`), czyli poziom 4, a w tabeli ministerstw specyfikacji centrum ma 3. Bramka „±0,002 od A0” jest wtedy zagrożona. Do rozstrzygnięcia przez dyrygenta; makieta używa 3 (3,0%) ze specyfikacji.
+- **Rozstrzygnięte (dyrygent, 2026-11-25):** centrum (Blok Państwowy) = poziom 4, czyli 3,5% wpływów, jak dziś `defenseShare` 0,035. Makieta 42 poprawiona, kwoty w 44 i 46 też.
 - Zamówienia to nadwyżka ponad 2,0% (`DEFENSE_RULES.neutralShare`). Przy 2,0% lista jest pusta, a poniżej 2,0% zamówienia są ujemne: też pokaż stan pusty, nie kwoty ujemne.
 - Szok w kodzie obniża bezpieczeństwo (5–15 pkt), więc mimo wyższej obrony wynik może spaść. Karta to pokazuje.
 - Ikona `tarcza` już jest w grze; nowa jest tylko `odznaka` (ścieżka w makiecie).

@@ -22,7 +22,7 @@ Poziomy: niedofinansowane, oszczędne, standardowe, wysokie, priorytet. Upaństw
 - W Budżecie państwa linie czterech ministerstw i „Wsparcie rodzin”, bez „Oświaty” i „Ochrony zdrowia”. Brak emoji.
 
 ## Dla czatu kodu
-- **Udziały poziomów** (1,0 / 1,5 / 2,0 / 2,5 / 3,0% wpływów) są przykładowe, specyfikacja ich nie podaje. Bramka B3: suma na starcie = dzisiejsze programy ± 10%.
+- **Udziały poziomów** (1,0 / 1,5 / 2,0 / 2,5 / 3,0% wpływów) i kwoty są przykładowe. **Rozstrzygnięte (dyrygent, 2026-11-25):** udziały ustali pomiar B0; poziom startowy = dzisiejsze programy ± 10%.
 - Sektory programów finansowania też są propozycją (specyfikacja: „Zdrowie i Nauka w 0.19.1b”).
 - „Szpitale publiczne (N)” to liczba szpitali bez SZK z B2. W 0.19.2 zastąpią je szpitale miast.
 - W ustawach (31) grupa „Polityki ministerstw” dostaje w 0.19.1b dwa wiersze: „Finansowanie zdrowia” i „Finansowanie nauki”, tym samym komponentem (skrót: „4 z 23”).

@@ -525,10 +525,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 <script>
 const ic = (n, s = 16) => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#ic-${n}"/></svg>`;
 const bal = (cut) => `<h4>${ic('moneta')}Budżet ministerstwa${cut ? `<span class="pill warn">${ic('alert', 12)}przydział −10%: deficyt skarbu 2 kw.</span>` : ''}</h4>
-  <dl class="kv"><dt>Przydział kwartału</dt><dd>${cut ? '2,21' : '2,46'} mln PLN</dd><dt>Wydane</dt><dd>${cut ? '2,30' : '2,10'} mln PLN</dd><dt>Przeniesione z poprzednich kw.</dt><dd>${cut ? '1,19' : '0,74'} mln PLN</dd></dl>
+  <dl class="kv"><dt>Przydział kwartału</dt><dd>${cut ? '2,49' : '2,77'} mln PLN</dd><dt>Wydane</dt><dd>${cut ? '2,58' : '2,41'} mln PLN</dd><dt>Przeniesione z poprzednich kw.</dt><dd>${cut ? '1,19' : '0,74'} mln PLN</dd></dl>
   <div class="bal"><span>Saldo na przyszły kwartał</span><span class="n">1,10 mln PLN</span>
-    <span class="meter" role="img" aria-label="Saldo 1,10 mln PLN z limitu ${cut ? '8,84' : '9,84'} mln PLN (4 przydziały)"><i style="--v:${cut ? 12.4 : 11.2}%"></i></span>
-    <span class="scale"><span>0</span><span>limit: 4 przydziały = ${cut ? '8,84' : '9,84'} mln PLN</span></span></div>`;
+    <span class="meter" role="img" aria-label="Saldo 1,10 mln PLN z limitu ${cut ? '9,96' : '11,08'} mln PLN (4 przydziały)"><i style="--v:${cut ? 11.0 : 9.9}%"></i></span>
+    <span class="scale"><span>0</span><span>limit: 4 przydziały = ${cut ? '9,96' : '11,08'} mln PLN</span></span></div>`;
 document.getElementById('b1').innerHTML = bal(false);
 document.getElementById('b2').innerHTML = bal(true);
 
@@ -556,7 +556,7 @@ document.getElementById('ss').innerHTML = `<h4>${ic('fabryka')}Spółki Skarbu P
   <li>${ic('zarzad')}<span><b>PolKolej Cargo</b>: Marek Wrona</span><span class="down n">▼ −1,8%</span><small>z nadania: Ludowcy (koalicjant) · cecha: ignorant</small></li>
   <li>${ic('zarzad')}<span><b>Miedź Ludowa</b>: bez zmian</span><span class="n muted">■ 0%</span><small>prezes Jan Kowal zostaje</small></li></ul>`;
 document.getElementById('bp').innerHTML = `<h4>${ic('moneta')}Budżet państwa (fragment wydatków)</h4>
-  <dl class="bud"><dt>Ministerstwo Infrastruktury</dt><dd>2,10 mln PLN</dd><dt>Ministerstwo Obrony i Bezpieczeństwa</dt><dd>2,46 mln PLN</dd><dt>Programy socjalne</dt><dd>3,40 mln PLN</dd><dt>Obsługa długu</dt><dd>1,20 mln PLN</dd></dl>
+  <dl class="bud"><dt>Ministerstwo Infrastruktury</dt><dd>2,10 mln PLN</dd><dt>Ministerstwo Obrony i Bezpieczeństwa</dt><dd>2,77 mln PLN</dd><dt>Programy socjalne</dt><dd>3,40 mln PLN</dd><dt>Obsługa długu</dt><dd>1,20 mln PLN</dd></dl>
   <p class="small" style="margin:8px 0 0"><a href="#" style="color:var(--color-text-primary)">Gospodarka → Przegląd: karty ministerstw</a></p>`;
 </script>
 </body></html>

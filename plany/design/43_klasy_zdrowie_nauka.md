@@ -21,7 +21,7 @@ Słowa indeksów: wysoki ≥ 70, dobry ≥ 55, przeciętny ≥ 40, niski. Gini: 
 - „Poziom życia” jako karta jest tylko w Kraju. Brak emoji.
 
 ## Dla czatu kodu
-- **Gini:** z dzisiejszych `start` i `weight` wychodzi ok. 0,22, a nie 0,30 ze specyfikacji. Przy 0,22 słowo byłoby „niskie” od startu, a rząd stale dostawałby +1 pp. Do rozstrzygnięcia przy B1 (wzór albo progi); makieta pokazuje 0,31 i 0,40.
+- **Gini:** z dzisiejszych `start` i `weight` wychodzi ok. 0,22, a nie 0,30 ze specyfikacji. **Rozstrzygnięte (dyrygent, 2026-11-25):** Gini = wartość z klas + stała 0,08 za rozrzut w klasach (start ok. 0,30); progi 0,28 i 0,38 oraz makieta zostają.
 - Indeksy muszą dać się rozłożyć na sumę źródeł, więc licz je addytywnie (zapisz składniki kwartału, żeby karta nie liczyła ich drugi raz).
 - Historia 4 kw. dla klas, Giniego, zdrowia, nauki i życia (`society.history` już jest, poziom życia ma `lifeHist`).
 - Wartości źródeł i skutków w makiecie są przykładowe.
