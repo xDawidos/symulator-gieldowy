@@ -136,6 +136,7 @@ function findInfraSegment(tender) {
 function startInfraSegment(tender, bid) {
     const { p, seg } = findInfraSegment(tender);
     if (!p || !seg) return false;
+    if (typeof isShadyActActive === 'function' && isShadyActActive(bid.bidder, 'bidRig')) bid.price = Math.round(bid.price * 1.1); // 0.19.1a A12: zmowa przetargowa
     INFRA_CLIENT.cash += bid.price; governmentTreasury -= bid.price;
     tender.status = 'closed';
     const ok = startConstructionProject(tender, bid);

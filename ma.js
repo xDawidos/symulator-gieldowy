@@ -1736,6 +1736,7 @@ function buildAgmAgenda(stock) {
     if (isForeignShare(stock)) items.push(...getForeignAgmItems(stock)); // wynagrodzenia, zmiana prezesa
 
     for (const proposal of gov.proposals) {
+        if (proposal.type === 'shady') { items.push({ id: `p-shady-${proposal.actId}`, kind: 'activist', type: 'shady', actId: proposal.actId, by: 'player', secret: true, label: SHADY_ACTS[proposal.actId].name }); continue; } // 0.19.1a A12
         if (proposal.type === 'esgProject') { items.push({ id: `p-esg-${proposal.projectId}`, kind: 'activist', type: 'esgProject', projectId: proposal.projectId, by: 'player', label: `Wniosek funduszu: projekt ESG „${getEsgProject(proposal.projectId)?.name || proposal.projectId}”` }); continue; } // 0.18.9 G4
         items.push({ id: `p-${proposal.type}`, kind: 'activist', type: proposal.type, by: 'player', label: `Wniosek funduszu: ${ACTIVIST_PROPOSALS[proposal.type].label}` });
     }
@@ -1796,7 +1797,7 @@ function createPendingAgm(stock) {
         addMail({
             sender: CORPORATION_SENDER,
             subject: `🗳️ Walne zgromadzenie ${stock.name} w przyszłym kwartale`,
-            body: `Porządek obrad: ${gov.pendingAgm.items.map(item => item.label).join('; ')}. Fundusz ma ${formatNumberPl((getFundStakePct(stock) * 100), 1)}% głosów — ustaw głosy przed terminem (domyślnie „za”).`,
+            body: `Porządek obrad: ${gov.pendingAgm.items.filter(item => !item.secret).map(item => item.label).join('; ')}. Fundusz ma ${formatNumberPl((getFundStakePct(stock) * 100), 1)}% głosów — ustaw głosy przed terminem (domyślnie „za”).`,
             importance: 2, symbol: stock.symbol, action: { type: 'agm', symbol: stock.symbol }
         });
     }
@@ -1877,7 +1878,8 @@ function holdAgm(stock) {
     const retailVoting = retail * turnoutRetail;
     const turnout = (listed + retailVoting) / stock.totalShares;
 
-    const results = agm.items.map(item => {
+    for (const item of agm.items.filter(i => i.type === 'shady')) if (tallyAgmItem(stock, item, holders, retailVoting).passed) takeShadyAct(stock, item.actId, 'player'); // 0.19.1a A12: uchwała tajna, bez historii i maila
+    const results = agm.items.filter(i => i.type !== 'shady').map(item => {
         const tally = tallyAgmItem(stock, item, holders, retailVoting);
         const effect = tally.passed ? applyAgmResolution(stock, item) : '';
         return { label: item.label, kind: item.kind, type: item.type, by: item.by || null, playerVote: item.playerVote, ...tally, effect };
@@ -2011,7 +2013,7 @@ function submitShareholderProposal(symbol, type) {
     if (!canFundControlAgm(stock)) { showToast('Wnioski na walne zgłasza akcjonariusz większościowy (> 50%).', 'warning'); return false; }
     const gov = ensureGovernance(stock);
     const agenda = gov.pendingAgm?.items || [];
-    if (agenda.some(i => i.by === 'player') || gov.proposals.length) { showToast('Fundusz zgłosił już wniosek na to zgromadzenie.', 'warning'); return false; }
+    if (agenda.some(i => i.by === 'player' && !i.secret) || gov.proposals.some(p => p.type !== 'shady')) { showToast('Fundusz zgłosił już wniosek na to zgromadzenie.', 'warning'); return false; }
     const item = { id: `p-${type}`, kind: 'activist', type, by: 'player', label: `Wniosek funduszu: ${ACTIVIST_PROPOSALS[type].label}`, playerVote: 'for' };
     if (type === 'replaceCeo') noteCeoRelationLoss(stocks.find(x => x.symbol === symbol), CEO_RELATION_RULES.dismissalLoss, 'próba odwołania prezesa'); // 0.17.3
     if (gov.pendingAgm) gov.pendingAgm.items.push(item);
@@ -2040,5 +2042,166 @@ function runProxyCampaign(symbol, itemId) {
     logEvent(`📣 Fundusz prowadzi kampanię o głosy w ${stock.name} (${formatZl(cost, 0)}).`, 'review');
     if (typeof displayCash === 'function') displayCash();
     refreshGovernanceView(symbol);
+    return true;
+}
+
+// =================================================================================
+// 0.19.1a A12: SZARA STREFA NA WALNYM — tajne decyzje spółki, licznik ryzyka, wykrycie i kary (bez DOM)
+// =================================================================================
+// stock.shady (0–100, −5 na kwartał), stock.shadyActs [{ id, q, until, by, pct }], stock.affair { id, q, until, fine }.
+// Gracz zgłasza decyzję na najbliższe walne spółki, którą kontroluje; boty decydują same. Do ujawnienia brak wpisów w dzienniku i newsach.
+const SHADY_ACTS = {
+    hideCosts:   { name: 'Ukrywanie wydatków', icon: 'raport', shady: 20, quarters: [1, 4], by: ['audytor', 'KNF'], inst: ['knf'], pct: [0.05, 0.15], drop: [0.15, 0.30], fine: [0.01, 0.02],
+        effect: 'Raportowany zysk +5–15% przez 1–4 kw.', penalty: 'korekta wyniku, kurs −15–30%, kara KNF 1–2% przychodu' },
+    fakePermits: { name: 'Lewe uprawnienia do emisji', icon: 'emisje', shady: 15, quarters: [4, 4], by: ['Urząd Energii i Ekologii'], inst: ['energy'],
+        effect: 'Koszt uprawnień niższy o 30% na 4 kw.', penalty: 'kara 3 × wartość, ład −30 na 8 kw., kurs −8–15%' },
+    bribeAuditor: { name: 'Przekupstwo audytora', icon: 'umowa', shady: 25, quarters: [4, 4], by: ['policja'], inst: ['police'],
+        effect: 'Ocena kredytowa +2 stopnie', penalty: 'kurs −15%, kara 2% kapitalizacji, audytor traci licencję, ład −30' },
+    hideGrey:    { name: 'Zatajanie pracowników na czarno', icon: 'pracownik', shady: 15, quarters: [8, 8], by: ['Inspekcja Pracy', 'audytor ESG'], inst: ['police'], drop: [0.05, 0.10],
+        effect: 'Szara strefa nie obniża filaru społecznego w ocenie publicznej', penalty: 'społeczeństwo −25 i ład −20 na 8 kw., kurs −5–10%, kara Inspekcji Pracy' },
+    hideReport:  { name: 'Ukrywanie złych danych', icon: 'klodka', shady: 20, quarters: [1, 1], by: ['KNF'], inst: ['knf'], drop: [0.10, 0.20],
+        effect: 'Zły raport kwartalny ogłoszony kwartał później', penalty: 'kurs −10–20%, przy sprzedaży akcji podejrzenie insider tradingu' },
+    bidRig:      { name: 'Zmowa przetargowa', icon: 'budownictwo', shady: 20, quarters: [4, 4], by: ['urząd antymonopolowy'], inst: ['knf'], fine: [0.03, 0.03], drop: [0.05, 0.10], ban: 8,
+        effect: 'Ceny w przetargach państwa +10% przez 4 kw.', penalty: 'kara 3% przychodu, zakaz przetargów państwa na 8 kw.' },
+    profitShift: { name: 'Transfer zysków za granicę', icon: 'kraj', shady: 10, quarters: [8, 8], by: ['skarbówka'], inst: ['knf', 'police'], drop: [0.03, 0.06], tax: 0.03,
+        effect: 'CIT −3 pp przez 8 kw.', penalty: 'zaległy podatek × 2, ład −15 na 8 kw.' }
+};
+const SHADY_RULES = { perYear: 2, decay: 5, detect: 400, press: 0.02, affairQ: 8, botChance: 0.035, ignorant: 2, exploit: 1.5, cash: 1.5, fall: 1.5, suspicion: [5, 15], trust: [3, 8], insider: 30, strictAntitrust: 1.5 };
+const isShadyActActive = (stock, id) => Boolean(stock?.shadyActs?.some(a => a.id === id && a.until > macro.quarter && !a.done));
+const getShadyActsThisYear = stock => (stock?.shadyActs || []).filter(a => macro.quarter - a.q < 4).length;
+const hasForeignUnit = stock => (stock.absorbedCompanies || []).some(a => /\.[A-Z]{2}$/.test(a.symbol || '')) || (stock.operatingInvestments || []).some(o => /expansion/.test(`${o.id || ''}${o.kind || ''}${o.catalogId || ''}`));
+/** Czy spółka może podjąć decyzję: limit 2 na rok, warunki decyzji. */
+function canTakeShadyAct(stock, id) {
+    const def = SHADY_ACTS[id], fail = reason => ({ ok: false, reason });
+    if (!def || !stock || stock.assetType || stock.isBankrupt || isForeignShare(stock)) return fail('Tylko spółki krajowe.');
+    if (getShadyActsThisYear(stock) >= SHADY_RULES.perYear) return fail('Dwie decyzje w tym roku już zapadły.');
+    if (isShadyActActive(stock, id)) return fail('Ta decyzja już działa.');
+    if (id === 'fakePermits' && !(isEtsActive() && getEtsCostRate(stock) > 0)) return fail('Spółka nie płaci za uprawnienia.');
+    if (id === 'bribeAuditor' && !AUDITORS.some(a => !a.big && !(ratingState.banned[a.id] > macro.quarter))) return fail('Żaden mały audytor nie przyjmuje zleceń.');
+    if (id === 'hideGrey' && !(getGreyShare(stock) > 0)) return fail('Spółka nie ma pracowników na czarno.');
+    if (id === 'hideReport' && stock.isBankStock) return fail('Banki raportują do nadzoru co tydzień.');
+    if (id === 'bidRig' && !isConstructionCompany(stock)) return fail('Tylko spółki budowlane.');
+    if (id === 'profitShift' && !hasForeignUnit(stock)) return fail('Spółka nie ma jednostki za granicą.');
+    if ((id === 'hideCosts' || id === 'hideReport') && !stock.fundamentals) return fail('Spółka nie publikuje wyników.');
+    return { ok: true };
+}
+/** Decyzja wchodzi w życie (walne albo bot): skutek, licznik ryzyka, podejrzenia gracza. Tajna: bez wpisów. */
+function takeShadyAct(stock, id, by = 'bot') {
+    if (!canTakeShadyAct(stock, id).ok) return null;
+    const def = SHADY_ACTS[id], q = macro.quarter, act = { id, q, until: q + getRandomIntInRange(...def.quarters), by };
+    if (def.pct) act.pct = +getRandomInRange(...def.pct).toFixed(3);
+    if (id === 'fakePermits' && !buyFakePermits(stock, 0.5)) return null;
+    if (id === 'bribeAuditor') {
+        const pool = AUDITORS.filter(a => !a.big && !(ratingState.banned[a.id] > q)), auditor = getRandomElement(pool), idx = Math.min(RATING_GRADES.length - 1, getTrueRatingIndex(stock) + RATING_RULES.bribeBoost);
+        stock.ratings = [{ grade: RATING_GRADES[idx], q, until: q + RATING_RULES.validQ, auditor: auditor.id, bribed: true }, ...getRatings(stock).filter(r => r.auditor !== auditor.id && r.until > q)];
+        ratingState.stats.bribes++;
+    }
+    stock.shadyActs = [...(stock.shadyActs || []).filter(a => q - a.q < 12), act];
+    stock.shady = Math.min(100, (Number(stock.shady) || 0) + def.shady);
+    if (by === 'player') getRecord('player').suspicion += getRandomInRange(...SHADY_RULES.suspicion);
+    if (by === 'player') act.held = true;
+    politicsStats.acts++;
+    return act;
+}
+const politicsStats = { acts: 0, affairs: 0 };
+/** Dodatek do raportowanego zysku (tylko publikacja): ukrywanie wydatków, opóźniony zły raport. Nadwyżka nie jest gotówką. */
+function getShadyEarnings(stock, real) {
+    let fake = 0;
+    for (const a of stock.shadyActs || []) if (a.id === 'hideCosts' && a.until > macro.quarter && !a.done && real > 0) fake += real * a.pct;
+    const hidden = (stock.shadyActs || []).find(a => a.id === 'hideReport' && !a.done && a.until > macro.quarter && !a.used);
+    if (hidden) {
+        const expected = (Number(stock.fundamentals?.expectedEps) || 0) * Math.max(1, stock.totalShares);
+        if (expected > real + fake) { fake += expected - real - fake; hidden.used = true; }
+    }
+    return fake;
+}
+/** Szansa wykrycia decyzji na kwartał: licznik / 400 × skuteczność instytucji + dziennikarze 2%. */
+function getShadyDetectionChance(stock, act = null) {
+    const insts = act ? SHADY_ACTS[act.id].inst : ['knf', 'police', 'energy'], eff = Math.max(...insts.map(k => oversight?.[k] ? getInstitutionEffectiveness(oversight[k]) : 0));
+    const strict = act?.id === 'bidRig' && Number(society.laws?.antitrust) === 2 ? SHADY_RULES.strictAntitrust : 1;
+    return Math.min(1, (Number(stock.shady) || 0) / SHADY_RULES.detect * eff * strict + SHADY_RULES.press);
+}
+/** Ujawnienie: kary z tabeli, afera w karcie na 8 kw., skutki dla gracza. */
+function revealShadyAct(stock, act, by = SHADY_ACTS[act.id].by[0]) {
+    const def = SHADY_ACTS[act.id], q = macro.quarter, yearRevenue = Math.max(0, Number(stock.fundamentals?.revenue) || 0) * 4;
+    let fine = 0;
+    act.done = true;
+    if (act.id === 'fakePermits') fine = stock.fakePermits ? detectFakePermits(stock, by) : 0;
+    else if (act.id === 'bribeAuditor') { const r = getRatings(stock).find(x => x.bribed && !x.revealed); if (r) revealBribedRating(stock, r); }
+    else {
+        if (def.fine) fine = Math.round(yearRevenue * getRandomInRange(...def.fine));
+        if (act.id === 'profitShift') fine = Math.round(2 * def.tax * Math.max(0, (Number(stock.quarterlyEarnings) || 0)) * Math.max(1, q - act.q));
+        if (fine > 0) { ensureCompanyCash(stock, fine, 'Kredyt na karę'); adjustCompanyCash(stock, -fine); adjustBalanceSheet(stock, { assets: -fine, retainedEarnings: -fine }); governmentTreasury += fine; recordPayment(stock, 'external:skarb-panstwa', fine, `Kara: ${def.name}`); if (typeof coverNegativeCash === 'function') coverNegativeCash(stock); }
+        if (def.drop) applyPriceEffect(stock.symbol, -getRandomInRange(...def.drop), 'negative', 'company');
+        if (act.id === 'hideGrey') { addEsgHit(stock, 's', 25, 8, def.name); addEsgHit(stock, 'g', 20, 8, def.name); if (stock.workforce) runLaborInspection(stock, true); }
+        else addEsgHit(stock, 'g', 15, 8, def.name);
+        if (def.ban) stock.tenderBanUntil = q + def.ban;
+        logEvent(`Afera: ${def.name.toLowerCase()} w ${stock.name}. Ujawnia: ${by}.${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, 'company');
+        if (typeof pushNews === 'function') pushNews(`Afera w ${stock.name}: ${def.name.toLowerCase()}`, stock.symbol);
+    }
+    stock.affair = { id: act.id, q, until: q + SHADY_RULES.affairQ, fine, by, player: act.by === 'player' };
+    stock.shady = Math.max(0, (Number(stock.shady) || 0) - def.shady);
+    politicsStats.affairs++;
+    const held = (playerPortfolio?.[stock.symbol]?.shares || 0) > 0;
+    if (act.by === 'player' && playerFund) playerFund.trust = Math.max(0, playerFund.trust - getRandomInRange(...SHADY_RULES.trust));
+    if (act.id === 'hideReport' && act.playerSold) getRecord('player').suspicion += SHADY_RULES.insider;
+    if ((held || act.by === 'player') && typeof addMail === 'function') addMail({ sender: 'FLESZ', subject: `Afera: ${def.name.toLowerCase()} w ${stock.name}`, body: `${by} ujawnia: ${def.name.toLowerCase()} w ${stock.name} (${stock.symbol}).${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, importance: 2, symbol: stock.symbol });
+    return stock.affair;
+}
+/** Sprzedaż akcji przez gracza w czasie ukrywania złych danych (insider trading po ujawnieniu). */
+function noteShadySale(symbol) {
+    const act = stocks.find(s => s.symbol === symbol)?.shadyActs?.find(a => a.id === 'hideReport' && !a.done && macro.quarter - a.q <= 2);
+    if (act && act.by === 'player') act.playerSold = true;
+}
+function getBotShadyChance(stock) {
+    const R = SHADY_RULES, cap = stock.price * stock.totalShares;
+    if (hasCeoTrait(stock, 'etyk')) return 0;
+    let p = R.botChance;
+    if (hasCeoTrait(stock, 'ignorant')) p *= R.ignorant;
+    if (stock.workforce?.policy === 'exploit') p *= R.exploit;
+    if ((Number(stock.cash) || 0) < cap * 0.03) p *= R.cash;
+    const closes = stock.weeklyCloses || [];
+    if (closes.length > 3 && stock.price < closes[0] * 0.85) p *= R.fall;
+    return p;
+}
+/** Co kwartał: licznik −5, wykrycie trwających decyzji, decyzje botów. */
+function processShadyQuarterly() {
+    const q = macro.quarter;
+    for (const stock of stocks) {
+        if (stock.assetType || stock.isBankrupt) continue;
+        if (stock.shady > 0) {
+            const live = (stock.shadyActs || []).filter(a => !a.done && q - a.q < 8);
+            const act = live.length ? getRandomElement(live) : null;
+            if (act && Math.random() < getShadyDetectionChance(stock, act)) revealShadyAct(stock, act, Math.random() < SHADY_RULES.press / getShadyDetectionChance(stock, act) ? 'FLESZ' : undefined);
+            stock.shady = Math.max(0, stock.shady - SHADY_RULES.decay);
+        }
+        if (stock.affair && q >= stock.affair.until) stock.affair = null;
+        if (canFundControlAgm(stock) || Math.random() >= getBotShadyChance(stock)) continue;
+        const options = Object.keys(SHADY_ACTS).filter(id => canTakeShadyAct(stock, id).ok);
+        if (options.length) takeShadyAct(stock, getRandomElement(options), 'bot');
+    }
+}
+// --- gracz: zgłoszenie na najbliższe walne (tajne) ---
+function getShadyProposals(stock) {
+    const gov = stock?.governance;
+    return gov ? [...(gov.proposals || []), ...(gov.pendingAgm?.items || [])].filter(x => x.type === 'shady').map(x => x.actId) : [];
+}
+function submitShadyProposal(symbol, id) {
+    const stock = stocks.find(s => s.symbol === symbol);
+    if (!stock || !canFundControlAgm(stock)) { showToast('Decyzje zgłasza akcjonariusz większościowy (> 50%).', 'warning'); return false; }
+    const check = canTakeShadyAct(stock, id), filed = getShadyProposals(stock);
+    if (!check.ok) { showToast(check.reason, 'warning'); return false; }
+    if (filed.includes(id) || filed.length + getShadyActsThisYear(stock) >= SHADY_RULES.perYear) { showToast('Limit dwóch decyzji na rok.', 'warning'); return false; }
+    const gov = ensureGovernance(stock), item = { id: `p-shady-${id}`, kind: 'activist', type: 'shady', actId: id, by: 'player', secret: true, label: SHADY_ACTS[id].name, playerVote: 'for' };
+    if (gov.pendingAgm) gov.pendingAgm.items.push(item); else gov.proposals.push({ type: 'shady', actId: id });
+    if (typeof refreshGovernanceView === 'function') refreshGovernanceView(symbol);
+    return true;
+}
+function withdrawShadyProposal(symbol, id) {
+    const gov = stocks.find(s => s.symbol === symbol)?.governance;
+    if (!gov) return false;
+    gov.proposals = (gov.proposals || []).filter(p => !(p.type === 'shady' && p.actId === id));
+    if (gov.pendingAgm) gov.pendingAgm.items = gov.pendingAgm.items.filter(p => !(p.type === 'shady' && p.actId === id));
+    if (typeof refreshGovernanceView === 'function') refreshGovernanceView(symbol);
     return true;
 }

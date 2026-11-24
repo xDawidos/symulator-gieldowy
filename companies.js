@@ -3929,7 +3929,7 @@ function processFinancialReports() {
         const constructionResult = periodResults.constructionRevenue - periodResults.constructionCosts;
         const reportedQuarterlyEarnings = operatingCashResult - recognizedResearchExpense + periodResults.total;
         // N3: spółka-oszust publikuje zysk wyższy od prawdziwego (gotówka płynie z prawdziwego).
-        const fakeEarnings = typeof getFraudInflation === 'function' ? getFraudInflation(stock, quarterModel, reportedQuarterlyEarnings) : 0;
+        const fakeEarnings = (typeof getFraudInflation === 'function' ? getFraudInflation(stock, quarterModel, reportedQuarterlyEarnings) : 0) + (stock.shadyActs && !stock.assetType ? getShadyEarnings(stock, reportedQuarterlyEarnings) : 0); // 0.19.1a A12: + szara strefa
         const publishedEarnings = reportedQuarterlyEarnings + fakeEarnings;
 
         stock.quarterlyEarnings = publishedEarnings;
@@ -10808,6 +10808,7 @@ function runLaborInspection(stock, force = false) {
     }
     applyPriceEffect(stock.symbol, -0.04, 'negative', 'company');
     wf.greyCaughtQuarter = getWorkforceQuarter();
+    if (stock.shadyActs && isShadyActActive(stock, 'hideGrey')) revealShadyAct(stock, stock.shadyActs.find(a => a.id === 'hideGrey' && !a.done), 'Inspekcja Pracy'); // 0.19.1a A12
     wf.greyCleanUntil = getWorkforceQuarter() + 4;
     wf.greySavings = [];
     logSociety(`🦺 Inspekcja Pracy w ${stock.name}: pracownicy bez umów, kara ${formatZl(paid, 0)}. Kurs spada.`, 'company');

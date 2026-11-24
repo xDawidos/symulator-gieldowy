@@ -390,6 +390,7 @@ function buyStock(symbol, quantity) {
 
 
 function sellStock(symbol, quantity) {
+    if (typeof noteShadySale === 'function') noteShadySale(symbol); // 0.19.1a A12
     if (typeof noteNepotismTrade === 'function') noteNepotismTrade(symbol); // 0.19.1a A6
     quantity = Math.floor(Number(quantity));
     if (!(quantity > 0)) return;

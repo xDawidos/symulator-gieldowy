@@ -18653,3 +18653,31 @@ group('0.19.1a A13 Prezesi z nadania', () => {
         } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; ensureParties(); }
     });
 });
+
+group('0.19.1a A12 Szara strefa na walnym', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const worldS = fn => () => { const keep = JSON.stringify([society, oversight]), q = macro.quarter, t = governmentTreasury, rs = JSON.stringify(ratingState); try { const c = makeCompany('SHA', { sector: ['Budowlany'], cash: 1e8 }); c.fundamentals = { revenue: 1e6, expectedEps: 10, history: [] }; c.ceo = { name: 'X', traits: [] }; resetWorld([c]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEsgCache(); fn(c); } finally { const [s, o] = JSON.parse(keep); society = s; oversight = o; macro.quarter = q; governmentTreasury = t; ratingState = JSON.parse(rs); clearEsgCache(); delete playerPortfolio.SHA; } };
+    test('każda decyzja ma skutek, wykrywającego, karę i licznik; limit 2 na rok; decyzja tajna', worldS(c => {
+        assertEq(Object.keys(SHADY_ACTS).length, 7); for (const d of Object.values(SHADY_ACTS)) assert(d.effect && d.penalty && d.by.length && d.shady > 0 && UI_ICON_PATHS[d.icon], d.name);
+        const n = eventLog.length, m = mailbox.messages.length, s0 = getRecord('player').suspicion; assert(takeShadyAct(c, 'hideCosts', 'player') && takeShadyAct(c, 'bidRig', 'bot'), 'dwie'); assertEq(c.shady, 40); assertEq(takeShadyAct(c, 'hideReport', 'bot'), null, 'limit');
+        assertEq(eventLog.length, n, 'brak wpisu'); assertEq(mailbox.messages.length, m, 'brak maila'); const ds = getRecord('player').suspicion - s0; assert(ds >= 5 && ds <= 15, 'podejrzenia gracza'); macro.quarter += 4; assert(canTakeShadyAct(c, 'hideReport').ok, 'po roku');
+    }));
+    test('skutki: zysk +5–15%, opóźniony raport, ocena +2, CIT −3 pp, szara strefa poza oceną, zmowa +10%', worldS(c => {
+        const a = takeShadyAct(c, 'hideCosts'); assert(a.pct >= 0.05 && a.pct <= 0.15 && a.until - macro.quarter >= 1 && a.until - macro.quarter <= 4, 'zakres'); assertNear(getShadyEarnings(c, 1000), 1000 * a.pct, 'zysk', 1e-6); a.done = true; assertEq(getShadyEarnings(c, 1000), 0);
+        c.shadyActs = []; takeShadyAct(c, 'hideReport'); assertNear(getShadyEarnings(c, 40000), 60000, 'do oczekiwań', 1e-6); assertEq(getShadyEarnings(c, 40000), 0, 'raz');
+        c.shadyActs = []; const idx = getTrueRatingIndex(c); takeShadyAct(c, 'bribeAuditor'); assertEq(ratingIndex(c.ratings[0].grade), Math.min(RATING_GRADES.length - 1, idx + 2)); assert(!AUDITORS.find(x => x.id === c.ratings[0].auditor).big, 'mały audytor');
+        c.shadyActs = []; assert(!canTakeShadyAct(c, 'profitShift').ok, 'bez jednostki'); c.absorbedCompanies = [{ symbol: 'ABC.DE' }]; const t0 = getCompanyIncomeTaxRate(c); assert(takeShadyAct(c, 'profitShift'), 'transfer'); assertNear(t0 - getCompanyIncomeTaxRate(c), 0.03, 'CIT', 1e-9);
+        assert(!canTakeShadyAct(c, 'fakePermits').ok, 'bez ETS'); const d = makeCompany('SHB', { sector: ['Media'] }); assert(!canTakeShadyAct(d, 'bidRig').ok, 'tylko budowlane');
+    }));
+    test('wykrycie rośnie z licznikiem i instytucjami; kary, afera 8 kw., zaufanie gracza; etyk nigdy', worldS(c => {
+        const act = takeShadyAct(c, 'bidRig', 'player'); c.shady = 20; const p1 = getShadyDetectionChance(c, act); c.shady = 80; assert(getShadyDetectionChance(c, act) > p1, 'licznik'); oversight.knf.level = 0; const weak = getShadyDetectionChance(c, act); oversight.knf.level = 5; assert(getShadyDetectionChance(c, act) >= weak, 'instytucje'); society.laws.antitrust = 2; assert(getShadyDetectionChance(c, act) > weak, 'surowa ×1,5');
+        const cash = c.cash, tr = playerFund.trust, g0 = getEsgGBase(c); revealShadyAct(c, act); assertNear(cash - c.cash, 1e6 * 4 * 0.03, 'kara 3% przychodu', 1); assertNear(g0 - getEsgGBase(c), 15, 'G', 1e-6); assert(tr - playerFund.trust >= 3 && tr - playerFund.trust <= 8, 'zaufanie'); assertEq(c.affair.id, 'bidRig'); assertEq(c.tenderBanUntil, macro.quarter + 8);
+        macro.quarter += 8; rnd(0.999, processShadyQuarterly); assertEq(c.affair, null, 'po 8 kw.');
+        c.ceo.traits = [{ id: 'etyk' }]; assertEq(getBotShadyChance(c), 0); c.ceo.traits = [{ id: 'ignorant' }]; const ig = getBotShadyChance(c); c.ceo.traits = []; assertNear(ig / getBotShadyChance(c), 2, 'ignorant ×2', 1e-9);
+    }));
+    test('uchwała gracza: tylko większość, idzie na walne, wycofanie, bez historii uchwał i dziennika', worldS(c => {
+        assert(!submitShadyProposal('SHA', 'hideCosts'), 'bez większości'); playerPortfolio.SHA = { shares: 9000, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 9000; const n = eventLog.length;
+        assert(submitShadyProposal('SHA', 'hideCosts'), 'zgłoszona'); assertEq(getShadyProposals(c).join(), 'hideCosts'); assert(withdrawShadyProposal('SHA', 'hideCosts') && !getShadyProposals(c).length, 'wycofana'); submitShadyProposal('SHA', 'hideCosts'); submitShadyProposal('SHA', 'hideReport'); assert(!submitShadyProposal('SHA', 'bidRig'), 'limit 2');
+        createPendingAgm(c); assert(!mailbox.messages[0].body.includes('Ukrywanie'), 'mail bez tajnej uchwały'); holdAgm(c); assert(isShadyActActive(c, 'hideCosts') && isShadyActActive(c, 'hideReport'), 'weszły w życie'); assert(!c.governance.history[0].results.some(r => r.type === 'shady'), 'bez historii'); assert(!eventLog.slice(0, eventLog.length - n).some(e => /Ukrywanie/.test(e.text)), 'bez dziennika');
+    }));
+});

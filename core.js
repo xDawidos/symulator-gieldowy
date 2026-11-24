@@ -683,6 +683,7 @@ function getBidCriteriaScores(bid, tender) {
     // Malejące korzyści z doświadczenia: 10 pkt ≈ 22, 40 pkt ≈ 63, 80 pkt ≈ 86.
     const experienceScore = clamp(100 * (1 - Math.exp(-experience / 40)));
 
+    if (tender.infra && Number(bid.bidder.tenderBanUntil) > macro.quarter) return null; // 0.19.1a A12: zakaz przetargów państwa
     const scores = {
         price: clamp(100 * (1 - price / budget)),
         quality: 0.6 * timeScore + 0.4 * experienceScore,
@@ -6258,7 +6259,7 @@ function commissionSocialHousing() {
 
 /** CIT spółek: 19% + ewentualna podwyżka po długim deficycie. */
 function getCompanyIncomeTaxRate(stock = null) {
-    return Math.max(0, COMPANY_INCOME_TAX_RATE + (typeof society === 'object' && society ? Number(society.budget?.citAdd) || 0 : 0) + getCorpTaxSizeAdj(stock));
+    return Math.max(0, COMPANY_INCOME_TAX_RATE + (typeof society === 'object' && society ? Number(society.budget?.citAdd) || 0 : 0) + getCorpTaxSizeAdj(stock) - (stock?.shadyActs && isShadyActActive(stock, 'profitShift') ? SHADY_ACTS.profitShift.tax : 0)); // 0.19.1a A12: transfer zysków
 }
 
 /** Premia w rentowności obligacji skarbowych przy utrzymującym się deficycie. */

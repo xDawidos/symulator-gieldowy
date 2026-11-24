@@ -125,11 +125,12 @@ const esgRound = v => Math.round(clampEsg(v));
 function auditEsg(stock, auditor = pickEsgAuditor()) {
     const t = getEsgTrue(stock); if (!t || !auditor) return null;
     const r = ESG_PUBLIC_RULES, q = esgQuarter(), n = () => (Math.random() * 2 - 1) * r.pillarNoise;
-    let grade = t.grade;
+    let grade = t.grade, sPublic = t.s;
+    if (stock.shadyActs && isShadyActActive(stock, 'hideGrey')) { sPublic = clampEsg(t.s + ESG_RULES.s.grey * getGreyShare(stock)); grade = combineEsg(t.e, sPublic, t.g).grade; } // 0.19.1a A12: zatajona szara strefa
     if (Math.random() < r.noise) grade = esgShift(grade, Math.random() < 0.5 ? -1 : 1);
     const fooled = Boolean(stock.ethicsClaim) && ['C', 'D'].includes(t.grade) && Math.random() < r.fooled;
     if (fooled) grade = esgShift(grade, -1);
-    stock.esgRating = { grade, e: esgRound(t.e + n()), s: esgRound(t.s + n()), g: esgRound(t.g + n()), q, until: q + r.validQ, auditor, ...(fooled ? { fooled: true } : {}), ...(stock.esgProjectsDone ? { projectsDone: stock.esgProjectsDone } : {}) };
+    stock.esgRating = { grade, e: esgRound(t.e + n()), s: esgRound(sPublic + n()), g: esgRound(t.g + n()), q, until: q + r.validQ, auditor, ...(fooled ? { fooled: true } : {}), ...(stock.esgProjectsDone ? { projectsDone: stock.esgProjectsDone } : {}) };
     return stock.esgRating;
 }
 /** Ocena publiczna (litera) albo null. */

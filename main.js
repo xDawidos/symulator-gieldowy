@@ -1542,6 +1542,7 @@ function runQuarterlyTick() {
         if (typeof processIndexLaunchQuarterly === 'function') processIndexLaunchQuarterly(); // 0.16.1: Bank Centralny uruchamia SIG40 i BSIG80
         if (typeof processGiantEventQuarterly === 'function') processGiantEventQuarterly(); // 0.16.1 G3: „Gigant wkracza na scenę” (countries.js)
         if (typeof processCountriesQuarterly === 'function') processCountriesQuarterly(); // 0.16.2 G5: rynki zagraniczne, bilety, boty (countries.js)
+        if (typeof processShadyQuarterly === 'function') processShadyQuarterly(); // 0.19.1a A12: szara strefa
         if (typeof processRatingsQuarterly === 'function') processRatingsQuarterly(); // 0.18.4 A2: audyty i oceny
         if (typeof processKnfRulesQuarterly === 'function') processKnfRulesQuarterly(); // 0.18.7 E0d: KNF zmienia zasady wejścia
         if (typeof noteTaskQuarter === 'function') noteTaskQuarter(); // 0.18.7 E2
