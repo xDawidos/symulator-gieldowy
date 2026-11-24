@@ -44,7 +44,6 @@ Zapis: 0.19.1a v27, b v28, c v29, 0.19.2a v30, b v31, c v32, d v33.
 | D5 | B3: sektory programów | Zdrowie: Medycyna; Nauka: Badania, Technologia | propozycja designu |
 | D6 | E5: „GUM Med Research” | zmiana nazwy, symbol zostaje | znalezione w przeglądzie planowania, brakowało na gałęzi |
 | D7 | A0: baza | po AP (084fe52), nie 882467f | nagłówek AP w specyfikacji tak mówi, wiersz A0 był sprzeczny |
-
 | D8 | 0.19.1c: odchylenia makiet 61–63 i nazwy giełd wspólnych | dopisane w specyfikacji (Q4, h6, h7, Z4, Z5, Z8, ZK) | nazwy to decyzja użytkownika z 2026-11-25, reszta to drobne skutki makiet |
 
 ## Czeka na użytkownika
