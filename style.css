@@ -6539,7 +6539,8 @@ fieldset.sector-chips { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 .ru-t .co b { display: block; font-weight: 600; } .ru-t .co small { color: var(--net-muted); font-size: 11px; }
 .ru-t .meta, .ru-page .meta { color: var(--net-muted); font-size: 12px; }
 .ru-t .meta { white-space: nowrap; }
-@media (max-width: 640px) { .ru-t .hide-sm { display: none; } }
+.ru-t .co .ru-meta2 { display: none; }
+@media (max-width: 860px) { .ru-t .hide-sm { display: none; } .ru-t .co .ru-meta2 { display: block; } } /* 0.19.1a E8: audytor i data w drugiej linii */
 .ru-order { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 980px) { .ru-order { grid-template-columns: 1fr; } }
 .ru-card { padding: 14px 16px; border: 1px solid var(--net-line); border-radius: 10px; background: var(--net-card); }
