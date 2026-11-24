@@ -9,7 +9,7 @@ const MINISTRIES = {
     infra: { id: 'infra', name: 'Ministerstwo Infrastruktury', short: 'MI', icon: 'budownictwo', sectors: ['Budowlany', 'Transport i logistyka'],
         policy: 'Finansowanie infrastruktury', levels: ['Porzucenie', 'Łatanie dziur', 'Utrzymanie', 'Rozbudowa', 'Autostrady na wczoraj'], start: 2,
         program: { market: -1, libert: -1, state: 1, people: 1, tech: 1 }, // dawne ruchy `infrastructure` partii
-        moveChance: 0.03 }, // na kwartał; tempo dawnej ustawy (1 zmiana ustaw na 4 kw., ok. 1 z 8 ruchów), żeby poziom został w ±0,3 od A0
+        moveChance: 0.025 }, // na kwartał; tempo dawnej ustawy (1 zmiana ustaw na 4 kw., ok. 1 z 8 ruchów), żeby poziom został w ±0,3 od A0
     defense: { id: 'defense', name: 'Ministerstwo Obrony i Bezpieczeństwa', short: 'MOiB', icon: 'tarcza', sectors: ['Obronność'],
         policy: 'Wydatki na obronę', levels: ['minimalne', 'umiarkowane', 'standardowe', 'wysokie', 'bardzo wysokie'], shares: [0.015, 0.02, 0.025, 0.03, 0.035] }
 };
@@ -20,7 +20,7 @@ const POLICE_PROGRAM = { state: 1, people: 1, commie: 1, libert: -1, anarch: -1 
 // A10: z przydziału 15% to rezerwa (programy sektora, upaństwowienia), reszta idzie na bieżące wydatki; koszt dla skarbu jak przed A10.
 const MINISTRY_BUDGET = { reserve: 0.15, maxAllocs: 4, deficitQuarters: 2, deficitCut: 0.10, programShare: 0.15, programQuarters: 8, programChance: 0.05, successBonus: 0.10, grant: [0.10, 0.20], debutWeight: 1.5, takeoverLock: 4 };
 const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5 };
-const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 4, stateEvery: 16, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
+const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 4, stateEvery: 24, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
 
 function ensureMinistries() {
     if (typeof society !== 'object' || !society) return null;
@@ -79,7 +79,7 @@ function processMinistriesQuarterly() {
     const m = ensureMinistries();
     if (!m) return;
     for (const id of MINISTRY_IDS) if (!isPartyInPower(m[id].minister.party)) appointMinister(id);
-    // MI: reguła stanu (przepustowość < 0,85: +1 na 4 kw., najwyżej raz na 4 lata — seria A2: +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
+    // MI: reguła stanu (przepustowość < 0,85: +1 na 4 kw., najwyżej raz na 6 lat — seria A2: +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
     const inf = m.infra, weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger), party = inf.minister.party;
     if (inf.boostUntil != null && macro.quarter >= inf.boostUntil) { // podniesienie z reguły stanu trwa rok
         inf.boostUntil = null;
@@ -88,7 +88,10 @@ function processMinistriesQuarterly() {
         inf.lastStateQ = macro.quarter;
         inf.boostUntil = macro.quarter + MINISTRY_RULES.stateQuarters;
         setMinistryLevel('infra', 1, `przepustowość ${formatNumberPl(getInfraCapacity(weak), 2)}`);
-    } else if (MINISTRIES.infra.program[party] && Math.random() < MINISTRIES.infra.moveChance) setMinistryLevel('infra', MINISTRIES.infra.program[party], `program: ${RULING_PARTIES[party].name}`);
+    } else if (Math.random() < MINISTRIES.infra.moveChance) { // partia bez programu infrastruktury wraca do „Utrzymania”
+        const step = MINISTRIES.infra.program[party] || Math.sign(MINISTRIES.infra.start - inf.level);
+        if (step) setMinistryLevel('infra', step, `program: ${RULING_PARTIES[party].name}`);
+    }
     processInfraPlan(inf);
     // MOiB: obrona i policja o krok w stronę programu rządu; korupcja albo mafia podnosi policję o 1
     const def = m.defense, step = Math.sign(getDefenseProgramLevel() - def.level), target = Math.min(4, getPoliceProgramLevel() + (isPoliceReinforced() ? 1 : 0)), pStep = Math.sign(target - def.police);

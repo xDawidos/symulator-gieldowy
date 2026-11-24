@@ -481,8 +481,8 @@ function processEcoPressure(e) {
     if (e.pressure >= ECO_PRESSURE_RULES.strikeFrom && Math.random() < ECO_PRESSURE_RULES.strikeChance * e.pressure / 100) runEcoStrike(e);
     const climate = Number(society?.laws?.climatePolicy) || 0; // 0.18.6 O5: rząd odpowiada na presję zaostrzeniem polityki klimatycznej
     if (e.pressure >= ECO_PRESSURE_RULES.lawFrom && society && !society.pendingLaw && climate < SOCIAL_LAWS.climatePolicy.levels.length - 1 && typeof announceLawChange === 'function' && Math.random() < ECO_PRESSURE_RULES.lawChance) announceLawChange('climatePolicy', 1, undefined, 'presja ekologiczna');
-    // 0.19.1a A3: polityka klimatyczna na maksimum → presja popycha handel emisjami
-    if (e.pressure >= ECO_PRESSURE_RULES.lawFrom && society && !society.pendingLaw && climate >= SOCIAL_LAWS.climatePolicy.levels.length - 1 && getEtsLevel() < SOCIAL_LAWS.emissionTrading.levels.length - 1 && typeof announceLawChange === 'function' && Math.random() < ETS_RULES.lawChance) announceLawChange('emissionTrading', 1, undefined, 'presja ekologiczna');
+    // 0.19.1a A3: przy polityce klimatycznej od „Średniej” presja popycha też handel emisjami (spec: maksimum; w serii a6 presja nigdy tam nie dochodziła)
+    if (e.pressure >= ECO_PRESSURE_RULES.lawFrom && society && !society.pendingLaw && climate >= ETS_RULES.lawClimate && getEtsLevel() < SOCIAL_LAWS.emissionTrading.levels.length - 1 && typeof announceLawChange === 'function' && Math.random() < ETS_RULES.lawChance) announceLawChange('emissionTrading', 1, undefined, 'presja ekologiczna');
     return e.pressure;
 }
 function runEcoStrike(e = society.energy) {
@@ -613,8 +613,8 @@ function collectClimateFee(e) {
 // 0.19.1a A3: handel emisjami (ustawa emissionTrading 0–3). Limit maleje co rok, cena uprawnienia z emisji do limitu, koszt w pętli
 // opłaty klimatycznej (marża), wpływy do funduszu energii. Stan: society.ets. Emisje w jednostkach gry (getStockEmissions, na kwartał).
 // ---------------------------------------------------------------------------------
-const ETS_RULES = { p0: 0.005, exp: 3, band: [0.2, 4], decline: [0, 0.02, 0.04, 0.06], free: [0, 0.3, 0, 0], histQ: 8, lawChance: 0.08,
-    conv: { share: 0.015, quarters: 4, cost: 0.6, buildQ: [6, 8], pressure: 60, cash: 0.25 },
+const ETS_RULES = { p0: 0.005, exp: 3, band: [0.2, 4], decline: [0, 0.02, 0.04, 0.06], free: [0, 0.3, 0, 0], histQ: 8, lawChance: 0.08, lawClimate: 2,
+    conv: { share: 0.008, quarters: 4, cost: 0.6, buildQ: [6, 8], pressure: 60, cash: 0.25 },
     abate: { from: 0.004, chance: 0.04, ref: 0.01, cut: 0.08, cost: 0.02 } }; // modernizacja emitentów poza węglem: kalibracja (seria a11: sama konwersja bloków zostawiała zanieczyszczenie 84)
 const getEtsLevel = () => Number(society?.laws?.emissionTrading) || 0;
 const isEtsActive = () => getEtsLevel() >= 1 && society?.ets?.cap > 0;
@@ -727,7 +727,7 @@ function processFakePermits(e, x) {
 }
 
 // --- konwersja bloków węglowych ---
-/** Węgiel z kosztem uprawnień > 1,5% przychodu przez 4 kw. zleca konwersję: OZE (prezes ekolog albo presja ≥ 60), inaczej gaz. */
+/** Węgiel z kosztem uprawnień > 0,8% przychodu przez 4 kw. zleca konwersję: OZE (prezes ekolog albo presja ≥ 60), inaczej gaz. */
 function processCoalConversions(e) {
     const R = ETS_RULES.conv;
     for (const stock of stocks) {

@@ -18432,9 +18432,9 @@ group('0.19.1a A2 Ministerstwa', () => {
         rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.level, 4, 'do programu');
         macro.election.ruling = 'libert'; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 2); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 1, 'libertarianie −1');
     }));
-    test('reguła 0,85 podnosi poziom infrastruktury o 1 na 4 kw., najwyżej raz na 4 lata, także wbrew programowi', withMin(m => {
+    test('reguła 0,85 podnosi poziom infrastruktury o 1 na 4 kw., najwyżej raz na 6 lat, także wbrew programowi', withMin(m => {
         society.infra.cap.sea = 0.8; const q0 = macro.quarter, seen = [];
-        try { for (let i = 0; i < 17; i++) { rnd(0.99, processMinistriesQuarterly); seen.push(m.infra.level); macro.quarter++; society.infra.cap.sea = 0.8; } assertEq(seen.slice(0, 5).join(), '3,3,3,3,2', 'podniesienie na rok'); assertEq(seen.slice(5, 16).join(), Array(11).fill(2).join(), 'przerwa'); assertEq(seen[16], 3, 'po 4 latach kolejny raz'); } finally { macro.quarter = q0; }
+        try { for (let i = 0; i < 25; i++) { rnd(0.99, processMinistriesQuarterly); seen.push(m.infra.level); macro.quarter++; society.infra.cap.sea = 0.8; } assertEq(seen.slice(0, 5).join(), '3,3,3,3,2', 'podniesienie na rok'); assertEq(seen.slice(5, 24).join(), Array(19).fill(2).join(), 'przerwa'); assertEq(seen[24], 3, 'po 6 latach kolejny raz'); } finally { macro.quarter = q0; }
     }));
     test('plan ≤ 4 pozycje, ogłoszone projekty zgodne z planem, deficyt 2 kw. tnie jedną pozycję', withMin(m => {
         resetWorld([makeCompany('PLN')]); const q0 = macro.quarter, real = announceInfraProject, seen = [];
