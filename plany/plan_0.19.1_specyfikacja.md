@@ -1,4 +1,4 @@
-# 0.19.1 „Polityka i Społeczeństwo 2” — specyfikacja (2026-11-24)
+# 0.19.1 „Polityka i Społeczeństwo 2” — specyfikacja (2026-11-24, zatwierdzona przez użytkownika 2026-11-24)
 
 Uzupełnia `plan_0.19.md` (sekcja 0.19.1: P0–P6, S1–S3, P5a, P5b, decyzje z 2026-10-25). Stan wyjściowy to `zmiany-AI` po 0.18.9 (882467f, dyrygent f954bcd). Makiety 31 (ustawy) i 32 (Ministerstwo Infrastruktury) są zaakceptowane. Liczby są startowe: chat kodu stroi je w kalibracji, a każdą zmianę wpisuje do raportu kontroli.
 
