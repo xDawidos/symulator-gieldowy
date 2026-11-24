@@ -305,6 +305,7 @@ function applyLobbySuccess(target, by) {
     else { const plan = getMinistry('infra').plan, item = plan.find(p => p.type === target.type); if (item) { plan.splice(plan.indexOf(item), 1); item.q = macro.quarter + 1; plan.unshift(item); } }
 }
 function processLobbyQuarterly() {
+    processBotLobbyQuarterly(); // A14
     const st = getLobbyState();
     for (const c of [...st.campaigns]) {
         const valid = isLobbyTargetValid(c.target), won = valid && Math.random() < getLobbyChance(c.target).total;
@@ -315,4 +316,51 @@ function processLobbyQuarterly() {
             logEvent(won ? `Lobbing: rząd zajmie się sprawą (${describeLobbyTarget(c.target)}).` : `Kampania lobbingu zakończona bez skutku (${describeLobbyTarget(c.target)}).`, 'review');
         }
     }
+}
+
+// ---------------------------------------------------------------------------------
+// A14: lobbing botów — duże spółki (górne 10% kapitalizacji), 1 kampania na sektor; obniża filar G
+// ---------------------------------------------------------------------------------
+const BOT_LOBBY_RULES = { top: 0.10, start: 0.06, quarters: 4, win: 0.15, sponsor: 0.25, g: 5, sponsorG: 10, reveal: 0.10, revealG: 15, revealQ: 4, drop: [0.03, 0.06] };
+const isBotLobbyActive = stock => Boolean(stock?.lobby && stock.lobby.until > macro.quarter);
+function getLobbyGCut(stock) { return isBotLobbyActive(stock) ? BOT_LOBBY_RULES.g + (stock.lobby.sponsor ? BOT_LOBBY_RULES.sponsorG : 0) : 0; }
+/** Kto z botów lobbuje za ustawą (karta ustawy). */
+function getBotLobbyists(law) { return stocks.filter(s => isBotLobbyActive(s) && s.lobby.law === law).map(s => ({ symbol: s.symbol, name: s.name, dir: s.lobby.dir })); }
+/** Polityki korzystne dla spółki: włączyć te, które podnoszą marżę, wyłączyć te, które ją obniżają. */
+function getBotLobbyTargets(stock) {
+    const main = getMainSector(stock), sub = getMainSubsector(stock), out = [];
+    for (const id of SECTOR_POLICY_IDS) {
+        const pp = SECTOR_POLICIES[id].effects[sub] ?? SECTOR_POLICIES[id].effects[main], on = Number(society.laws[id]) > 0;
+        if (pp > 0 && !on) out.push({ law: id, dir: 1 });
+        if (pp < 0 && on) out.push({ law: id, dir: -1 });
+    }
+    return out;
+}
+function processBotLobbyQuarterly() {
+    const R = BOT_LOBBY_RULES, q = macro.quarter, list = stocks.filter(s => !s.assetType && !s.isBankrupt), busy = new Set();
+    for (const s of list) {
+        if (!s.lobby) continue;
+        if (!isBotLobbyActive(s)) { s.lobby = null; continue; }
+        const won = Math.random() < R.win;
+        if (won) applyLobbySuccess({ kind: 'law', law: s.lobby.law, dir: s.lobby.dir }, s.symbol);
+        if (Math.random() < R.reveal) revealBotLobby(s);
+        else if (won) s.lobby = null;
+        else busy.add(getMainSector(s));
+    }
+    const caps = list.map(s => s.price * s.totalShares).sort((a, b) => b - a), min = caps[Math.max(0, Math.floor(caps.length * R.top) - 1)] || Infinity;
+    for (const s of list) {
+        if (s.lobby || s.price * s.totalShares < min || busy.has(getMainSector(s)) || hasCeoTrait(s, 'etyk') || (typeof canFundControlAgm === 'function' && canFundControlAgm(s))) continue;
+        const targets = getBotLobbyTargets(s);
+        if (!targets.length || Math.random() >= R.start) continue;
+        s.lobby = { ...getRandomElement(targets), q, until: q + R.quarters, sponsor: macro.election?.campaign && Math.random() < R.sponsor ? macro.election.ruling : null };
+        busy.add(getMainSector(s));
+    }
+}
+/** Dziennikarze ujawniają kampanię: kurs −3–6%, G −15 na 4 kw. */
+function revealBotLobby(stock) {
+    const R = BOT_LOBBY_RULES, law = SOCIAL_LAWS[stock.lobby.law].name;
+    stock.lobby = null;
+    addEsgHit(stock, 'g', R.revealG, R.revealQ, 'ujawniony lobbing');
+    applyPriceEffect(stock.symbol, -getRandomInRange(...R.drop), 'negative', 'company');
+    logEvent(`FLESZ ujawnia lobbing: ${stock.name} zabiegała w rządzie o zmianę (${law}).`, 'company');
 }

@@ -67,7 +67,7 @@ function getEsgGBase(stock) {
     if (stock.esgPenalty && q - stock.esgPenalty.q < ESG_REG_RULES.gCutQ) g -= ESG_REG_RULES.gCut; // G9: kara za greenwashing
     const ff = typeof getFreeFloatShares === 'function' && stock.totalShares > 0 ? getFreeFloatShares(stock) / stock.totalShares : 1;
     if (ff < r.lowFloat) g -= r.lowFloatCut;
-    return clampEsg(g - getEsgHitSum(stock, 'g') + (Number(stock.esgBonus?.g) || 0));
+    return clampEsg(g - getEsgHitSum(stock, 'g') - (typeof getLobbyGCut === 'function' ? getLobbyGCut(stock) : 0) + (Number(stock.esgBonus?.g) || 0));
 }
 function combineEsg(e, s, g) {
     const w = ESG_RULES.weights, score = w.e * e + w.s * s + w.g * g;

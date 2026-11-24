@@ -18569,3 +18569,17 @@ group('0.19.1a A5 Sponsoring, lobbing, polityki sektorowe', () => {
         assert(PARTY_PROGRAMS.people.moves.some(m => m[0] === 'housingRelief') && PARTY_PROGRAMS.green.moves.some(m => m[0] === 'evSubsidy') && PARTY_PROGRAMS.tech.moves.some(m => m[0] === 'rndRelief') && PARTY_PROGRAMS.market.moves.some(m => m[0] === 'bankTax' && m[1] < 0), 'ruchy');
     }));
 });
+
+group('0.19.1a A14 Lobbing botów', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('duże spółki lobbują za swoją polityką, 1 kampania na sektor, G −5 (ze sponsoringiem −15), ujawnienie: kurs i G −15 na 4 kw.', () => {
+        const laws = JSON.stringify(society.laws), boosts = society.lobbyBoosts, q = macro.quarter;
+        try {
+            const list = Array.from({ length: 20 }, (_, i) => makeCompany(`BL${i}`, { sector: ['Motoryzacja'] })); list[0].totalShares = 1e6; list[1].totalShares = 9e5; list.forEach(s => { s.ceo = { name: 'X', traits: [] }; }); resetWorld(list); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEsgCache(); for (const id of SECTOR_POLICY_IDS) society.laws[id] = 0;
+            rnd(0.01, processBotLobbyQuarterly); const on = list.filter(s => s.lobby); assertEq(on.length, 1, 'jedna na sektor'); assert(on[0].lobby.law === 'evSubsidy' && on[0].lobby.dir === 1 && on[0].totalShares >= 9e5, 'cel i wielkość');
+            clearEsgCache(); const g1 = getEsgGBase(on[0]), keep = on[0].lobby; on[0].lobby = null; assertNear(getEsgGBase(on[0]) - g1, 5, 'G −5', 1e-6); on[0].lobby = { ...keep, sponsor: 'market' }; assertNear(getEsgGBase(on[0]), g1 - 10, 'sponsoring −10', 1e-6);
+            assertEq(getBotLobbyists('evSubsidy').length, 1, 'karta ustawy'); on[0].lobby = null; const g0 = getEsgGBase(on[0]); on[0].lobby = keep; const p = on[0].price; revealBotLobby(on[0]); assertNear(g0 - getEsgGBase(on[0]), 15, 'ujawnienie G −15', 1e-6); macro.quarter += 4; assertNear(getEsgGBase(on[0]), g0, 'po 4 kw.', 1e-6);
+            list[2].totalShares = 1e7; list[2].ceo.traits = [{ id: 'etyk' }]; list[0].lobby = list[1].lobby = null; list[0].totalShares = list[1].totalShares = 10; rnd(0.01, processBotLobbyQuarterly); assertEq(list[2].lobby, undefined, 'etyk nie lobbuje');
+        } finally { society.laws = JSON.parse(laws); society.lobbyBoosts = boosts; macro.quarter = q; clearEsgCache(); }
+    });
+});
