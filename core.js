@@ -5201,9 +5201,9 @@ function settlePoliticalFavor() {
         const backed = Object.keys(d).sort((a, b) => d[b] - d[a])[0];
         const won = backed === election.ruling || backed === election.coalition?.partner;
         election.favor = { sign: won ? 1 : -1, quartersLeft: POLITICAL_FAVOR_QUARTERS };
-        addMail({ sender: CORPORATION_SENDER, subject: won ? '🗳️ Wsparta partia wygrała wybory' : '🗳️ Wsparta partia przegrała wybory',
+        politicalMail({ sender: CORPORATION_SENDER, subject: won ? 'Wsparta partia wygrała wybory' : 'Wsparta partia przegrała wybory',
             body: won ? 'Nowa władza pamięta o wsparciu: łagodniejsze kontrole KNF i więcej kontraktów MON dla spółek funduszu przez 2 lata gry.'
-                : 'Wygrani pamiętają, kogo wspierał fundusz: KNF przygląda się uważniej, kontrakty MON omijają spółki funduszu przez 2 lata gry.', importance: 2 });
+                : 'Wygrani pamiętają, kogo wspierał fundusz: KNF przygląda się uważniej, kontrakty MON omijają spółki funduszu przez 2 lata gry.', importance: 2 }, true);
     }
     election.donations = {};
     election.packages = {};
@@ -5217,7 +5217,7 @@ function advanceElectionCycle() {
     if (election.quartersLeft === 1 && !election.campaign) {
         election.campaign = true;
         if (typeof computePartySupport === 'function') election.support = computePartySupport(false); // sondaże
-        logEvent(`🗳️ Rusza kampania przed wyborami parlamentarnymi. Rządzi ${getRulingParty().name} — spółki państwowe pod lupą.`, 'state');
+        logPolitics(`Rusza kampania przed wyborami parlamentarnymi. Rządzi ${getRulingParty().name} — spółki państwowe pod lupą.`);
         return;
     }
     if (election.quartersLeft > 0) return;
@@ -5238,13 +5238,164 @@ function advanceElectionCycle() {
     settlePoliticalFavor();
     if (typeof drawEducationPriority === 'function') drawEducationPriority();
     const party = getRulingParty();
-    logEvent(`🗳️ WYBORY: ${change ? `zmiana władzy — wygrywa ${RULING_PARTIES[result.winner].name}` : `${RULING_PARTIES[result.winner].name} utrzymuje władzę`}${result.coalition ? ` (koalicja z: ${RULING_PARTIES[result.coalition.partner].name})` : ''}. Wyniki: ${ballot}. ${party.nationalization > 1 ? 'Więcej dotacji i nacjonalizacji.' : 'Kurs na prywatyzację i mniej dotacji.'}`, 'state');
+    logPolitics(`WYBORY: ${change ? `zmiana władzy — wygrywa ${RULING_PARTIES[result.winner].name}` : `${RULING_PARTIES[result.winner].name} utrzymuje władzę`}${result.coalition ? ` (koalicja z: ${RULING_PARTIES[result.coalition.partner].name})` : ''}. Wyniki: ${ballot}. ${party.nationalization > 1 ? 'Więcej dotacji i nacjonalizacji.' : 'Kurs na prywatyzację i mniej dotacji.'}`, { importance: 3, priority: true });
     if (change) {
         for (const stock of stocks.filter(s => s.isStateOwned && !s.isBankrupt)) {
             applyPriceEffect(stock.symbol, party.stateMood * 2, party.stateMood > 0 ? 'positive' : 'negative', 'market');
         }
     }
 }
+
+// ---------------------------------------------------------------------------------
+// 0.19.1a A7: wydarzenia partii — 9 typów × (4 w rządzie + 2 w opozycji). fx: s (kurs sektorów), st (kurs spółek państwowych), law ([ustawa, kierunek]
+// poza harmonogramem), priv (oferta prywatyzacyjna), block (kw. bez zmian ustaw), early (szansa wcześniejszych wyborów), edu, corr, mood, pop, money (część bazy podatkowej ze skarbu).
+// ---------------------------------------------------------------------------------
+const PARTY_EVENTS = {
+    market: {
+        gov: [
+            { id: 'mk1', name: 'Prywatyzacja pakietu', text: 'Rząd wystawia na sprzedaż pakiet spółki Skarbu Państwa.', fx: { priv: true, st: 0.01 } },
+            { id: 'mk2', name: 'Konstytucja dla biznesu', text: 'Mniej formularzy i kontroli dla firm.', fx: { s: { 'Usługi': 0.015, 'Technologia': 0.01 } } },
+            { id: 'mk3', name: 'Deregulacja finansów', text: 'Łagodniejsze wymogi dla domów maklerskich i pożyczkodawców.', fx: { s: { 'Finanse': 0.02 }, corr: 1 } },
+            { id: 'mk4', name: 'Cięcia w urzędach', text: 'Rząd zamraża etaty w administracji.', fx: { money: 0.05, s: { 'Usługi': -0.01 } } }
+        ],
+        opp: [
+            { id: 'mk5', name: 'Raport o długu', text: 'Liberałowie pokazują licznik długu publicznego.', fx: { st: -0.015 } },
+            { id: 'mk6', name: 'Wotum nieufności', text: 'Opozycja składa wniosek o odwołanie rządu.', fx: { early: 0.2 } }
+        ]
+    },
+    state: {
+        gov: [
+            { id: 'st1', name: 'Plan odbudowy przemysłu', text: 'Państwowe zamówienia dla hut i stoczni.', fx: { s: { 'Przemysł': 0.015 }, money: -0.05 } },
+            { id: 'st2', name: 'Fundusz dróg lokalnych', text: 'Gminy dostają pieniądze na remonty dróg.', fx: { s: { 'Budowlany': 0.02 }, money: -0.05 } },
+            { id: 'st3', name: 'Dywidenda dla Skarbu', text: 'Minister każe spółkom państwowym oddać więcej zysku.', fx: { st: -0.02, money: 0.08 } },
+            { id: 'st4', name: 'Tarcza energetyczna', text: 'Rząd gwarantuje kredyty elektrowniom.', fx: { s: { 'Energia': 0.015 } } }
+        ],
+        opp: [
+            { id: 'st5', name: 'Obrona spółek państwowych', text: 'Opozycja blokuje sprzedaż spółek Skarbu Państwa.', fx: { st: 0.01 } },
+            { id: 'st6', name: 'Marsz związków', text: 'Związkowcy z opozycją protestują przed Sejmem.', fx: { mood: -2 } }
+        ]
+    },
+    people: {
+        gov: [
+            { id: 'pp1', name: '13. emerytura', text: 'Rząd dokłada seniorom jedną wypłatę rocznie.', fx: { law: ['benefits', 1], s: { 'Usługi': 0.01, 'Żywność': 0.01 }, money: -0.05 } },
+            { id: 'pp2', name: 'Dopłaty do nawozów', text: 'Rolnicy dostają zwrot części kosztów.', fx: { s: { 'Żywność': 0.015, 'Chemia': 0.01 }, money: -0.03 } },
+            { id: 'pp3', name: 'Podatek od hipermarketów', text: 'Rząd chce zabrać zyski wielkich sieci handlowych.', fx: { s: { 'Dobra konsumpcyjne': -0.02 } } },
+            { id: 'pp4', name: 'Bony na wakacje', text: 'Każda rodzina dostaje bon turystyczny.', fx: { s: { 'Turystyka': 0.02 }, money: -0.04 } }
+        ],
+        opp: [
+            { id: 'pp5', name: 'Blokada dróg', text: 'Rolnicy wyjeżdżają traktorami na autostrady.', fx: { s: { 'Transport i logistyka': -0.015 } } },
+            { id: 'pp6', name: 'Referendum ludowe', text: 'Opozycja zbiera podpisy pod wcześniejszymi wyborami.', fx: { early: 0.2 } }
+        ]
+    },
+    social: {
+        gov: [
+            { id: 'sd1', name: 'Program szpitalny', text: 'Nowy sprzęt dla szpitali powiatowych.', fx: { s: { 'Medycyna': 0.02 }, money: -0.05 } },
+            { id: 'sd2', name: 'Pakt z pracodawcami', text: 'Związki i firmy podpisują układ o podwyżkach.', fx: { mood: 3, s: { 'Przemysł': -0.01 } } },
+            { id: 'sd3', name: 'Kontrola koncernów', text: 'Urząd antymonopolowy dostaje nowe zadania.', fx: { s: { 'Finanse': -0.01, 'Technologia': -0.01 }, corr: -2 } },
+            { id: 'sd4', name: 'Darmowe żłobki', text: 'Państwo dopłaca do opieki nad dziećmi.', fx: { pop: 0.0005, s: { 'Usługi': 0.01 }, money: -0.04 } }
+        ],
+        opp: [
+            { id: 'sd5', name: 'Strajk ostrzegawczy', text: 'Opozycja wspiera jednodniowy strajk w zakładach.', fx: { s: { 'Przemysł': -0.01 }, mood: -1 } },
+            { id: 'sd6', name: 'Komisja śledcza', text: 'Opozycja wymusza komisję w sprawie przetargów.', fx: { corr: -3, st: -0.01 } }
+        ]
+    },
+    tech: {
+        gov: [
+            { id: 'te1', name: 'Reforma cyfrowa państwa', text: 'Urzędy przechodzą na obsługę przez Internet.', fx: { s: { 'Technologia': 0.02 }, edu: 1 } },
+            { id: 'te2', name: 'Granty na laboratoria', text: 'Konkurs na badania stosowane.', fx: { s: { 'Badania': 0.02 }, money: -0.04 } },
+            { id: 'te3', name: 'Audyt ustaw', text: 'Eksperci przeglądają przepisy; Sejm czeka na raport.', fx: { block: 1, corr: -2 } },
+            { id: 'te4', name: 'Matura z informatyki', text: 'Nowy program nauczania w szkołach.', fx: { edu: 2 } }
+        ],
+        opp: [
+            { id: 'te5', name: 'Raport ekspertów', text: 'Opozycja punktuje błędy w budżecie.', fx: { st: -0.01 } },
+            { id: 'te6', name: 'Jawne przetargi', text: 'Wyciekła analiza cen w przetargach publicznych.', fx: { corr: -3, s: { 'Budowlany': -0.01 } } }
+        ]
+    },
+    green: {
+        gov: [
+            { id: 'gr1', name: 'Zakaz nowych bloków węglowych', text: 'Rząd nie wyda zgód na elektrownie węglowe.', fx: { s: { 'Energetyka węglowa': -0.04, 'OZE': 0.02 } } },
+            { id: 'gr2', name: 'Pociąg zamiast samolotu', text: 'Dopłaty do kolei, opłaty dla krótkich lotów.', fx: { s: { 'Transport i logistyka': 0.01, 'Turystyka': -0.01 } } },
+            { id: 'gr3', name: 'Czyste powietrze', text: 'Program wymiany pieców.', fx: { s: { 'Budowlany': 0.015, 'Energetyka gazowa': 0.01 }, money: -0.04 } },
+            { id: 'gr4', name: 'Przegląd emisji', text: 'Fabryki muszą pokazać plan cięcia emisji.', fx: { s: { 'Chemia': -0.015, 'Przemysł': -0.01 } } }
+        ],
+        opp: [
+            { id: 'gr5', name: 'Marsz dla klimatu', text: 'Dziesiątki tysięcy osób na ulicach.', fx: { s: { 'OZE': 0.01, 'Energetyka węglowa': -0.01 } } },
+            { id: 'gr6', name: 'Skarga na inwestycję', text: 'Opozycja zaskarża zgodę środowiskową.', fx: { s: { 'Budowlany': -0.01 } } }
+        ]
+    },
+    libert: {
+        gov: [
+            { id: 'li1', name: 'Wielkie cięcie przepisów', text: 'Z ustaw znika kilkaset stron.', fx: { s: { 'Finanse': 0.015, 'Usługi': 0.01 }, corr: 2 } },
+            { id: 'li2', name: 'Wyprzedaż państwa', text: 'Rząd sprzedaje, co się da.', fx: { priv: true, st: -0.015 } },
+            { id: 'li3', name: 'Koniec dotacji', text: 'Państwo przestaje dopłacać do firm.', fx: { s: { 'Żywność': -0.015, 'Przemysł': -0.01 }, money: 0.06 } },
+            { id: 'li4', name: 'Wolne niedziele handlu', text: 'Sklepy mogą działać bez ograniczeń.', fx: { s: { 'Dobra konsumpcyjne': 0.02 } } }
+        ],
+        opp: [
+            { id: 'li5', name: 'Dzień wolności podatkowej', text: 'Opozycja liczy, ile zabiera państwo.', fx: { st: -0.005 } },
+            { id: 'li6', name: 'Bunt podatników', text: 'Opozycja wzywa do zmiany rządu.', fx: { early: 0.15 } }
+        ]
+    },
+    commie: {
+        gov: [
+            { id: 'co1', name: 'Renacjonalizacja', text: 'Rząd zapowiada odebranie sprywatyzowanych spółek.', fx: { s: { 'Finanse': -0.02, 'Nieruchomości': -0.02 }, st: 0.01 } },
+            { id: 'co2', name: 'Plan pięcioletni', text: 'Państwo wyznacza cele produkcji.', fx: { s: { 'Przemysł': 0.015, 'Technologia': -0.01 } } },
+            { id: 'co3', name: 'Ceny urzędowe', text: 'Rząd zamraża ceny żywności.', fx: { s: { 'Żywność': -0.02 }, mood: 2 } },
+            { id: 'co4', name: 'Czyny społeczne', text: 'Załogi sadzą drzewa i malują płoty.', fx: { mood: 1, s: { 'Budowlany': 0.01 } } }
+        ],
+        opp: [
+            { id: 'co5', name: 'Wiec robotniczy', text: 'Tłumy przed fabrykami.', fx: { mood: -2 } },
+            { id: 'co6', name: 'Strajk okupacyjny', text: 'Załogi blokują bramy zakładów.', fx: { s: { 'Przemysł': -0.015 } } }
+        ]
+    },
+    anarch: {
+        gov: [ // anarchiści rządzą tylko jako koalicjant
+            { id: 'an1', name: 'Blokada Sejmu', text: 'Koalicjant zajmuje mównicę; ustawy czekają.', fx: { block: 1 } },
+            { id: 'an2', name: 'Święto bez urzędów', text: 'Urzędy zamknięte przez tydzień.', fx: { s: { 'Usługi': -0.01 }, corr: -1 } },
+            { id: 'an3', name: 'Otwarte archiwa', text: 'Wyciekają rządowe notatki.', fx: { corr: -4, st: -0.01 } },
+            { id: 'an4', name: 'Spółdzielnie zamiast korporacji', text: 'Ulgi dla spółdzielni pracowniczych.', fx: { mood: 2, s: { 'Finanse': -0.01 } } }
+        ],
+        opp: [
+            { id: 'an5', name: 'Okupacja placu', text: 'Namioty przed Sejmem.', fx: { s: { 'Turystyka': -0.01 } } },
+            { id: 'an6', name: 'Strajk czynszowy', text: 'Najemcy przestają płacić.', fx: { s: { 'Nieruchomości': -0.015 } } }
+        ]
+    }
+};
+const PARTY_EVENT_RULES = { chance: 0.15, opposition: 0.25, cooldown: 8, earlyQuarters: 2 };
+/** Wpis polityczny: dziennik i pasek wiadomości, mail tylko w limicie 3 na kwartał (bez drogi routeEventToMail). */
+function logPolitics(text, { mail = true, subject = null, importance = 2, sender = 'OBSER', action = null, priority = false } = {}) {
+    logSociety(text);
+    if (typeof pushNews === 'function') pushNews(text);
+    return mail && typeof politicalMail === 'function' ? politicalMail({ sender, subject: subject || text.split(/(?<=[.!?])\s/)[0].slice(0, 120), body: text, importance, action }, priority) : null;
+}
+function pickPartyEvent() {
+    const inPower = Math.random() >= PARTY_EVENT_RULES.opposition, opposition = PARTY_IDS.filter(id => !isPartyInPower(id));
+    const party = inPower || !opposition.length ? getLawMakingParty(true) : getRandomElement(opposition), recent = macro.partyEvents?.recent || [];
+    const list = (PARTY_EVENTS[party] || PARTY_EVENTS.market)[inPower || !opposition.length ? 'gov' : 'opp'], fresh = list.filter(e => !recent.includes(e.id));
+    return { party, gov: inPower || !opposition.length, event: getRandomElement(fresh.length ? fresh : list) };
+}
+function runPartyEvent({ party, gov, event }) {
+    const fx = event.fx, done = [];
+    if (fx.s) {
+        applyLawPriceEffects(fx.s);
+        for (const s of stocks) { const v = !s.assetType && !s.isBankrupt && !SECTORS[getMainSubsector(s)] ? fx.s[getMainSubsector(s)] : 0; if (v) applyPriceEffect(s.symbol, v, v > 0 ? 'positive' : 'negative', 'market'); }
+        done.push(...Object.entries(fx.s).map(([s, v]) => `${s} ${v > 0 ? '+' : '−'}${formatNumberPl(Math.abs(v) * 100, 1)}%`));
+    }
+    if (fx.st) { for (const s of stocks) if (s.isStateOwned && !s.isBankrupt && !s.assetType) applyPriceEffect(s.symbol, fx.st, fx.st > 0 ? 'positive' : 'negative', 'market'); done.push(`spółki państwowe ${fx.st > 0 ? '+' : '−'}${formatNumberPl(Math.abs(fx.st) * 100, 1)}%`); }
+    if (fx.law && !society.pendingLaw) { const to = (Number(society.laws[fx.law[0]]) || 0) + fx.law[1]; if (to >= 0 && to < SOCIAL_LAWS[fx.law[0]].levels.length) { announceLawChange(fx.law[0], fx.law[1], party, event.name); done.push(`${SOCIAL_LAWS[fx.law[0]].name}: ${SOCIAL_LAWS[fx.law[0]].levels[to]}`); } }
+    if (fx.priv && typeof triggerStatePrivatizationEvent === 'function' && !privatizationOffer) triggerStatePrivatizationEvent();
+    if (fx.block) { society.lawBlockUntil = macro.quarter + fx.block + 1; done.push('brak zmian ustaw'); }
+    if (fx.early && macro.election.quartersLeft > PARTY_EVENT_RULES.earlyQuarters + 1 && Math.random() < fx.early) { macro.election.quartersLeft = PARTY_EVENT_RULES.earlyQuarters; done.push('wcześniejsze wybory'); }
+    if (fx.edu) society.education = clampValue(society.education + fx.edu, 0, 100);
+    if (fx.corr) oversight.corruption = clampValue((Number(oversight.corruption) || 0) + fx.corr, 0, 100);
+    if (fx.mood) for (const s of stocks) if (s.workforce) s.workforce.satisfaction = clampValue(s.workforce.satisfaction + fx.mood, 0, 100);
+    if (fx.pop) society.population = Math.round(society.population * (1 + fx.pop));
+    if (fx.money) governmentTreasury += Math.max(0, Number(society.budget?.taxBase) || 0) * fx.money;
+    const recent = [event.id, ...(macro.partyEvents?.recent || [])].slice(0, PARTY_EVENT_RULES.cooldown);
+    macro.partyEvents = { recent, last: { q: macro.quarter, party, gov, id: event.id, name: event.name, effect: done.slice(0, 3).join(', ') } };
+    logPolitics(`${event.name} (${RULING_PARTIES[party].name}${gov ? '' : ', opozycja'}). ${event.text}${done.length ? ` ${done.join(', ')}.` : ''}`, { mail: gov, subject: `${RULING_PARTIES[party].name}: ${event.name}` });
+    return macro.partyEvents.last;
+}
+function processPartyEventsQuarterly() { return Math.random() < PARTY_EVENT_RULES.chance ? runPartyEvent(pickPartyEvent()) : null; }
 
 const STATE_COMPANY_EVENTS = [
     { id: 'st_subsidy', type: 'positive', text: 'Rząd dokapitalizowuje spółki Skarbu Państwa w ramach programu modernizacji.', price: 0.04, cashPct: 0.01 },
@@ -5289,7 +5440,7 @@ function triggerStateCompanyEventCycle() {
             }
         }
     }
-    logEvent(`🏛️ ${event.text}`, 'state');
+    logPolitics(event.text, { mail: false }); // 0.19.1a A7: wspólny limit maili politycznych
     return event;
 }
 
@@ -5570,7 +5721,7 @@ function updatePartyScene(support) {
     replaceParty(out, next, support);
     const parts = [out ? `${RULING_PARTIES[out].name} drugi raz poniżej progu ${PARTY_DROP_SUPPORT}% i znika ze sceny (${formatNumberPl(support[out], 1)}%)` : '', next ? `do Sejmu wchodzi ${RULING_PARTIES[next].name} (${RULING_PARTIES[next].type})` : ''].filter(Boolean);
     logSociety(`Scena polityczna: ${parts.join('; ')}.`);
-    if (typeof logEvent === 'function') logEvent(`Scena polityczna: ${parts.join('; ')}.`, 'state');
+    if (typeof pushNews === 'function') pushNews(`Scena polityczna: ${parts.join('; ')}.`);
     return e.lastChange;
 }
 const COALITION_THRESHOLD = 0.40;
@@ -6014,7 +6165,7 @@ function isPlannedLawValid(plan) {
     const to = (Number(society.laws[plan.law]) || 0) + plan.delta;
     return isPartyInPower(plan.party) && !isLawBlockedByCoalition() && Boolean(SOCIAL_LAWS[plan.law]) && to >= 0 && to < SOCIAL_LAWS[plan.law].levels.length && !(plan.law === 'tenderThreshold' && to > getTenderThresholdKnfCap());
 }
-const isLawBlockedByCoalition = () => macro?.election?.coalition?.partner === 'anarch'; // A1: anarchiści w koalicji blokują zmiany ustaw
+const isLawBlockedByCoalition = () => macro?.election?.coalition?.partner === 'anarch' || (Number(society?.lawBlockUntil) || 0) > macro.quarter; // A1: anarchiści w koalicji blokują zmiany ustaw
 function pickLawChange(partyId = getLawMakingParty()) {
     if (isLawBlockedByCoalition()) return null;
     const program = PARTY_PROGRAMS[partyId] || PARTY_PROGRAMS.market;
@@ -6233,6 +6384,7 @@ function advanceSocialPolicy() {
     }
     updateBudgetBalance();
     if (typeof processNepotismQuarterly === 'function') processNepotismQuarterly(); // 0.19.1a A6
+    processPartyEventsQuarterly(); // 0.19.1a A7
 }
 
 // ---------------------------------------------------------------------------------

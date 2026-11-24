@@ -357,13 +357,13 @@ function triggerStatePrivatizationEvent() {
         fundShares: 0,
         remainingMs: BASE_DELAYS.weekly
     };
-    logEvent(`🏛️ PRYWATYZACJA: Skarb Państwa sprzedaje ${formatInt(shares)} akcji ${stock.name} po ${formatZl(privatizationOffer.price, 2)} (dyskonto do rynku). Zapisy przez tydzień.`, 'state');
-    addMail({
+    logPolitics(`PRYWATYZACJA: Skarb Państwa sprzedaje ${formatInt(shares)} akcji ${stock.name} po ${formatZl(privatizationOffer.price, 2)} (dyskonto do rynku). Zapisy przez tydzień.`, { mail: false });
+    politicalMail({
         sender: CORPORATION_SENDER,
         subject: `Oferta prywatyzacyjna: ${stock.name}`,
         body: `Skarb Państwa sprzedaje akcje ${stock.name} po ${formatZl(privatizationOffer.price, 2)}. Fundusz może kupić do 30% oferty. Zapisy przez tydzień gry.`,
         importance: 3, symbol: stock.symbol, action: { type: 'privatization', symbol: stock.symbol }
-    });
+    }, true);
     return privatizationOffer;
 }
 

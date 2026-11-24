@@ -220,11 +220,11 @@ function startNationalization(id, stock) {
     stock.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: id, price, premium, reason, from: stock.symbol, until: getSubQuarter() + SUB_TENDER_QUARTERS, accepted: 0, left, start: Number(stock.stateOwnershipPct) || 0 };
     m.lastNationalization = { q: macro.quarter, symbol: stock.symbol, reason, premium, price };
     m.nationalizations = (m.nationalizations || 0) + 1;
-    logEvent(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, 'state');
+    logPolitics(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, { mail: false });
     applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
     runTenderForBots(stock);
     const held = (playerPortfolio[stock.symbol]?.shares || 0) + (playerWallet?.portfolio?.[stock.symbol]?.shares || 0);
-    if (held > 0) addMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca przyszłego kwartału.`, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } });
+    if (held > 0) politicalMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca przyszłego kwartału.`, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } }, true);
     return stock.tender;
 }
 /** Zakup państwa w wezwaniu: najwyżej do 51%. Zwraca liczbę akcji. */
@@ -461,9 +461,9 @@ function processNepotismQuarterly() {
 /** Wspólny limit maili politycznych: 3 na kwartał (H9), nadmiar zostaje w dzienniku. */
 const POLITICAL_MAIL_LIMIT = 3;
 const politicalMailLog = {};
-function politicalMail(mail) {
+function politicalMail(mail, priority = false) { // priorytet (wybory, oferty, wezwania) ma zarezerwowane 3. miejsce
     const q = macro.quarter;
-    if ((politicalMailLog[q] || 0) >= POLITICAL_MAIL_LIMIT) return null;
+    if ((politicalMailLog[q] || 0) >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) return null;
     const sent = addMail(mail);
     if (sent) politicalMailLog[q] = (politicalMailLog[q] || 0) + 1;
     return sent;

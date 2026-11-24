@@ -18606,7 +18606,7 @@ group('0.19.1a A6 Nepotyzm 2–4', () => {
             const body = getNepotismMailBody(info); assert(/Podatek cukrowy/.test(body) && /Spółki państwowe/.test(body) && !/\p{Extended_Pictographic}/u.test(body), 'mail');
         } finally { announceLawChange = real; }
     }));
-    test('limit 3 maili politycznych na kwartał', worldN(() => { for (const k in politicalMailLog) delete politicalMailLog[k]; let n = 0; for (let i = 0; i < 6; i++) if (politicalMail({ sender: CORPORATION_SENDER, subject: 't', body: 't', importance: 2 })) n++; assertEq(n, 3); }));
+    test('limit 3 maili politycznych na kwartał', worldN(() => { for (const k in politicalMailLog) delete politicalMailLog[k]; let n = 0; for (let i = 0; i < 6; i++) if (politicalMail({ sender: CORPORATION_SENDER, subject: 't', body: 't', importance: 2 })) n++; assertEq(n, 2, 'zwykłe'); for (let i = 0; i < 3; i++) if (politicalMail({ sender: CORPORATION_SENDER, subject: 't', body: 't', importance: 2 }, true)) n++; assertEq(n, 3, 'z priorytetem'); }));
     test('poziom 4: pozycja planu raz na rok, spółka gracza w tym przetargu +10% oceny; bez poziomu 4 odmowa', worldN((c, d) => {
         society.infra = initInfraState(); getMinistry('infra').plan = []; assert(rnd(0.99, () => suggestInvestment({ type: 'rail' })), 'sugestia'); assert(getMinistry('infra').plan[0].suggested, 'w planie'); assertEq(suggestInvestment({ type: 'port' }), null, 'raz na rok');
         macro.quarter += 1; rnd(0.99, () => processInfraPlan(getMinistry('infra'))); const t = activeTenders.filter(x => x.infra).at(-1); assert(t?.suggested, 'przetarg z sugestii');
@@ -18614,4 +18614,25 @@ group('0.19.1a A6 Nepotyzm 2–4', () => {
         skills.nepotism.unlockedLevel = 3; macro.quarter += 4; assert(!canSuggestInvestment().ok, 'poziom 3');
     }));
     test('szósty zmysł nadal pomija spółki państwowe (mówi tylko o sektorze)', worldN((c) => { const cyc = macro.sectorCycles, real = showToast; let msg = ''; showToast = t => { msg = t; }; try { macro.sectorCycles = { 'Żywność': { phase: 'trough', quartersLeft: 1 } }; triggerSixthSenseEvent(); assert(/Żywność/.test(msg) && !msg.includes(c.name) && !/państw/i.test(msg), msg); } finally { macro.sectorCycles = cyc; showToast = real; } }));
+});
+
+group('0.19.1a A7 Wydarzenia partii', () => {
+    test('każdy typ ma 4 wydarzenia rządowe i 2 opozycyjne, 54 razem, unikalne id, znane sektory i ustawy, bez emoji', () => {
+        const all = Object.entries(PARTY_EVENTS).flatMap(([id, v]) => { assert(RULING_PARTIES[id] && v.gov.length === 4 && v.opp.length === 2, id); return [...v.gov, ...v.opp]; });
+        assertEq(all.length, 54); assertEq(new Set(all.map(e => e.id)).size, 54); assertEq(Object.keys(PARTY_EVENTS).length, 9);
+        const known = new Set([...Object.keys(SECTORS), ...Object.values(SECTORS).flatMap(s => Object.keys(s.subsectors || {}))]);
+        for (const e of all) { assert(e.name && e.text && !/\p{Extended_Pictographic}/u.test(e.name + e.text), e.id); for (const s of Object.keys(e.fx.s || {})) assert(known.has(s), `${e.id} ${s}`); if (e.fx.law) assert(SOCIAL_LAWS[e.fx.law[0]], e.id); }
+        const sum = all.reduce((t, e) => t + Object.values(e.fx.s || {}).reduce((a, b) => a + b, 0), 0); assert(Math.abs(sum / all.length) < 0.003, `średni impuls ${sum / all.length}`);
+    });
+    test('każde wydarzenie działa, wpis ostatniego wydarzenia, blokada ustaw, maile ≤ 3 na kwartał', () => {
+        const keep = JSON.stringify([society, macro, oversight]), t = governmentTreasury, off = privatizationOffer;
+        try {
+            resetWorld([makeCompany('PEA', { sector: ['Żywność'] }), makeCompany('PEB', { sector: ['Finanse'] })]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); macro.quarter = 9000; ensureMinistries();
+            for (const [party, v] of Object.entries(PARTY_EVENTS)) for (const [k, list] of Object.entries(v)) for (const event of list) { society.pendingLaw = null; const last = runPartyEvent({ party, gov: k === 'gov', event }); assertEq(last.id, event.id); }
+            assert((politicalMailLog[9000] || 0) <= 3, 'limit'); delete politicalMailLog[9000];
+            society.lawBlockUntil = 0; assert(!isLawBlockedByCoalition() || macro.election.coalition?.partner === 'anarch', 'bez blokady'); runPartyEvent({ party: 'anarch', gov: true, event: PARTY_EVENTS.anarch.gov[0] }); assert(isLawBlockedByCoalition(), 'blokada sejmu');
+            macro.election.quartersLeft = 10; const r = Math.random; Math.random = () => 0; try { runPartyEvent({ party: 'market', gov: false, event: PARTY_EVENTS.market.opp[1] }); } finally { Math.random = r; } assertEq(macro.election.quartersLeft, 2, 'wcześniejsze wybory');
+            for (let i = 0; i < 50; i++) { const p = pickPartyEvent(); assert(p.event && (p.gov ? isPartyInPower(p.party) : !isPartyInPower(p.party)), 'losowanie'); }
+        } finally { const [s, m, o] = JSON.parse(keep); society = s; macro = m; oversight = o; governmentTreasury = t; privatizationOffer = off; ensureParties(); }
+    });
 });
