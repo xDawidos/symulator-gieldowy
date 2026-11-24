@@ -697,7 +697,7 @@ function triggerMainMarketEventCycle() {
         triggerStartupOfferEvent();
         return;
     }
-    if (Math.random() < 0.03 * getRulingParty().privatization) { // Prywatyzacja (wg partii rządzącej)
+    if (Math.random() < 0.03 * getRulingParty().privatization * (typeof getPartyCeoPrivatizationFactor === 'function' ? getPartyCeoPrivatizationFactor() : 1)) { // Prywatyzacja (wg partii rządzącej)
         triggerStatePrivatizationEvent();
         return;
     }

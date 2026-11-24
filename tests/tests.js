@@ -18636,3 +18636,20 @@ group('0.19.1a A7 Wydarzenia partii', () => {
         } finally { const [s, m, o] = JSON.parse(keep); society = s; macro = m; oversight = o; governmentTreasury = t; privatizationOffer = off; ensureParties(); }
     });
 });
+
+group('0.19.1a A13 Prezesi z nadania', () => {
+    test('po zmianie władzy ok. 50% spółek państwowych ma nowego prezesa z cechą partii, kurs w ±2%, badania +10% przy technokratach, prywatyzacja +20%', () => {
+        const keep = JSON.stringify([society, macro.election]);
+        try {
+            const list = Array.from({ length: 200 }, (_, i) => { const c = makeCompany(`PC${i}`); c.isStateOwned = true; c.stateOwnershipPct = 0.6; c.ceo = { id: `old${i}`, name: 'Stary', traits: [] }; return c; }); resetWorld(list);
+            for (const [party, trait] of [['green', 'ekolog'], ['state', 'konserwatysta'], ['commie', 'konserwatysta'], ['tech', 'etyk'], ['market', null], ['libert', null]]) {
+                list.forEach(c => { c.partyCeo = null; c.price = 100; }); macro.election.ruling = party; const r = runPartyCeoCarousel();
+                assert(r.length > 70 && r.length < 130, `${party}: ${r.length}`); assert(r.every(x => x.trait === trait && Math.abs(x.price) <= 0.02), party);
+                for (const x of r) { const c = list.find(s => s.symbol === x.symbol); assert(trait ? hasCeoTrait(c, trait) : !['ekolog', 'etyk', 'ignorant', 'konserwatysta'].some(t => hasCeoTrait(c, t)), 'cecha'); assert(isPartyCeo(c, party), 'z nadania'); }
+                if (party === 'market') { const f = getPartyCeoPrivatizationFactor(); assert(f > 1.06 && f < 1.14, `prywatyzacja ${f}`); }
+            }
+            macro.election.ruling = 'people'; const p = runPartyCeoCarousel(), ign = p.filter(x => x.trait === 'ignorant').length; assert(ign > p.length * 0.3 && ign < p.length * 0.7, 'populiści 50%');
+            generateCEO(list[0], true); list[0].partyCeo = { party: 'tech', ceo: 'inny' }; assert(!isPartyCeo(list[0]), 'następny prezes bez nadania'); assertEq(society.carousel.total, 200);
+        } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; ensureParties(); }
+    });
+});

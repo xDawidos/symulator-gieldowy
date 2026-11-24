@@ -503,3 +503,34 @@ function suggestInvestment(choice) {
 function markSuggestedProject(p) { for (const t of activeTenders) if (t.infra?.pid === p.id) t.suggested = true; }
 /** Mnożnik oceny oferty w przetargu z sugestii: spółka kontrolowana przez fundusz ×1,1. */
 function getSuggestedBidFactor(bid, tender) { return tender?.suggested && typeof canFundControlAgm === 'function' && canFundControlAgm(bid.bidder) ? NEPOTISM_BID_BONUS : 1; }
+
+// ---------------------------------------------------------------------------------
+// A13: prezesi z nadania partii po zmianie władzy
+// ---------------------------------------------------------------------------------
+const PARTY_CEO_RULES = { chance: 0.5, price: { etyk: 0.02, ekolog: 0.01, konserwatysta: -0.01, ignorant: -0.02 }, research: 1.1, privatization: 0.2 };
+const PARTY_CEO_TRAIT = { green: 'ekolog', state: 'konserwatysta', commie: 'konserwatysta', tech: 'etyk', people: () => Math.random() < 0.5 ? 'ignorant' : null };
+const getPartyCeoTrait = party => typeof PARTY_CEO_TRAIT[party] === 'function' ? PARTY_CEO_TRAIT[party]() : PARTY_CEO_TRAIT[party] || null;
+const isPartyCeo = (stock, party) => Boolean(stock?.partyCeo && stock.partyCeo.ceo === stock.ceo?.id && (!party || stock.partyCeo.party === party));
+/** Każda spółka państwowa z szansą 50% dostaje prezesa z cechą partii (pozostałe cechy ESG z nadania znikają); kurs ±2% według cechy. */
+function runPartyCeoCarousel(party = macro.election.ruling) {
+    const companies = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType), list = [];
+    for (const stock of companies) {
+        if (Math.random() >= PARTY_CEO_RULES.chance) continue;
+        generateCEO(stock, true);
+        const trait = getPartyCeoTrait(party), ceo = stock.ceo;
+        ceo.traits = (ceo.traits || []).filter(t => !['ekolog', 'konserwatysta', 'etyk', 'ignorant'].includes(t.id));
+        if (trait) ceo.traits.push({ id: trait, name: ceoTraits[trait].name, rarity: ceoTraits[trait].rarity });
+        stock.partyCeo = { party, ceo: ceo.id };
+        const effect = PARTY_CEO_RULES.price[trait] ?? getRandomInRange(-0.01, 0.01);
+        applyPriceEffect(stock.symbol, effect, effect >= 0 ? 'positive' : 'negative', 'company');
+        list.push({ symbol: stock.symbol, ceo: ceo.name, party, trait, price: effect });
+    }
+    society.carousel = { q: macro.quarter, party, total: companies.length, list };
+    if (list.length) logPolitics(`Karuzela kadrowa: ${list.length} z ${companies.length} spółek Skarbu Państwa ma nowych prezesów (${RULING_PARTIES[party].name}).`);
+    return list;
+}
+/** Liberałowie i libertarianie z nadania: +20% szansy prywatyzacji (udział takich spółek wśród państwowych). */
+function getPartyCeoPrivatizationFactor() {
+    const list = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType);
+    return list.length ? 1 + PARTY_CEO_RULES.privatization * list.filter(s => isPartyCeo(s, 'market') || isPartyCeo(s, 'libert')).length / list.length : 1;
+}

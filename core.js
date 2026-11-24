@@ -5243,6 +5243,7 @@ function advanceElectionCycle() {
         for (const stock of stocks.filter(s => s.isStateOwned && !s.isBankrupt)) {
             applyPriceEffect(stock.symbol, party.stateMood * 2, party.stateMood > 0 ? 'positive' : 'negative', 'market');
         }
+        if (typeof runPartyCeoCarousel === 'function') runPartyCeoCarousel(); // 0.19.1a A13
     }
 }
 
