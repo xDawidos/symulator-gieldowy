@@ -18681,3 +18681,29 @@ group('0.19.1a A12 Szara strefa na walnym', () => {
         createPendingAgm(c); assert(!mailbox.messages[0].body.includes('Ukrywanie'), 'mail bez tajnej uchwały'); holdAgm(c); assert(isShadyActActive(c, 'hideCosts') && isShadyActActive(c, 'hideReport'), 'weszły w życie'); assert(!c.governance.history[0].results.some(r => r.type === 'shady'), 'bez historii'); assert(!eventLog.slice(0, eventLog.length - n).some(e => /Ukrywanie/.test(e.text)), 'bez dziennika');
     }));
 });
+
+group('0.19.1a A8 Polityka krajów obcych', () => {
+    const withC = (ids, fn) => () => { const q = macro.quarter; resetCountriesState(); try { resetWorld([makeCompany('CPA')]); for (const id of ids) joinCountry(id); fn(); } finally { resetCountriesState(); macro.quarter = q; } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const ALL = ['DE', 'US', 'CZ', 'SE', 'CH', 'FR', 'JP', 'TW', 'CN', 'IN'];
+    test('3 partie i jedna rządząca, CN jedna partia bez wyborów; stan w zapisie, kraj startowy i zamknięte bez stanu', withC(ALL, () => {
+        for (const id of ALL) { const p = getCountryPolitics(id); assertEq(p.parties.length, id === 'CN' ? 1 : 3, id); assert(p.parties.includes(p.ruling), id); assert(p.parties.every(x => COUNTRY_PARTY_LABELS[x] && RULING_PARTIES[x]), id); }
+        assertEq(getCountryPolitics('CN').termLeft, null); for (let i = 0; i < 40; i++) stepCountryPolitics('CN'); assertEq(getCountryPolitics('CN').ruling, 'commie'); assertEq(getCountryPolitics(getStartCountry()), null);
+        const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())); const r = getCountryPolitics('DE').ruling; applyCountriesSnapshot(snap); assertEq(getCountryPolitics('DE').ruling, r, 'zapis'); delete snap.state.DE.pol; applyCountriesSnapshot(snap); assertEq(getCountryPolitics('DE').parties.length, 3, 'migracja');
+    }));
+    test('wymiana rządu częstsza przy słabej koniunkturze; kadencja 16 kw. (JP 12)', withC(['DE', 'JP'], () => {
+        assert(getGovernmentStayChance({ econ: -0.8, budget: -2 }) < getGovernmentStayChance({ econ: 0.8, budget: 1 }) - 0.4, 'szansa'); const p = getCountryPolitics('DE'); let bad = 0, good = 0;
+        for (let i = 0; i < 400; i++) { for (const [prem, add] of [[-0.25, () => bad++], [0.25, () => good++]]) { marketRegimes.DE.premium = prem; p.budget = 0; p.ruling = 'state'; p.termLeft = 1; stepCountryPolitics('DE'); if (p.ruling !== 'state') add(); assertEq(p.termLeft, 16); } } assert(bad > good * 1.8, `${bad} / ${good}`);
+        const j = getCountryPolitics('JP'); j.termLeft = 1; stepCountryPolitics('JP'); assertEq(j.termLeft, 12);
+    }));
+    test('programy: średni wpływ na premię 0, stopa ±0,25 pp, obronność średnio 2,5%', withC(ALL, () => {
+        for (let k = 0; k < 20; k++) { for (const id of ALL) { const p = getCountryPolitics(id); p.ruling = getRandomElement(p.parties); } const sum = ALL.reduce((t, id) => t + getCountryProgramPremium(id), 0) / ALL.length; assert(Math.abs(sum) < 1e-9, 'średnia'); assert(ALL.every(id => Math.abs(getCountryProgramPremium(id)) <= 0.01 + 1e-9), 'zakres'); }
+        const p = getCountryPolitics('JP'); p.ruling = 'state'; assertNear(getCountryRateMean('JP') - COUNTRY_DEFS.JP.rateMean, -0.0025, 'gołębi', 1e-9); p.ruling = 'tech'; assertNear(getCountryRateMean('JP') - COUNTRY_DEFS.JP.rateMean, 0.0025, 'jastrzębi', 1e-9);
+        const g = getCountryPolitics('DE'); assertNear(g.parties.reduce((t, x) => { g.ruling = x; return t + getCountryDefenseShare('DE'); }, 0) / 3, 0.025, 'obrona', 1e-9);
+    }));
+    test('nastawienie = suma powodów; bilet ±20%, zgoda nadzoru spada przy wrogim nastawieniu', withC(['DE', 'CN'], () => {
+        const p = getCountryPolitics('DE'); p.ruling = 'state'; p.mods = []; updateCountryStance('DE'); assertEq(p.stance, 20, 'UE'); addCountryStanceMod('DE', 'umowa z Polską', 20); updateCountryStance('DE'); assertEq(p.stance, p.why.reduce((t, w) => t + w.v, 0)); assert(p.stance > 30, 'umowa');
+        const c = getCountryPolitics('CN'); updateCountryStance('CN'); assertEq(c.stance, -15, 'protekcjonizm'); p.stance = 100; const cheap = getTicketPrice('DE'); p.stance = 0; const mid = getTicketPrice('DE'); p.stance = -100; const dear = getTicketPrice('DE'); assert(cheap <= mid && mid <= dear && cheap < dear, 'bilet'); assertNear(getCountryTicketFactor('DE'), 1.2, '+20%', 1e-9); assertEq(getCountryConsentChance('DE'), 0.5); p.stance = 10; assertEq(getCountryConsentChance('DE'), 1);
+    }));
+    test('czas: 10 krajów ≤ 3 ms na kwartał', withC(ALL, () => { const t0 = performance.now(); for (let i = 0; i < 20; i++) { macro.quarter++; processCountryPoliticsQuarterly(); } const ms = (performance.now() - t0) / 20; assert(ms <= 3, `${ms.toFixed(2)} ms`); }));
+});

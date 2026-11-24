@@ -368,13 +368,13 @@ function advanceCountryRegime(id) {
         regime.phaseLength = getRandomIntInRange(nd.length[0], nd.length[1]);
         regime.indep = getRandomInRange(nd.premium[0], nd.premium[1]);
     }
-    regime.premiumTarget = def.rho * (home.premiumTarget || 0) + (1 - def.rho) * regime.indep;
+    regime.premiumTarget = def.rho * (home.premiumTarget || 0) + (1 - def.rho) * regime.indep + getCountryProgramPremium(id) + getCountryEventPremium(id); // 0.19.1a A8
     if (typeof getCountryCrisisCap === 'function') { const cap = getCountryCrisisCap(id); if (cap !== null) regime.premiumTarget = Math.min(regime.premiumTarget, cap); }
 }
 
 function stepCountryRate(id) {
-    const def = COUNTRY_DEFS[id], st = countryState[id];
-    st.rate = Math.max(0, Math.min(0.12, st.rate + 0.2 * (def.rateMean - st.rate) + normalFx() * 0.0025));
+    const st = countryState[id];
+    st.rate = Math.max(0, Math.min(0.12, st.rate + 0.2 * (getCountryRateMean(id) - st.rate) + normalFx() * 0.0025)); // 0.19.1a A8: bank według rządu
 }
 
 function joinCountry(id, by = 'test') {
@@ -589,6 +589,7 @@ function processCountriesQuarterly() {
     if (typeof processLinksQuarterly === 'function') processLinksQuarterly();
     processForeignOversightQuarterly();
     processHiddenCashQuarterly();
+    processCountryPoliticsQuarterly(); // 0.19.1a A8, A9
     for (const id of getJoinedCountries()) {
         const def = COUNTRY_DEFS[id], st = countryState[id];
         advanceCountryRegime(id);
@@ -664,7 +665,7 @@ function applyCountriesSnapshot(snapshot) {
     for (const [id, st] of Object.entries(snapshot.state || {})) {
         const def = COUNTRY_DEFS[id];
         if (!def) continue; // kraj usunięty z kodu: pomijamy
-        countryState[id] = { id, joinedQ: Number(st.joinedQ) || 0, rate: Number(st.rate) || def.rateMean, treasury: Number(st.treasury) || 0, lastDebutQ: Number(st.lastDebutQ) || 0, by: st.by || 'test', link: ['merged', 'intl', 'taken'].includes(st.link) ? st.link : null };
+        countryState[id] = { id, joinedQ: Number(st.joinedQ) || 0, rate: Number(st.rate) || def.rateMean, treasury: Number(st.treasury) || 0, lastDebutQ: Number(st.lastDebutQ) || 0, by: st.by || 'test', link: ['merged', 'intl', 'taken'].includes(st.link) ? st.link : null, ...(st.pol ? { pol: st.pol } : {}) };
         const raw = snapshot.regimes?.[id];
         marketRegimes[id] = raw && typeof raw === 'object' ? { ...createCountryRegime(id), ...raw } : createCountryRegime(id);
         for (const c of def.companies) if (!snapshot.issuers || snapshot.issuers[c.id]) createCountryIssuer(def, c); // 0.17 S0b: spółka zdjęta z giełdy nie wraca po wczytaniu
@@ -751,7 +752,7 @@ function orderAirport() {
 
 function getTicketPrice(country) {
     const pass = START_COUNTRIES.find(c => c.id === country)?.passCost || 0;
-    return Math.max(TICKET_RULES.min, Math.round(pass * TICKET_RULES.rate / 100) * 100);
+    return Math.max(TICKET_RULES.min, Math.round(pass * TICKET_RULES.rate * getCountryTicketFactor(country) / 100) * 100); // 0.19.1a A8: nastawienie ±20%
 }
 function hasTicket(holder, country) { return (holder === 'player' && country === getStartCountry() && country !== 'PL') || Boolean(foreignTickets[holder]?.includes(country)); } // 0.16.10: rynek kraju startowego gracza jest domowy
 function getCountryCommission(country) {
@@ -1335,4 +1336,83 @@ function getContagionSummary() {
         delayQ: crisisLine?.delayQ ?? null,
         countries: getJoinedCountries().map(id => ({ id, name: COUNTRY_DEFS[id].name, link: COUNTRY_DEFS[id].rho, cap: getCountryCrisisCap(id), premium: marketRegimes[id]?.premium ?? 0 }))
     };
+}
+
+// ---------------------------------------------------------------------------------
+// 0.19.1a A8: lekki model polityki kraju obcego (countryState[id].pol), tylko kraje otwarte, bez kraju startowego
+// ---------------------------------------------------------------------------------
+const COUNTRY_POL_RULES = { premium: 0.005, rate: 0.0025, econRef: 0.25, budgetEase: 0.25, budgetNoise: 0.4, spend: 0.5, spenders: ['people', 'commie'], eu: 20, protect: -15, free: 10, stateStake: 0.10, stateStakeCut: -15, takeover: -10, decay: 0.9, ticket: 0.2, consent: 0.5, keepEvents: 3 };
+const COUNTRY_PROGRAM_SIGN = { market: 1, libert: 1, tech: 1, people: -1, commie: -1 };
+const COUNTRY_PARTY_LABELS = { market: 'liberalna', state: 'centrum', people: 'populistyczna', social: 'socjaldemokracja', tech: 'technokraci', green: 'Zieloni', libert: 'libertariańska', commie: 'komunistyczna' };
+function createCountryPolitics(id) {
+    const p = COUNTRY_POLITICS[id];
+    if (!p) return null;
+    return { econ: 0, budget: -1, ruling: getRandomElement(p.parties), parties: [...p.parties], termLeft: p.fixed ? null : getRandomIntInRange(2, p.term), stance: 0, why: [], mods: [], prem: [], events: [], lastEventQ: -99 };
+}
+function getCountryPolitics(id) {
+    const st = countryState[id];
+    if (!st || id === getStartCountry() || !COUNTRY_POLITICS[id]) return null;
+    if (!st.pol || !Array.isArray(st.pol.parties)) st.pol = createCountryPolitics(id); // migracja v26 i nowe kraje
+    return st.pol;
+}
+const getPoliticalCountries = () => getJoinedCountries().filter(id => id !== getStartCountry() && COUNTRY_POLITICS[id]);
+/** Wpływ programu rządu na cel premii: ±0,5 pp minus średnia po otwartych krajach (średnio zero). */
+function getCountryProgramPremium(id) {
+    const list = getPoliticalCountries(), raw = c => COUNTRY_PROGRAM_SIGN[getCountryPolitics(c).ruling] || 0;
+    if (!list.includes(id)) return 0;
+    return COUNTRY_POL_RULES.premium * (raw(id) - list.reduce((t, c) => t + raw(c), 0) / list.length);
+}
+function getCountryEventPremium(id) { return (getCountryPolitics(id)?.prem || []).reduce((t, p) => t + (p.until > macro.quarter ? p.v : 0), 0); }
+function getCountryRateMean(id) {
+    const pol = getCountryPolitics(id);
+    return COUNTRY_DEFS[id].rateMean + (pol ? COUNTRY_POL_RULES.rate * (RULING_PARTIES[pol.ruling]?.econ.bank || 0) : 0);
+}
+/** Udział obronny kraju: 2,5% + odchylenie partii od średniej trzech partii kraju (średnio 2,5%). */
+function getCountryDefenseShare(id) {
+    const pol = getCountryPolitics(id), world = DEFENSE_RULES.worldShare;
+    if (!pol) return world;
+    const share = p => RULING_PARTIES[p]?.defenseShare || world;
+    return world + share(pol.ruling) - pol.parties.reduce((t, p) => t + share(p), 0) / pol.parties.length;
+}
+function addCountryStanceMod(id, t, v) { const pol = getCountryPolitics(id); if (pol) pol.mods.push({ t, v }); }
+/** Nastawienie do Polski = suma powodów (przycięta do ±100). */
+function updateCountryStance(id) {
+    const pol = getCountryPolitics(id), R = COUNTRY_POL_RULES, def = COUNTRY_DEFS[id], why = [];
+    if (def.region === 'EU') why.push({ t: 'Unia Europejska', v: R.eu });
+    const trade = RULING_PARTIES[pol.ruling].econ.trade;
+    if (trade === 'protect' || trade === 'autarky') why.push({ t: 'protekcjonizm rządu', v: R.protect });
+    if (trade === 'free') why.push({ t: 'wolny handel', v: R.free });
+    const stake = getCountryIssuers(id).find(i => i.state && i.shares > 0 && getIssuerHeld(i) / i.shares > R.stateStake);
+    if (stake) why.push({ t: `udziały w ${stake.name}`, v: R.stateStakeCut });
+    pol.mods = pol.mods.map(m => ({ t: m.t, v: Math.round(m.v * R.decay * 10) / 10 })).filter(m => Math.abs(m.v) >= 1);
+    for (const m of pol.mods) why.push({ t: m.t, v: Math.round(m.v) });
+    const sum = why.reduce((t, w) => t + w.v, 0);
+    pol.stance = Math.max(-100, Math.min(100, sum));
+    if (sum !== pol.stance) why.push({ t: 'granica skali', v: pol.stance - sum });
+    pol.why = why;
+    return pol.stance;
+}
+const getCountryStance = id => getCountryPolitics(id)?.stance || 0;
+const getCountryTicketFactor = id => 1 - COUNTRY_POL_RULES.ticket * getCountryStance(id) / 100;
+/** Zgoda nadzoru kraju na wezwanie: przy wrogim nastawieniu do −50 pp. */
+const getCountryConsentChance = id => Math.min(1, 1 + COUNTRY_POL_RULES.consent * Math.min(0, getCountryStance(id)) / 100);
+const getGovernmentStayChance = pol => Math.max(0.05, Math.min(0.95, 0.5 + 0.3 * pol.econ + 0.1 * Math.sign(pol.budget)));
+function stepCountryPolitics(id) {
+    const pol = getCountryPolitics(id), R = COUNTRY_POL_RULES, regime = marketRegimes[id];
+    pol.econ = Math.round(Math.max(-1, Math.min(1, (Number(regime?.premium) || 0) / R.econRef)) * 100) / 100;
+    const target = -1 + 2 * pol.econ - (R.spenders.includes(pol.ruling) ? R.spend : 0);
+    pol.budget = Math.round((pol.budget + R.budgetEase * (target - pol.budget) + normalFx() * R.budgetNoise) * 100) / 100;
+    pol.prem = pol.prem.filter(p => p.until > macro.quarter);
+    if (pol.termLeft !== null && --pol.termLeft <= 0) {
+        const old = pol.ruling;
+        if (Math.random() >= getGovernmentStayChance(pol)) pol.ruling = getRandomElement(pol.parties.filter(p => p !== old));
+        pol.termLeft = COUNTRY_POLITICS[id].term;
+        if (pol.ruling !== old) { logPolitics(`${COUNTRY_DEFS[id].name}: wybory wygrywa partia ${COUNTRY_PARTY_LABELS[pol.ruling]}, rząd się zmienia.`, { mail: false }); pol.events = [{ q: macro.quarter, id: 'government', name: `Nowy rząd: ${COUNTRY_PARTY_LABELS[pol.ruling]}`, icon: 'glosowanie', effect: '' }, ...pol.events].slice(0, R.keepEvents); }
+    }
+    updateCountryStance(id);
+}
+function processCountryPoliticsQuarterly() {
+    const list = getPoliticalCountries();
+    for (const id of list) stepCountryPolitics(id);
+    if (typeof processForeignPoliticalEvents === 'function') processForeignPoliticalEvents(list);
 }

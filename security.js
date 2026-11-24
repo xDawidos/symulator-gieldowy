@@ -61,8 +61,9 @@ function getCountrySecurityLevel(country) {
 function getGlobalDefenseIndex() {
     if (typeof society !== 'object' || !society) return 1;
     const foreign = Object.keys(COUNTRY_DEFS).filter(id => id !== 'PL').length;
-    const world = DEFENSE_RULES.worldShare * (isDefenseBoosted() ? DEFENSE_RULES.embargoBoost : 1);
-    return (getDefenseShare() + foreign * world) / (1 + foreign) / DEFENSE_RULES.worldShare;
+    const boost = isDefenseBoosted() ? DEFENSE_RULES.embargoBoost : 1, open = typeof getPoliticalCountries === 'function' ? getPoliticalCountries() : []; // 0.19.1a A8: otwarte kraje według rządu, reszta 2,5%
+    const world = open.reduce((t, id) => t + getCountryDefenseShare(id), 0) + Math.max(0, foreign - open.length) * DEFENSE_RULES.worldShare;
+    return (getDefenseShare() + world * boost) / (1 + foreign) / DEFENSE_RULES.worldShare;
 }
 
 function getHomeDefenseCompanies() {

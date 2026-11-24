@@ -272,3 +272,11 @@ COUNTRY_DEFS.IN = {
         { id: 'BHO', name: 'BharatOn', sector: 'Żywność', subsector: 'Rolnictwo', kind: 'state', price: 240, desc: 'Państwowy skup zboża; ceny minimalne dla rolników.' } // 0.17 S2
     ]
 };
+
+// 0.19.1a A8: polityka krajów obcych — 3 typy partii (id z RULING_PARTIES), kadencja w kwartałach; CN bez wyborów.
+const COUNTRY_POLITICS = {
+    DE: { parties: ['state', 'social', 'green'], term: 16 }, US: { parties: ['market', 'people', 'libert'], term: 16 }, CZ: { parties: ['state', 'market', 'people'], term: 16 },
+    SE: { parties: ['social', 'market', 'green'], term: 16 }, CH: { parties: ['market', 'state', 'green'], term: 16 }, FR: { parties: ['state', 'social', 'people'], term: 16 },
+    JP: { parties: ['state', 'market', 'tech'], term: 12 }, TW: { parties: ['market', 'state', 'tech'], term: 16 }, CN: { parties: ['commie'], fixed: true }, IN: { parties: ['people', 'state', 'market'], term: 16 },
+    PL: { parties: ['state', 'market', 'people'], term: 16 } // kraj obcy, gdy gracz zaczyna gdzie indziej
+};
