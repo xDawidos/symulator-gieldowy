@@ -4,6 +4,8 @@ Polecenie użytkownika z 2026-11-14: „zrób wspólny plik 0.19 ze wszystkim; m
 
 ## Kolejność i numeracja
 
+**Aktualizacja 2026-11-25 (`lista_2026-11-24.md`, stan w `dyrygent_0.19.md`; ma pierwszeństwo przed tabelą niżej):** 0.19.1a Polityka → 0.19.1b Społeczeństwo → 0.19.1c Porządki z gry → 0.19.2a Miasta → 0.19.2b Gospodarka miast → 0.19.2c Projekty i eventy miejskie → 0.19.2d Budynki i działki → 0.19.3 Usługi i projekty (z Recyklingiem) → 0.19.4 Handel światowy → **0.19.5 Sektory 2** → 0.19.6 Nauka 2 (numer: propozycja) → **0.19.7 Bramka testowa** (dawne 0.19.5). Specyfikacje: `plan_0.19.1_specyfikacja.md`, `plan_0.19.1c_specyfikacja.md`, `plan_0.19.2_specyfikacja.md`; szkice: `plan_0.19.5_sektory_2.md`, `plan_nauka_2.md`.
+
 | Wersja | Nazwa | Wcześniej | Zakres w skrócie |
 |---|---|---|---|
 | **0.19.1** | Polityka i Społeczeństwo 2 | 0.19.1 „Polityka 2” (mapa) i 0.19.1 „Społeczeństwo 2” (plan serii) — ten sam numer, połączone | partie i wydarzenia polityczne, sponsoring i lobbing, nepotyzm, urzędy; ruch klas, zdrowie i nauka, poziom życia |
@@ -147,7 +149,7 @@ Polecenie: „dopracowanie i aktualizacja projektów budowlanych, megaprojektów
 - **Emoji:** ikony projektów to emoji (136 pól `icon: '…'` w `companies.js`, 31 w `state.js`), wbrew zasadzie „ikony SVG”.
 - **Graf:** żaden projekt nie zużywa stali, tarcicy ani maszyn, a dobra K (maszyny, pojazdy) mają popyt tylko z amortyzacji (0.18).
 
-**Części (w 0.19.2, po modelu miast):**
+**Części (w 0.19.3, po modelu miast z 0.19.2).** PR5, PR6 i karta projektu miejskiego z PR7 przeszły do 0.19.2c (2026-11-24):
 
 | Część | Zakres | Test / bramka |
 |---|---|---|
@@ -156,8 +158,8 @@ Polecenie: „dopracowanie i aktualizacja projektów budowlanych, megaprojektów
 | **PR2** | **Wybór botów według zwrotu:** zamiast losowania ocena pozycji: oczekiwany zwrot (premia przychodu × przychód spółki − utrzymanie) / koszt, gotówka i kredyt, potrzeby (np. niska kondycja → szkolenia, pełna zdolność w grafie → fabryka); losowanie ważone tą oceną, `general` bez przewagi | rozkład wyborów z PR0 bez jednej pozycji > 20% wszystkich; GIG i marże ±0,3 pp |
 | **PR3** | **Skala w długiej grze:** koszt, wartość aktywa, utrzymanie i premie liczone względem wielkości spółki (np. koszt = udział rocznego przychodu, z widełkami) i inflacji, a koszty megaprojektów i czasowych względem PKB / wpływów państwa | w grze 20-letniej średni koszt projektu / przychód spółki w roku 15–20 = ± 20% roku 1–5 |
 | **PR4** | **Graf towarów:** projekty budowlane mają wsad (stal, tarcica, cement przez Budowlany, maszyny jako dobro K dla fabryk i zakładów) liczony w bilansie jako popyt inwestycyjny; niedobór stali opóźnia budowę albo podnosi koszt (zamiast cichego braku) | kalibracja `b = 1` na starcie; niedobór stali −20% wydłuża budowy o 10–30% |
-| **PR5** | **Kto zamawia:** spółka (katalog), **miasto** (projekty miasta z modelu 0.19.2: szpitale, uniwersytety, galerie, łącza, metro), **państwo przez Ministerstwo Infrastruktury** (0.19.1 P5a: porty, lotniska, kolej, autostrady, mosty) i rząd (megaprojekty narodowe). Wspólny opis zamawiającego w przetargu (kto płaci, kto dostaje premię) | każdy projekt ma zamawiającego; budżety państwa i miast bez ujemnych sald |
-| **PR6** | **Megaprojekty powtarzalne:** szablony zamiast jednorazowych pozycji (np. „Szpital kliniczny” w kolejnym mieście, „Elektrownia” kolejny blok), z odstępem między tymi samymi typami (np. 3 lata) i limitem liczby aktywnych (`MAX_ACTIVE_PROJECTS = 2` zostaje); nazwa z miastem lub numerem; projekty czasowe jako pula wydarzeń z kalendarza (co rok inne, wybór według miast i rządu) | w 20 latach 6–12 megaprojektów i ≥ 1 na każde 3 lata; katalog się nie wyczerpuje |
+| ~~PR5~~ → 0.19.2c | **Kto zamawia:** spółka (katalog), **miasto** (projekty miasta z modelu 0.19.2: szpitale, uniwersytety, galerie, łącza, metro), **państwo przez Ministerstwo Infrastruktury** (0.19.1 P5a: porty, lotniska, kolej, autostrady, mosty) i rząd (megaprojekty narodowe). Wspólny opis zamawiającego w przetargu (kto płaci, kto dostaje premię) | każdy projekt ma zamawiającego; budżety państwa i miast bez ujemnych sald |
+| ~~PR6~~ → 0.19.2c | **Megaprojekty powtarzalne:** szablony zamiast jednorazowych pozycji (np. „Szpital kliniczny” w kolejnym mieście, „Elektrownia” kolejny blok), z odstępem między tymi samymi typami (np. 3 lata) i limitem liczby aktywnych (`MAX_ACTIVE_PROJECTS = 2` zostaje); nazwa z miastem lub numerem; projekty czasowe jako pula wydarzeń z kalendarza (co rok inne, wybór według miast i rządu) | w 20 latach 6–12 megaprojektów i ≥ 1 na każde 3 lata; katalog się nie wyczerpuje |
 | **PR7** | **Czytelne skutki dla gracza:** karta projektu pokazuje, kto zamawia, koszt, czas, wsad z grafu, komu daje premię i jak dużą (słowem i liczbą), co zmienia po ukończeniu (np. przepustowość, poziom życia miasta); wpis w Gazecie przy starcie i odbiorze | test DOM karty; brak emoji |
 | **PR8** | Kontrola części projektów w ramach kontroli 0.19.2 | GIG 20 lat 10–13%, marże 0 ± 0,3 pp, czas kroku ≤ 900 ms/kw. |
 
@@ -220,7 +222,7 @@ Miasta dotykają zapisu (kilkadziesiąt obiektów), czasu kroku (oddziały) i UI
 - **Handel energią między państwami** (przeniesiony z 0.17.2 przez Politykę 2): cena i przepływ prądu między krajami, potem cła i embarga.
 - **Wielkość:** L. **Ryzyka:** wpływ ceł na marże i kryzysy; zbieżność z ustawami 0.13; czas kroku (krawędzie × kraje).
 
-## 0.19.5 Bramka testowa serii 0.19
+## 0.19.7 Bramka testowa serii 0.19 (dawne 0.19.5)
 
 Jak 0.17.1: duża seria, presety graczy, gra ręczna, lista strojeń do decyzji użytkownika. Cele: GIG 20 lat 10–13%, marże 0 ± 0,3 pp, czas kroku ≤ 900 ms/kw., zapis bez dużego wzrostu, wybory i ruch klas po S1, miasta i handel w pomiarze.
 

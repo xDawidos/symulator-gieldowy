@@ -12,13 +12,39 @@ Jeden czat (dyrygent) prowadzi serię 0.19.x i uruchamia podczaty. Zakres wersji
 - **Commit po każdej części**, tania weryfikacja (`tests/tests.html`, przebiegi `tests/przebiegi.html`, mało zrzutów). Wspólne zasady serii z `plan_0.19.md` (900 ms/kw., GIG 20 lat 10–13%, marże 0 ± 0,3 pp).
 - Nowe wersje 0.19.x mogą powstawać (np. 0.19.1a/b), dyrygent dopisuje je tutaj i w `plan_0.19.md`.
 
-## Stan
+## Stan (2026-11-25)
 
 | Wersja | Planowanie | Design | Kod | Kontrola |
 |---|---|---|---|---|
-| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | 31–32 gotowe; ▶ 37–42, 45–46 i dopiski do 31 (sesja design-0191) | ▶ gałąź `claude/impl-0191a-polityka-f40d7d`: AP (E1–E10) gotowe (084fe52, 1151/1151), dalej A0 | ⬜ |
-| 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ⬜ 43–44 po zestawie 0.19.1a | ⬜ po scaleniu 0.19.1a | ⬜ |
-| 0.19.2 Mapa kraju | ▶ specyfikacja 8462d30 (a Miasta / b Gospodarka miast), czeka na zatwierdzenie | ⬜ makiety od 47 | ⬜ | ⬜ |
-| 0.19.3 Usługi i projekty | ⬜ | ⬜ | ⬜ | ⬜ |
-| 0.19.4 Handel światowy | ⬜ | ⬜ | ⬜ | ⬜ |
-| 0.19.5 Bramka testowa | ⬜ | — | ⬜ | ⬜ |
+| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): AP gotowe (084fe52), baza A0 policzona, A1 w toku | ⬜ |
+| 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ✅ 43–44 (4cf6ca9) | ⬜ po scaleniu 0.19.1a | ⬜ |
+| 0.19.1c Porządki z gry | ✅ `plan_0.19.1c_specyfikacja.md` (2b35506) | ▶ 61–63 (sesja design-0191) | ⬜ po scaleniu 0.19.1b | ⬜ |
+| 0.19.2a Miasta | ✅ `plan_0.19.2_specyfikacja.md` (2b35506) | ⬜ 47–50, 53: start z kodem 0.19.1b | ⬜ po scaleniu 0.19.1c | ⬜ |
+| 0.19.2b Gospodarka miast | ✅ jw. | ⬜ 51–52 (z kodem 0.19.2a) | ⬜ | ⬜ |
+| 0.19.2c Projekty i eventy miejskie | ✅ jw. | ⬜ 54–57 (z kodem 0.19.2b) | ⬜ | ⬜ |
+| 0.19.2d Budynki i działki | ✅ jw. | ⬜ 58–60 (z kodem 0.19.2c) | ⬜ | ⬜ |
+| 0.19.3 Usługi i projekty | ⬜ szkic (PR0–PR4, PR7 spółek, PR8, Recykling, Turystyka, usługi cyfrowe) | ⬜ | ⬜ | ⬜ |
+| 0.19.4 Handel światowy | ⬜ szkic | ⬜ | ⬜ | ⬜ |
+| 0.19.5 Sektory 2 (a–d) | ◐ `plan_0.19.5_sektory_2.md`: kierunek zatwierdzony, specyfikacji brak | ⬜ | ⬜ | ⬜ |
+| 0.19.6 Nauka 2 (numer: propozycja) | ◐ szkic `plan_nauka_2.md` | ⬜ | ⬜ | ⬜ |
+| 0.19.7 Bramka testowa (dawne 0.19.5) | ⬜ | — | ⬜ | ⬜ |
+
+Zapis: 0.19.1a v27, b v28, c v29, 0.19.2a v30, b v31, c v32, d v33.
+
+**Planowanie wstrzymane** na 0.19.3 do czasu, aż kod dojdzie do 0.19.1c: specyfikacje wyprzedzają kod o sześć wersji, a limit użycia jest wspólny dla wszystkich podczatów.
+
+## Rozstrzygnięcia dyrygenta (drobne)
+
+| Nr | Sprawa | Decyzja | Uzasadnienie |
+|---|---|---|---|
+| D1 | A2: obrona Bloku Państwowego | poziom 4 (3,5%) zamiast 3 | kod ma `defenseShare` 0,035, a specyfikacja sama mówi „0,015–0,035 to poziomy 0–4”; bramka ±0,002 |
+| D2 | A6: układ umiejętności z makiety 39 | Nepotyzm w A6, układ wszystkich umiejętności w AK (osobny commit) | zakres zaakceptowany w makiecie; to samo UI |
+| D3 | B1: Gini | wartość z klas (dziś 0,22, przeliczone) + stała 0,08 za rozrzut wewnątrz klas | start ok. 0,30 jak w specyfikacji; progi 0,28 / 0,38, bramka i makieta 43 bez zmian |
+| D4 | B3: udziały Ministerstw Zdrowia i Nauki | z pomiaru B0: poziom startowy = dzisiejsze programy ±10%, pozostałe poziomy proporcjonalnie | liczby w makiecie 44 są przykładowe |
+| D5 | B3: sektory programów | Zdrowie: Medycyna; Nauka: Badania, Technologia | propozycja designu |
+| D6 | E5: „GUM Med Research” | zmiana nazwy, symbol zostaje | znalezione w przeglądzie planowania, brakowało na gałęzi |
+| D7 | A0: baza | po AP (084fe52), nie 882467f | nagłówek AP w specyfikacji tak mówi, wiersz A0 był sprzeczny |
+
+## Czeka na użytkownika
+
+- Numery Szarej strefy 2 i reszty Rynku pracy 2 (propozycja dyrygenta: 0.21c i 0.21d, bez przenumerowania 0.22+).
