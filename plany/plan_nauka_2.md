@@ -11,8 +11,9 @@ Nowy system badań, nowe łańcuchy i materiały wyższych klas; surowiec najmni
 - Badania spółek: `INVESTMENT_CATALOG` z technologiami (np. `ENERGY_FUSION_1` „Reaktor Fuzyjny”, `INDUSTRY_SUPERMETAL_1` „Supermetal”, `MED_TELEPATHY_1`, `TECH_QUANTUM_1`; `companies.js:15–160`), poziom badań (`researchLevel`, `companies.js:8517`), dziennik R&D, „Impuls Innowacji” (`companies.js:1336`).
 - Bańki sektorowe: `tryStartSectorBubble`, `getSectorBubbleCandidateWeight` (`core.js:2837–2881`) z wagą przy przełomie technologicznym. To punkt zaczepienia dla linii eurek.
 - Linie kryzysów (`crises.js`, etapy i zarażanie krajów) to wzór silnika linii fabularnych.
-- Graf towarów 0.18 (`goods.js`, 35 ogniw z wsadem): złoto i uran mają po jednym odbiorcy (Mennica, energetyka jądrowa, `goods.js:40–43, 81, 132`). To kandydaci na „surowiec najmniej używany” (sprawdzi sonda N0).
-- Po 0.19.1b: indeks nauki, Ministerstwo Nauki, spin-offy uczelni. Po 0.19.2: miasta (miasto akademickie, uniwersytet na miasto). Po 0.19.3: powtarzalne megaprojekty (PR6) i zamawiający (PR5).
+- Graf towarów 0.18 (`goods.js`). *Poprawka 2026-11-24:* wcześniej napisałem, że złoto i uran mają po jednym odbiorcy. Po pełnym sprawdzeniu: **uran** ma jednego (energetyka jądrowa, `goods.js:43, 81`), a **złoto** dziś **nie ma żadnego odbiorcy przemysłowego**, bo Mennica jest wyłączona (`MINT_ACTIVE = false`); jego popyt to obywatele (30%) i pozostałe (45%). Z surowców mało odbiorców mają też drewno, ruda żelaza i ropa. To odczyt z definicji, nie pomiar zużycia: o „najmniej używanym” rozstrzyga sonda N0.
+- Po 0.19.2c: **Grupy Naukowe** (strona umów badawczych i warunek eurek), uczelnie finansowane przez państwo oraz **port kosmiczny** (najwyżej 3 na kraj) ukryty do eureki „Loty kosmiczne”.
+- Po 0.19.1b: indeks nauki, Ministerstwo Nauki, spin-offy uczelni. Po 0.19.2: miasta (miasto akademickie, uniwersytet na miasto). Powtarzalne projekty i zamawiający (dawne PR5 i PR6) są od 0.19.2c.
 
 ## Proponowany zakres (części robocze)
 
