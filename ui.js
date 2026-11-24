@@ -8471,7 +8471,7 @@ function renderEthicalFundCard() {
     if (!on) {
         const bad = sh.C + 2 * sh.D, wait = Number.isFinite(e.offUntil) && macro.quarter < e.offUntil;
         return `<section class="of-card of-fe" aria-labelledby="fe-t">${head}<p>Gdy ogłosisz fundusz etyczny: <b>napływ nowych pieniędzy +15%</b>, klienci etyczni przychodzą 2 razy częściej. W zamian limity: spółki D 0%, C do 5%, B i bez oceny do 40% NAV. Na dopasowanie portfela masz 1 kwartał.${wait ? ` Ponowne włączenie najwcześniej w ${escapeHtml(formatQuarterDate(e.offUntil))}.` : ''}</p>
-            <div class="of-reason">${uiIcon('klienci', 14)}<span>Klienci etyczni patrzą na spółki C i D: dziś ${pc(bad)}% NAV (D liczy się podwójnie). Niezadowolenie zaczyna się od ${formatNumberPl(ESG_FUND_RULES.issueShare * 100, 0)}%.</span></div></section>`;
+            ${(playerFund.clients || []).some(c => c.type === 'ethical') ? `<div class="of-reason">${uiIcon('klienci', 14)}<span>Klienci etyczni patrzą na spółki C i D: dziś ${pc(bad)}% NAV (D liczy się podwójnie). Niezadowolenie zaczyna się od ${formatNumberPl(ESG_FUND_RULES.issueShare * 100, 0)}%.</span></div>` : ''}</section>`; // 0.19.1a E10: uwaga tylko przy kliencie etycznym
     }
     const br = getEthicalFundBreaches(sh);
     const meters = [['D', sh.D, L.D, 'Spółki D'], ['C', sh.C, L.C, 'Spółki C'], ['B', sh.B + sh.none, L.B, 'Spółki B i bez oceny']].map(([g, v, lim, name]) => {
