@@ -614,7 +614,8 @@ function collectClimateFee(e) {
 // opłaty klimatycznej (marża), wpływy do funduszu energii. Stan: society.ets. Emisje w jednostkach gry (getStockEmissions, na kwartał).
 // ---------------------------------------------------------------------------------
 const ETS_RULES = { p0: 0.005, exp: 3, band: [0.2, 4], decline: [0, 0.02, 0.04, 0.06], free: [0, 0.3, 0, 0], histQ: 8, lawChance: 0.08,
-    conv: { share: 0.015, quarters: 4, cost: 0.6, buildQ: [6, 8], pressure: 60, cash: 0.25 } };
+    conv: { share: 0.015, quarters: 4, cost: 0.6, buildQ: [6, 8], pressure: 60, cash: 0.25 },
+    abate: { from: 0.004, chance: 0.04, ref: 0.01, cut: 0.08, cost: 0.02 } }; // modernizacja emitentów poza węglem: kalibracja (seria a11: sama konwersja bloków zostawiała zanieczyszczenie 84)
 const getEtsLevel = () => Number(society?.laws?.emissionTrading) || 0;
 const isEtsActive = () => getEtsLevel() >= 1 && society?.ets?.cap > 0;
 /** Cena uprawnienia: część przychodu przy emisyjności 1. */
@@ -651,8 +652,28 @@ function processEts(e) {
     x.price = computeEtsPrice(e.emissions, x.cap, x.fake);
     x.priceHist = [...x.priceHist, +(x.price / ETS_RULES.p0).toFixed(3)].slice(-ETS_RULES.histQ);
     processCoalConversions(e);
+    processEtsAbatement(e);
     processFakePermits(e, x);
     return x;
+}
+/** Emitent z kosztem uprawnień > 0,4% przychodu modernizuje instalacje: emisje −8 pp za 2% przychodu kwartału, szansa rośnie z kosztem. Gdy emisje zejdą pod limit, cena spada i modernizacje ustają. */
+function processEtsAbatement(e) {
+    const R = ETS_RULES.abate;
+    let n = 0;
+    for (const stock of stocks) {
+        if (stock.isBankrupt || stock.assetType || stock.power?.conversion || getStockEcoCut(stock) >= ENERGY_OFFICE_RULES.ecoMax) continue;
+        const rate = getEtsCostRate(stock);
+        if (rate < R.from || Math.random() >= R.chance * (1 + rate / R.ref) * Math.min(1, getCeoEsgFactor(stock))) continue;
+        const cost = Math.round(getStockRevenue(stock) * R.cost);
+        ensureCompanyCash(stock, cost, 'Kredyt na modernizację instalacji');
+        adjustCompanyCash(stock, -cost);
+        adjustBalanceSheet(stock, { assets: -cost, retainedEarnings: -cost });
+        if (typeof coverNegativeCash === 'function') coverNegativeCash(stock);
+        stock.ecoCut = (Number(stock.ecoCut) || 0) + R.cut;
+        n++;
+    }
+    if (n) { clearEmissionCache(); e.stats.abatements = (e.stats.abatements || 0) + n; }
+    return n;
 }
 // --- 0.19.1a A11: czarny rynek uprawnień ---
 // Lewe uprawnienia kosztują 40% ceny, pokrywają koszt spółki, ale nie emisje: zwiększają obieg (ets.fake), więc cena spada dla wszystkich.
