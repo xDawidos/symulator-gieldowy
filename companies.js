@@ -13425,7 +13425,9 @@ const BANK_SYMBOL_OVERRIDES = { inv1: 'SPR', inv2: 'GBK', inv3: 'RPK', corp2: 'K
 const LEGACY_BANK_SYMBOLS = { BKINV1: 'SPR', BKINV2: 'GBK', BKINV3: 'RPK', BKCORP2: 'KRUP', BKCORP3: 'BPIG' }; // przegląd 2026-11-08: GBK, KRUP
 // Przegląd 2026-11-08 pkt 4: poprawione nazwy spółek startowych (stary zapis dostaje nowe nazwy przy wczytaniu).
 const LEGACY_COMPANY_NAMES = { 'Quick Buissness Finance': 'Quick Business Finance', 'Krajoznawsto Obce': 'Krajoznawstwo Obce', 'Hospital rental': 'Wynajem Szpitali',
-    'Kopalnie Węgla Mine': 'Kopalnie Węgla', 'Krupiewicz Group S.A': 'Krupiewicz Group S.A.', 'WRONA': 'Wrona', 'LOMBARDEX S.A.': 'Lombardex S.A.' };
+    'Kopalnie Węgla Mine': 'Kopalnie Węgla', 'Krupiewicz Group S.A': 'Krupiewicz Group S.A.', 'WRONA': 'Wrona', 'LOMBARDEX S.A.': 'Lombardex S.A.',
+    'PKP Cargo': 'PolKolej Cargo', 'Energa': 'Energix Pomorze', 'Tauron': 'Taurus Energia', 'Uniwersytet Gdański': 'Uniwersytet Nadmorski' }; // 0.19.1a E5: bez prawdziwych marek
+function isBankListed(bank) { const symbol = getBankSymbol(bank); return stocks.some(s => !s.isBankrupt && ((s.bankData && s.bankData.id === bank.id) || s.symbol === symbol)); } // 0.19.1a E1
 function getBankSymbol(bank) { return bank.symbol || BANK_SYMBOL_OVERRIDES[bank.id] || `BK${bank.id.toUpperCase()}`; }
 /** Migracja zapisu: stare symbole banków w całym snapshocie (klucze portfeli i wartości symbol). */
 function migrateLegacyBankSymbols(snapshot) {

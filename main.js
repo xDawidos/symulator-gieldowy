@@ -618,6 +618,7 @@ function applySaveSnapshot(snapshot) {
 
     const resolveOther = value => resolveStockRefs(value, bySymbol, missing);
     if (Array.isArray(snapshot.commercialBanks)) commercialBanks = resolveOther(snapshot.commercialBanks);
+    commercialBanks.forEach(bank => { if (!bank.isActive && isBankListed(bank)) bank.isActive = true; }); // 0.19.1a E1: starszy zapis z notowanym, nieaktywnym bankiem
     if (snapshot.playerPortfolio) playerPortfolio = resolveOther(snapshot.playerPortfolio);
     // aiCompetitors jest stałą (const) — podmieniamy zawartość tablicy, nie referencję.
     if (Array.isArray(snapshot.aiCompetitors)) aiCompetitors.splice(0, aiCompetitors.length, ...resolveOther(snapshot.aiCompetitors));
@@ -1850,11 +1851,17 @@ function activateStartingBanks() {
 
     // --- Krok 1: Resetuj isActive dla wszystkich banków ---
     // Zapewnia, że nasza logika wyboru ma pierwszeństwo przed flagą isActiveFromStart
-    commercialBanks.forEach(bank => bank.isActive = false);
+    // 0.19.1a E1: bank notowany od startu (BHI w liście spółek) jest aktywny i liczy się do czterech.
+    commercialBanks.forEach(bank => {
+        bank.isActive = isBankListed(bank);
+        if (bank.isActive) { activatedBankIds.push(bank.id); activatedBanksCount++; }
+    });
 
     // --- Krok 2: Aktywuj JEDEN bank inwestycyjny ---
     const investmentBanks = commercialBanks.filter(b => b.type === BANK_TYPES.INVESTMENT);
-    if (investmentBanks.length > 0) {
+    if (investmentBanks.some(b => b.isActive)) {
+        // jest już notowany bank inwestycyjny
+    } else if (investmentBanks.length > 0) {
         const chosenInv = getRandomElement(investmentBanks);
         chosenInv.isActive = true;
         activatedBankIds.push(chosenInv.id);
