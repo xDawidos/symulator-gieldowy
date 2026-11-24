@@ -17,6 +17,9 @@ const MINISTRY_IDS = Object.keys(MINISTRIES);
 const POLICE_LEVELS = ['niedofinansowana', 'oszczędna', 'standardowa', 'wzmocniona', 'priorytet'];
 const POLICE_FUNDING = [0.4, 0.7, 1, 1.3, 1.6]; // mnożnik dawnej kwoty; poziom 3 = dawne ×1,3 przy Bloku Państwowym
 const POLICE_PROGRAM = { state: 1, people: 1, commie: 1, libert: -1, anarch: -1 };
+// A10: z przydziału 15% to rezerwa (programy sektora, upaństwowienia), reszta idzie na bieżące wydatki; koszt dla skarbu jak przed A10.
+const MINISTRY_BUDGET = { reserve: 0.15, maxAllocs: 4, deficitQuarters: 2, deficitCut: 0.10, programShare: 0.15, programQuarters: 8, programChance: 0.05, successBonus: 0.10, grant: [0.10, 0.20], debutWeight: 1.5, takeoverLock: 4 };
+const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5 };
 const MINISTRY_RULES = { capTrigger: 0.85, stateEvery: 4, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
 
 function ensureMinistries() {
@@ -86,6 +89,7 @@ function processMinistriesQuarterly() {
     // MOiB: obrona i policja o krok w stronę programu rządu; korupcja albo mafia podnosi policję o 1
     const def = m.defense, step = Math.sign(getDefenseProgramLevel() - def.level), target = Math.min(4, getPoliceProgramLevel() + (isPoliceReinforced() ? 1 : 0)), pStep = Math.sign(target - def.police);
     if (step) setMinistryLevel('defense', step, `program: ${RULING_PARTIES[def.minister.party].name}`);
+    processMinistryInitiatives(); // A10
     if (pStep) setMinistryLevel('defense', pStep, isPoliceReinforced() && pStep > 0 ? `korupcja ${formatNumberPl(oversight.corruption, 0)}` : 'program rządu', 'police');
 }
 
@@ -112,4 +116,119 @@ function processInfraPlan(inf) {
 /** Plan zamówień MOiB: 3 największe zamówienia kwartału. */
 function getDefenseOrderPlan() {
     return Object.entries(society?.defense?.orders || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([symbol, amount]) => ({ symbol, amount }));
+}
+
+// ---------------------------------------------------------------------------------
+// A10: własny budżet, upaństwowienie spółek strategicznych, program finansowania sektora
+// ---------------------------------------------------------------------------------
+/** Rozliczenie kwartału: przydział (po cięciu przy deficycie), wydatki, saldo do 4 przydziałów; nadwyżka wraca do skarbu. Zwraca kwotę obciążającą budżet. */
+function settleMinistryBudget(id, amount) {
+    const m = getMinistry(id), R = MINISTRY_BUDGET, cut = (Number(society.budget?.deficitQuarters) || 0) >= R.deficitQuarters, alloc = Math.max(0, amount) * (cut ? 1 - R.deficitCut : 1);
+    const b = m.budget || (m.budget = { balance: 0 }), carried = Number(b.balance) || 0, program = payMinistryProgram(m, alloc, carried + alloc * R.reserve);
+    const spent = alloc * (1 - R.reserve) + program, limit = R.maxAllocs * alloc, raw = carried + alloc - spent, balance = Math.min(limit, Math.max(0, raw)), surplus = Math.max(0, raw - limit);
+    m.budget = { alloc, spent, carried, balance, cut, surplus };
+    governmentTreasury += surplus - alloc;
+    return alloc;
+}
+function payMinistryProgram(m, alloc, available) {
+    const p = m.program;
+    if (!p) return 0;
+    if (macro.quarter >= p.until) { m.program = null; return 0; }
+    p.cost = Math.min(available, alloc * MINISTRY_BUDGET.programShare);
+    p.fund = (Number(p.fund) || 0) + p.cost; // pula dotacji programu
+    return p.cost;
+}
+/** Wydatek z salda ministerstwa, resztę dopłaca skarb. Zwraca kwotę zapłaconą przez skarb. */
+function payFromMinistry(id, amount) {
+    const b = getMinistry(id).budget || (getMinistry(id).budget = { balance: 0 }), own = Math.min(amount, Number(b.balance) || 0);
+    b.balance -= own; b.spent = (Number(b.spent) || 0) + own;
+    governmentTreasury -= amount - own;
+    return amount - own;
+}
+
+// --- program finansowania sektora ---
+const getMinistryPrograms = () => typeof society === 'object' && society?.ministries ? MINISTRY_IDS.map(id => society.ministries[id]?.program ? { id, ...society.ministries[id].program } : null).filter(Boolean) : [];
+const getSectorProgram = sector => getMinistryPrograms().find(p => p.sector === sector) || null;
+const getProgramSuccessBonus = startup => getSectorProgram(getMainSector(startup)) ? MINISTRY_BUDGET.successBonus : 0;
+function maybeStartMinistryProgram(id) {
+    const m = getMinistry(id), R = MINISTRY_BUDGET;
+    if (m.program || !(m.budget?.balance >= m.budget?.alloc * R.programShare) || Math.random() >= R.programChance) return null;
+    const sector = getRandomElement(MINISTRIES[id].sectors);
+    m.program = { sector, start: macro.quarter, until: macro.quarter + R.programQuarters, cost: 0, fund: 0 };
+    logSociety(`${MINISTRIES[id].name}: program finansowania nowych spółek, sektor ${sector}, do ${formatQuarterDate(m.program.until)}.`);
+    return m.program;
+}
+/** Pula sektorów nowych startupów: sektor z programem 1,5 × częściej (sektor spoza listy dostaje wagę 1,5). */
+function getStartupSectorPool(base) {
+    const programs = getMinistryPrograms().map(p => p.sector);
+    if (!programs.length) return base;
+    const k = MINISTRY_BUDGET.debutWeight * 2;
+    return [...base.flatMap(s => programs.includes(s[0]) ? [] : [s, s]), ...programs.flatMap(sector => Array(k).fill(base.find(s => s[0] === sector) || [sector]))];
+}
+/** Dotacja 10–20% rundy dla nowego startupu z sektora programu: cel zbiórki spada, wycena debiutu zostaje. */
+function grantStartup(startup) {
+    const p = getSectorProgram(getMainSector(startup)), prog = p ? getMinistry(p.id).program : null;
+    if (!prog) return 0;
+    const amount = Math.min(prog.fund || 0, startup.fundingGoal * getRandomInRange(...MINISTRY_BUDGET.grant));
+    if (!(amount >= startup.fundingGoal * 0.01)) return 0;
+    prog.fund -= amount;
+    startup.grant = { by: p.id, pct: amount / startup.fundingGoal };
+    startup.ipoPriceBonus = (Number(startup.ipoPriceBonus) || 0) + amount;
+    startup.fundingGoal = Math.round(startup.fundingGoal - amount);
+    return amount;
+}
+
+// --- upaństwowienie ---
+/** Powód strategiczny: największa w podsektorze, zagrożenie kapitałem obcym albo upadłością. */
+function getStrategicReason(stock) {
+    const key = x => getMainSubsector(x) || getMainSector(x), cap = x => x.price * x.totalShares;
+    if ((Number(stock.financialHealth) || 0) <= NATIONALIZATION_RULES.health) return 'grozi jej upadłość';
+    const foreign = typeof getForeignBots === 'function' ? getForeignBots().reduce((t, b) => t + (Number(b.portfolio?.[stock.symbol]?.shares) || 0), 0) : 0;
+    if (foreign >= stock.totalShares * NATIONALIZATION_RULES.foreignShare) return 'przejęcie przez kapitał zagraniczny';
+    return stocks.some(x => x !== stock && !x.assetType && !x.isBankrupt && key(x) === key(stock) && getMainSector(x) === getMainSector(stock) && cap(x) > cap(stock)) ? null : 'największa w podsektorze';
+}
+/** Ustawa antymonopolowa „surowa” blokuje, gdy po wezwaniu państwo miałoby ponad 50% sektora (kapitalizacja). */
+function isNationalizationBlocked(stock) {
+    if (Number(society.laws?.antitrust) !== NATIONALIZATION_RULES.antitrustStrict) return false;
+    let all = 0, state = 0;
+    for (const x of stocks) {
+        if (x.assetType || x.isBankrupt || getMainSector(x) !== getMainSector(stock)) continue;
+        const c = x.price * x.totalShares; all += c;
+        if (x === stock || (Number(x.stateOwnershipPct) || 0) >= 0.5) state += c;
+    }
+    return all > 0 && state / all > NATIONALIZATION_RULES.sectorShare;
+}
+function getNationalizationTargets(id) {
+    const R = NATIONALIZATION_RULES;
+    return stocks.filter(s => !s.assetType && !s.isBankrupt && !s.isSubsidiaryOf && !s.tender && !s.mergerProcess && !s.spinoff && !s.isBankStock && MINISTRIES[id].sectors.includes(getMainSector(s))
+        && (Number(s.stateOwnershipPct) || 0) < R.target && getStrategicReason(s) && !isNationalizationBlocked(s));
+}
+function maybeNationalize(id) {
+    const m = getMinistry(id), R = NATIONALIZATION_RULES;
+    if (getRulingParty().nationalization < R.minProgram || macro.quarter - (m.lastNationalization?.q ?? -99) < R.every || Math.random() >= R.chance) return null;
+    const list = getNationalizationTargets(id).filter(s => (R.target - (Number(s.stateOwnershipPct) || 0)) * s.totalShares * s.price * (1 + R.premium[1]) <= Math.max(0, governmentTreasury) * 0.5);
+    return list.length ? startNationalization(id, getRandomElement(list)) : null;
+}
+/** Wezwanie Skarbu Państwa do 51%: mechanizm wezwania z grup kapitałowych (stock.tender), płaci ministerstwo, resztę skarb. */
+function startNationalization(id, stock) {
+    const m = getMinistry(id), R = NATIONALIZATION_RULES, premium = getRandomInRange(...R.premium), price = stock.price * (1 + premium), reason = getStrategicReason(stock) || 'strategiczna';
+    const left = Math.ceil((R.target - (Number(stock.stateOwnershipPct) || 0)) * stock.totalShares);
+    stock.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: id, price, premium, reason, from: stock.symbol, until: getSubQuarter() + SUB_TENDER_QUARTERS, accepted: 0, left, start: Number(stock.stateOwnershipPct) || 0 };
+    m.lastNationalization = { q: macro.quarter, symbol: stock.symbol, reason, premium, price };
+    m.nationalizations = (m.nationalizations || 0) + 1;
+    logEvent(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, 'state');
+    applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
+    runTenderForBots(stock);
+    const held = (playerPortfolio[stock.symbol]?.shares || 0) + (playerWallet?.portfolio?.[stock.symbol]?.shares || 0);
+    if (held > 0) addMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca przyszłego kwartału.`, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } });
+    return stock.tender;
+}
+/** Zakup państwa w wezwaniu: najwyżej do 51%. Zwraca liczbę akcji. */
+function buyForState(child, n) {
+    const t = child.tender, count = Math.max(0, Math.min(Math.floor(n), t.left));
+    if (count > 0) { t.left -= count; payFromMinistry(t.ministry, count * t.price); }
+    return count;
+}
+function processMinistryInitiatives() {
+    for (const id of MINISTRY_IDS) { maybeStartMinistryProgram(id); maybeNationalize(id); }
 }

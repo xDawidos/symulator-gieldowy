@@ -18452,3 +18452,40 @@ group('0.19.1a A2 Ministerstwa', () => {
     }));
     test('plan zamówień: 3 największe, tylko dodatnie', withMin(() => { ensureDefense().orders = { A: 5, B: -3, C: 9, D: 1, E: 7 }; assertEq(getDefenseOrderPlan().map(o => o.symbol).join(), 'C,E,A'); }));
 });
+
+group('0.19.1a A10 Budżety ministerstw', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const withMin = fn => () => { const keep = JSON.stringify([society, macro.election]), t = governmentTreasury; try { society.ministries = null; macro.election.ruling = 'state'; macro.election.coalition = null; society.budget.deficitQuarters = 0; governmentTreasury = 1e9; ensureMinistries(); fn(society.ministries); } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; governmentTreasury = t; ensureParties(); } };
+    test('przydział: skarb płaci całość, saldo = przeniesione + przydział − wydane, najwyżej 4 przydziały, nadwyżka wraca', withMin(m => {
+        for (let i = 0; i < 40; i++) { const t = governmentTreasury, a = settleMinistryBudget('infra', 1000), b = m.infra.budget; assertEq(a, 1000); assertNear(governmentTreasury - t, b.surplus - 1000, 'skarb', 1e-6); assertNear(b.balance + b.surplus, b.carried + b.alloc - b.spent, 'saldo', 1e-6); assert(b.balance <= 4000 + 1e-9, 'limit'); }
+        assertNear(m.infra.budget.balance, 4000, 'pełne saldo', 1e-6); assert(m.infra.budget.surplus > 0, 'nadwyżka');
+        society.budget.deficitQuarters = 2; assertEq(settleMinistryBudget('infra', 1000), 900, '−10% przy deficycie'); assert(m.infra.budget.cut, 'znacznik');
+    }));
+    test('program sektora: jeden naraz, ≤ 15% przydziału, +10 pp, 1,5 × częstszy sektor, dotacja 10–20% rundy, blokada przejęcia 4 kw.', withMin(m => {
+        resetWorld([makeCompany('PRG')]); m.defense.budget = { balance: 1e6, alloc: 1e6 };
+        const p = rnd(0, () => maybeStartMinistryProgram('defense')); assert(p && p.sector === 'Obronność' && p.until - p.start === 8, 'program');
+        assertEq(rnd(0, () => maybeStartMinistryProgram('defense')), null, 'drugi nie');
+        settleMinistryBudget('defense', 1e6); assert(p.cost <= 150000 + 1e-6 && p.fund > 0, 'koszt ≤ 15%');
+        const pool = getStartupSectorPool(startupSectors); assertNear(pool.filter(s => s[0] === 'Obronność').length / pool.filter(s => s[0] === 'Media').length, 1.5, 'waga', 1e-9);
+        const s = { sector: ['Obronność'], segments: [{ sector: 'Obronność', share: 1 }], fundingGoal: 10000, ipoPriceBonus: 0 };
+        assertEq(getProgramSuccessBonus(s), 0.10); const g = grantStartup(s); assert(g >= 1000 && g <= 2000 && s.fundingGoal + g - 10000 < 1 && s.grant.by === 'defense', 'dotacja');
+        const a = makeCompany('INI'), b = makeCompany('CEL'); resetWorld([a, b]); b.grantLockUntil = macro.quarter + 4; const real = canFundControlAgm; canFundControlAgm = () => true; try { assertEq(initiateMergerProcess(a, b, 'przejęcie'), false, 'blokada'); } finally { canFundControlAgm = real; }
+        macro.quarter += 8; try { settleMinistryBudget('defense', 1e6); assertEq(m.defense.program, null, 'koniec po 8 kw.'); } finally { macro.quarter -= 8; }
+    }));
+    test('upaństwowienie: warunki (program ≥ 1,3, powód), wezwanie do 51% płaci ministerstwo i skarb, najwyżej 1 na 8 kw., gracz może odpowiedzieć', withMin(m => {
+        const a = makeCompany('NATA', { sector: ['Obronność'] }), b = makeCompany('NATB', { sector: ['Obronność'] }); b.price = 10; b.financialHealth = 2; a.financialHealth = 2; resetWorld([a, b]); ensureAllStockSegments();
+        startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); playerPortfolio.NATA = { shares: 9000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 9000;
+        assertEq(getNationalizationTargets('defense').map(s => s.symbol).join(), 'NATA', 'największa w podsektorze'); b.financialHealth = -3; assertEq(getNationalizationTargets('defense').length, 2, 'zagrożona upadłością'); b.financialHealth = 2;
+        macro.election.ruling = 'market'; assertEq(rnd(0, () => maybeNationalize('defense')), null, 'liberałowie nie'); macro.election.ruling = 'state';
+        m.defense.budget = { balance: 50000, alloc: 1 }; const t0 = governmentTreasury;
+        const tn = rnd(0, () => maybeNationalize('defense')); assert(tn && tn.buyerKind === 'state' && tn.premium >= 0.1 && tn.premium <= 0.2, 'wezwanie');
+        assertEq(rnd(0, () => maybeNationalize('defense')), null, 'raz na 8 kw.');
+        const cash = playerCash; playerTenderDecision('NATA', 'sell'); assertNear(a.stateOwnershipPct, 0.51, 'do 51%', 1e-3); assertNear(playerCash - cash, 5100 * tn.price, 'gotówka gracza', 1);
+        assertEq(m.defense.budget.balance, 0, 'saldo ministerstwa'); assertNear(t0 - governmentTreasury, 5100 * tn.price - 50000, 'resztę płaci skarb', 1); assertEq(playerPortfolio.NATA.shares, 3900, 'nadwyżka zostaje');
+        delete playerPortfolio.NATA;
+    }));
+    test('upaństwowienie: blokada antymonopolowa przy „surowej” i > 50% sektora', withMin(() => {
+        const a = makeCompany('NATC', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments();
+        society.laws.antitrust = 2; assertEq(getNationalizationTargets('defense').length, 0); society.laws.antitrust = 1; assertEq(getNationalizationTargets('defense').length, 1);
+    }));
+});

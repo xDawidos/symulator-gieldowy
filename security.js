@@ -74,8 +74,7 @@ function isHomeIssuer(stock) { return typeof stocks !== 'undefined' && stocks.in
 /** Rozliczenie kwartału (settleSocialBudget): linia budżetu, skarb, zamówienia na następny kwartał. Zwraca wydatek. */
 function settleDefenseBudget(revenue) {
     const d = ensureDefense(), share = getDefenseShare();
-    const spending = Math.max(0, revenue) * share;
-    governmentTreasury -= spending;
+    const spending = settleMinistryBudget('defense', Math.max(0, revenue) * share); // 0.19.1a A10: przydział ministerstwa (skarb płaci w środku)
     const extra = Math.max(0, revenue) * (share - DEFENSE_RULES.neutralShare); // ponad poziom wliczony w bazę przychodów
     const companies = getHomeDefenseCompanies(), caps = companies.map(s => Math.max(0, getMarketCapValue(s)));
     const total = caps.reduce((a, b) => a + b, 0);

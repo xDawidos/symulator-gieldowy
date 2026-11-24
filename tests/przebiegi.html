@@ -1567,7 +1567,8 @@ const PROBE_POLITICS = `(function () {
             unemp: macro.unemployment, mails: typeof politicalMailLog === 'object' ? politicalMailLog[macro.quarter] || 0 : null });
     };
     const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
-    const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.politics = T; return r; };
+    const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); const m = typeof society === 'object' ? society.ministries : null; T.extra = { ...(T.extra || {}), nat: m ? Object.values(m).reduce((t, x) => t + (x.nationalizations || 0), 0) : 0, programs: T.programs || 0, grants: stocks.filter(x => x.grant).length, ...(typeof politicsStats === 'object' ? politicsStats : {}) }; r.politics = T; return r; };
+    if (typeof maybeStartMinistryProgram === 'function') { const o = maybeStartMinistryProgram; maybeStartMinistryProgram = function () { const r = o.apply(this, arguments); if (r) T.programs = (T.programs || 0) + 1; return r; }; }
 })();`;
 
 async function oneRun(index) {

@@ -4775,8 +4775,9 @@ function triggerPrivatizedStartupComplication(startup) {
 function generateNewStartup(preferredSector = null) {
     let name;
     let sector = preferredSector && preferredSector !== 'Bankowość' ? startupSectors.find(x => x[0] === preferredSector) : null; // 0.16.9: debiut w miejsce przejętej spółki — ten sam sektor
+    const sectorPool = typeof getStartupSectorPool === 'function' ? getStartupSectorPool(startupSectors) : startupSectors; // 0.19.1a A10: program sektora ministerstwa
     while (!sector || sector[0] === 'Bankowość') {
-        sector = getRandomElement(startupSectors);
+        sector = getRandomElement(sectorPool);
     } // Losuj ponownie, jeśli wylosowano Bankowość
     // 0.14.2 P4: nazwa i symbol dopiero po sektorze z rejestru i podsektorze (niżej).
     let symbol = null;
@@ -4837,6 +4838,7 @@ function generateNewStartup(preferredSector = null) {
     symbol = (symbol.substring(0, 3) + symbol.charAt(Math.floor(symbol.length / 2))) || 'NEWS';
     while (stocks.some(s => s.symbol === symbol)) symbol += 'X';
     newStartup.symbol = symbol;
+    if (typeof grantStartup === 'function') grantStartup(newStartup); // 0.19.1a A10
     return newStartup;
 }
 
@@ -5484,6 +5486,10 @@ function initiateMergerProcess(initiatorStock, targetStock, type, financing = 'c
     }
     if (targetStock.isSubsidiaryOf) {
         showToast("Anulowano: Nie można przejąć spółki zależnej.", 'warning');
+        return false;
+    }
+    if (targetStock.grantLockUntil > macro.quarter && typeof canFundControlAgm === 'function' && canFundControlAgm(initiatorStock)) { // 0.19.1a A10
+        showToast(`Anulowano: ${targetStock.name} dostała dotację ministerstwa i do ${formatQuarterDate(targetStock.grantLockUntil)} nie może przejść do Twojej spółki.`, 'warning');
         return false;
     }
     if (targetStock.isBankrupt || initiatorStock.isBankrupt) {
@@ -7519,7 +7525,7 @@ function finalizeStartup(startup) {
     }
 
     // KROK 1: Obliczamy ostateczną szansę i wykonujemy rzut kostką
-    let finalSuccessChance = startup.successChance;
+    let finalSuccessChance = startup.successChance + (typeof getProgramSuccessBonus === 'function' ? getProgramSuccessBonus(startup) : 0); // 0.19.1a A10: program sektora +10 pp
     if (getSkillLevel('startupInvestor') >= 2 && playerPortfolio[symbol]) {
         finalSuccessChance += 0.05;
     }
@@ -9715,6 +9721,7 @@ function handleSuccessfulIPO(startup, successMultiplier) {
     if (playerPortfolio[symbol]?.shares > 0) playerPortfolio[symbol].avgPrice = fundClaim / playerPortfolio[symbol].shares;
 
     startup.assetType = undefined;
+    if (startup.grant) startup.grantLockUntil = macro.quarter + MINISTRY_BUDGET.takeoverLock; // 0.19.1a A10: dotacja blokuje przejęcie przez spółkę gracza
     startup.exchange = 'BRONZE';
     if (debutMarket !== 'GPW') startup.market = debutMarket;
     startup.marketSinceQ = typeof macro === 'object' ? macro.quarter : 0;
@@ -13281,6 +13288,7 @@ function sellControllingStake(child, parent = getParentOf(child), buyer = null, 
 function getTenderBuyer(child) {
     const t = child.tender;
     if (!t) return null;
+    if (t.buyerKind === 'state') return { kind: 'state', id: 'state', name: t.buyerName, entity: null }; // 0.19.1a A10: upaństwowienie
     if (t.buyerKind === 'company') { const s = stocks.find(x => x.symbol === t.buyerId && !x.isBankrupt); return s ? { kind: 'company', id: `${s.symbol}:stake`, name: s.name, entity: s } : null; }
     const ai = aiCompetitors.find(a => a.id === t.buyerId);
     return ai ? { kind: 'ai', id: ai.id, name: ai.name, entity: ai } : null;
@@ -13290,8 +13298,10 @@ function getTenderBuyer(child) {
 function sellIntoTender(child, holder, n = holder.shares) {
     const t = child.tender, buyer = getTenderBuyer(child);
     if (!t || !buyer || !(n > 0)) return 0;
+    if (buyer.kind === 'state' && !((n = buyForState(child, n)) > 0)) return 0;
     const cost = n * t.price;
-    if (buyer.kind === 'company') { ensureCompanyCash(buyer.entity, cost, `Kredyt: wezwanie ${child.symbol}`); adjustCompanyCash(buyer.entity, -cost); }
+    if (buyer.kind === 'state') { /* zapłacone w buyForState */ }
+    else if (buyer.kind === 'company') { ensureCompanyCash(buyer.entity, cost, `Kredyt: wezwanie ${child.symbol}`); adjustCompanyCash(buyer.entity, -cost); }
     else buyer.entity.cash -= cost;
     takeHolderShares(holder, child.symbol, n, t.price);
     giveHolderShares(buyer, child, n, t.price);

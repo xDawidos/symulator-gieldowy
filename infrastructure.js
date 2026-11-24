@@ -351,8 +351,7 @@ function onInfraProjectCancelled(project) {
 /** Linia budżetu (settleSocialBudget): % wpływów z ustawy (wydatek skarbu) + raty projektów w toku (gotówka już w depozycie). */
 function settleInfraBudget(revenue) {
     const inf = ensureInfra();
-    const upkeep = Math.max(0, Number(revenue) || 0) * getInfraLevel().spend;
-    governmentTreasury -= upkeep;
+    const upkeep = settleMinistryBudget('infra', Math.max(0, Number(revenue) || 0) * getInfraLevel().spend); // 0.19.1a A10: przydział ministerstwa (skarb płaci w środku)
     let installments = 0;
     for (const p of inf.projects) {
         const share = 1 - Math.min(1, p.ppp / Math.max(1, p.cost)); // wpłaty PPP gracza zmniejszają raty państwa
