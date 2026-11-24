@@ -1,89 +1,107 @@
-# 0.19.5 „Sektory 2” — szkic zakresu (2026-11-24)
+# 0.19.5 „Sektory 2” — szkic zakresu (2026-11-24, wersja 2 po przeglądzie krytycznym)
 
-Źródło: lista użytkownika z 2026-11-24 (pełne słowa w `lista_2026-11-24.md`). Decyzja użytkownika: przebudowa sektorów wchodzi **w serii 0.19**, przed Nauką 2 (0.19.6) i bramką (0.19.7). Szkic, nie specyfikacja: przed kodem powstaje `plan_0.19.5_specyfikacja.md`.
+Źródło: lista użytkownika z 2026-11-24 (pełne słowa w `lista_2026-11-24.md`) i polecenie: „zostawcie sektory tak, aby dobrze pasowały do realiów, spójrz krytycznie na moje pomysły i wskaż zmiany, resztę rób jak uważasz”. Wersja w serii 0.19, przed Nauką 2 (0.19.6) i bramką (0.19.7). Szkic: przed kodem powstaje `plan_0.19.5_specyfikacja.md`.
 
-Cel: nowy porządek spółek **grupa → sektor → podsektor → mechanika**, z własnym wsadem, produktem i zachowaniem każdego podsektora. To, co już jest w grafie 0.18 (`goods.js`), rozszerzamy, a nie piszemy od nowa.
+Cel: porządek **grupa → sektor → podsektor → specjalizacja (mechanika)**, w którym każdy podsektor ma własny wsad, produkt i zachowanie. Graf 0.18 (`goods.js`, 35 dóbr) rozszerzamy.
 
-## Podział (propozycja)
+## Sektory: co zostaje, co się zmienia
+
+Stan (`core.js:1836–1905`): 8 grup, 21 sektorów. **Alkohole i Rybołówstwo to dziś osobne sektory w grupie Konsumpcja.** Alkohole mają 7 spółek zagranicznych (DE, US, CZ ×2, SE, FR, JP), Rybołówstwo jedną i pół (SE: Östersjö Fiske oraz Surströmming Stålverk, razem z Przemysłem). **Żadna nie jest spółką krajową.** Profile: Alkohole marża 20%, C/Z 17; Rybołówstwo marża 12%, C/Z 14; Żywność marża 12%, C/Z 15.
+
+| Sektor | Decyzja | Powód |
+|---|---|---|
+| **Alkohole** | **zostają osobnym sektorem**, nazwa wyświetlana „Napoje i alkohole” (klucz w danych bez zmian) | akcyza, marki i marża inna niż w żywności; jest tam też producent napojów (Coke&Fent). Podsektory: Piwo, Wino, Mocne alkohole, Napoje |
+| **Rybołówstwo** | **podsektor Żywności** (Rolnictwo i rybołówstwo → nabrzeżne, morskie), z zachowaniem swojego profilu | w rzeczywistości część produkcji żywności; 1,5 spółki to za mało na sektor |
+| Motoryzacja | zostaje osobno | 11 spółek (1 krajowa, 10 obcych), inna cykliczność |
+| Media, Gaming, Turystyka, Dobra konsumpcyjne | zostają | Dobra konsumpcyjne: nazwa „Handel i dobra konsumpcyjne” (ogniwo sprzedaży detalicznej) |
+| **Surowce** (nowy) | Wydobycie, Leśnictwo i Handel surowcami z Przemysłu | górnictwo ma inny cykl niż fabryki |
+| Huty | zostają w Przemyśle jako Hutnictwo | klucz grafu; „przemysł ciężki” to grupa nazwana, nie osobny klucz |
+| Farmacja | jeden podsektor w **Medycynie** (dziś zdublowana: `Chemia/Farmacja` i nisza Medycyny) | w grafie zostaje jeden producent leków |
+| Biotech i medtech | **w Medycynie**, nie w Nauce | to leki i sprzęt; Nauka = uczelnie, instytuty, licencje, Grupy Naukowe |
+| Badania | nazwa wyświetlana „Nauka” | — |
+| Robotyka | Technologia (jak u użytkownika) | migracja klucza `Przemysł/Robotyka` |
+| Telekomunikacja, Fintech | bez zmian | — |
+| **Ochrona, Księgowość** | **w Usługach**, nie w Obronności i Finansach | to usługi dla firm; Obronność sprzedaje państwu |
+| Budowlany | podsektory: **infrastruktura, obiekty (biura, hale, galerie), mieszkania (deweloper)** | pięć podsektorów użytkownika powtarzałoby Nieruchomości |
+| Nieruchomości | magazyny, biura, galerie, mieszkania, użytkowe | to właściciele i najem, nie wykonawcy |
+
+**Migracja:** tabela starych par w kodzie; profil (beta, C/Z, marża, wzrost, elastyczność popytu) przechodzi razem z podsektorem. Bramka: marże i C/Z przeniesionych spółek ±0,3 pp, stary zapis wczytuje się bez błędów.
+
+## Przegląd krytyczny: zmiany w pomysłach użytkownika
+
+| Pomysł | Problem | Zmiana |
+|---|---|---|
+| Lombard pożycza 100–105% wartości akcji | **darmowe pieniądze:** fundusz bierze 105% i nie wykupuje zastawu. Dziś 60% (`PAWN_LOAN_TO_VALUE`) | 50–70% zależnie od zmienności; sprzedaż zastawu 90–95%, reszta po spłacie wraca do dłużnika |
+| Wrona kupuje wszystkie długi za 90% | przeterminowane długi tyle nie są warte; dziś Wrona płaci 40% | cena od jakości: spłacane 85–90%, do 2 kw. opóźnienia 50–60%, starsze 15–40% |
+| Tylko miejskie banki jako nowe | banki miejskie są rzadkie, a gra ma już wejście banku zagranicznego (`finance.js:2339`) | nowe: spółdzielcze (prywatne), fintech z licencją, oddział banku zagranicznego; miejski rzadko |
+| Filia inwestycyjna i „Bank Spryciarski” | w zasadzie matka = bank bez typu, znika charakter obecnych banków | bank ma **filię wiodącą**, a karta i nazwa pokazują jej typ (np. „głównie inwestycyjny”) |
+| Mennica z papieru i maszyn, sama dla siebie | złoto i srebro bez odbiorcy; gotówka nie daje przychodu, gdy mennica „zarabia na biciu” | banknoty (papier, maszyny, farby) i monety (miedź, srebro, złoto na kolekcjonerskie); przychód to opłata od NBP i kolekcjonerzy. Poza giełdą, w widoku Państwa |
+| Rafinerie produkują energię | z ropy powstają paliwa i chemia; gaz to osobna energetyka | rafinerie → paliwa i chemia; prąd z gazu w energetyce tradycyjnej |
+| Półprzewodniki zużywają baterie, chemia zużywa uran i papier | nieprawdziwe łańcuchy | chipy: ziemie rzadkie, srebro, chemia czysta, bardzo dużo prądu; uran tylko w energetyce jądrowej; papier w opakowaniach i lekach |
+| Statki dla klasy wyższej | obywatele nie kupują statków towarowych | osobne dobro **jachty** (luksus) ze stoczni i **prywatne samoloty** z lotnictwa |
+| Przemysł spożywczy w Przemyśle | jest już w Żywności (Przetwórstwo spożywcze) | zostaje w Żywności |
+| Whiskey: USA i Szwecja | Szwecja to raczej wódka; w grze szwedzka spółka jest monopolem handlu | USA i Japonia whiskey, Szwecja wódka, sake (JP) jako podtyp |
+| Wino: FR, CH, CN | Szwajcaria prawie nie eksportuje | FR i DE, w małej skali CH i CN |
+| Herbata: JP, CN, TW | pominięte Indie, a graf ma je w Azji (`CHAIN_ASIA`) | JP, CN, TW, IN |
+| Turystyka zarabia na zakupach akcji | nie ma związku i karze gracza za handel | przychód z liczby połączonych krajów, klas i atrakcyjności miast; podróże służbowe zależne od liczby zagranicznych siedzib |
+| Uczelnie i spółki „obok siebie” na giełdzie | sąsiedztwo w tabeli nic nie znaczy, a miasta są od 0.19.2 | bonus „w tym samym mieście”; jedna uczelnia na miasto (bez zakazu sąsiedztwa). Zmienia zasadę z 0.19.2 (G6), patrz niżej |
+| Lotnictwo najwyżej 3 spółki w grze | są już 2 obce; limit krajowy blokowałby start | limit 3 **w kraju** i przejęcia przez większe, obce poza limitem |
+| Elektrownia jądrowa daje niezadowolenie | zgodne z realiami, ale musi mieć odwrotność | spada z czasem i z nauką o atomie; awarie je podnoszą |
+| Rolnictwo skomercjalizowane itd. | pomysł dobry, brak dwóch opcji | dodane: ograniczenie koncentracji ziemi, rolnictwo ekologiczne |
+| Obronność = 5 podsektorów | w realiach brakuje elektroniki wojskowej i okrętów; ochrona to usługi | Drony, Broń i amunicja, Rakiety, Pojazdy wojskowe, **Elektronika i okręty** (okręty ze stoczni) |
+| Expo co roku | targi są już w kodzie (`companies.js:9907`) | rozbudowa, nie nowy system |
+
+**Zmiana w 0.19.2 G6 (do decyzji razem z zatwierdzeniem 0.19.2):** bonus uczelni liczony z miasta zamiast z tabeli giełdowej. Spójne z M7 (bonusy dla spółek z miasta).
+
+## Podział
 
 | Wersja | Zakres |
 |---|---|
-| **0.19.5a** | Rejestr czterech poziomów, migracja zapisu, **Finanse** (banki z filiami, księgowość, mennica, windykacja i lombardy) |
-| **0.19.5b** | **Konsumpcja** (żywność, turystyka, media, gaming) |
-| **0.19.5c** | **Przemysł i surowce** (przemysł, surowce, chemia, energia, budowlany, transport) |
-| **0.19.5d** | **Zdrowie i nauka, Technologia, Nieruchomości, Obronność, Usługi** oraz karta „Produkcja i linie” |
+| **0.19.5a** | rejestr czterech poziomów, migracja, Finanse (banki z filiami, mennica, windykacja, lombardy), Księgowość |
+| **0.19.5b** | Konsumpcja (Żywność z rybołówstwem, Napoje i alkohole, Turystyka, Media, Gaming), ustawa rolna |
+| **0.19.5c** | Surowce, Przemysł, Chemia z chemtechem, Energia, Budowlany, Transport |
+| **0.19.5d** | Medycyna, Nauka, Technologia, Nieruchomości, Obronność, Usługi, karta „Produkcja i linie” |
 
-Każda z osobnym pomiarem GIG i marż. Razem to XL, około 4 wersji po 8–9 części.
+## Finanse (a)
 
-## Rejestr (0.19.5a)
+- **Bank = matka, filie = typ** (decyzja użytkownika): komercyjna, inwestycyjna (tylko bank z giełdy), międzynarodowa, korporacyjna z hipotekami (gracz nic tu nie kupuje), spółdzielcza (tylko bank prywatny lub miejski). Filia w 100% matki, nigdy nie debiutuje, po 4 kw. straty wchłaniana. Przychód i marża banku = suma filii.
+- **Bankowość elektroniczna** (badanie) zmniejsza popyt na gotówkę i papier.
+- **Finanse:** Pożyczki konsumenckie (Wrona, Lombardex i prywatny Limbard), Rynki kapitałowe (prywatne giełdy skupują spółki i biorą procent od obrotu; dziś XTD i PLU5), Fintech.
+- **Księgowość (Usługi, prywatna i giełdowa):** abonament spółek, rywalizacja ceną i jakością; tania księgowość podnosi ryzyko błędu w raporcie i oszustwa. **Jedna firma nie prowadzi ksiąg i audytu tej samej spółki** (audytorzy z 0.18.4 zostają osobno).
 
-- `SECTOR_GROUPS` (8 grup, `core.js:1836`) i `SECTORS` (21 sektorów) zostają jako klucze danych. Dochodzi poziom **podsektor → specjalizacja** (`subsectors[x].specs`) i wyświetlane drzewo.
-- **Przeniesienia w drzewie:** Rybołówstwo i Alkohole stają się podsektorami Żywności, Motoryzacja podsektorem Przemysłu, Wydobycie i Leśnictwo przechodzą do nowego sektora Surowce, „Badania” stają się „Nauka”. Migracja segmentów w zapisie: stara nazwa → nowa para sektor i podsektor (tabela w kodzie, test na starym zapisie).
-- **Ryzyko:** profil sektora (beta, C/Z, marża, wzrost) wisi na nazwie sektora. Podsektor bez własnego profilu odziedziczyłby profil Żywności zamiast Alkoholi, więc każdy przeniesiony sektor zabiera swój profil jako profil podsektora. Bramka: marże i C/Z przeniesionych spółek ±0,3 pp.
-- **Brak w drzewie użytkownika, do decyzji:** Dobra konsumpcyjne, Telekomunikacja, Handel surowcami, Fintech. Propozycja: Dobra konsumpcyjne → Usługi (Dystrybucja), Telekomunikacja zostaje w Technologii, Handel surowcami w Surowcach, Fintech w Finansach.
+## Konsumpcja (b)
 
-## 1. Finanse (0.19.5a)
+- **Żywność:** Rolnictwo (cukier, owoce, zboże, mięso, herbata; często prywatne), Rybołówstwo (nabrzeżne: miejskie, prywatne, giełdowe z udziałem miasta; morskie: statki i paliwo, dużo żywności), Przetwórstwo spożywcze, Słodycze. Napoje i alkohole: piwo (CZ, DE, PL; zboże, maszyny), wino, mocne alkohole (zboże, cukier, drewno), napoje. Dobro `luxury` rozdzielone na wino, mocne alkohole i słodycze.
+- **Ustawa rolna (5):** prywatne (bez dopłat), dopłaty bezpośrednie, skomercjalizowane (częstsze debiuty), limit koncentracji ziemi, rolnictwo ekologiczne.
+- **Media:** gazety (papier → informacja, maile) i media współczesne (prąd → informacja). Zasięg rośnie przy wydarzeniach i skandalach, spółki kupują reklamę tam, gdzie zasięg jest największy; gazety słabną z czasem i przechodzą na cyfrę. PR w 0.21b.
+- **Gaming:** prąd i chipy → gry (zadowolenie) i mały bonus do nauki; startupy średniego ryzyka.
 
-**Bankowość (decyzja użytkownika):** bank to spółka-matka, specjalizacje to **filie** w 100% matki: komercyjna (konta, lokaty, pożyczki, banki internetowe), inwestycyjna (emisje i obsługa spółek), międzynarodowa (spółki i emisje zagraniczne, waluty), korporacyjna (konta i kredyty spółek, hipoteczne; gracz tu nie kupuje).
-- **Status prawny dotyczy matki:** komercyjna filia w każdym banku (giełda, prywatny, miejski); inwestycyjną zakłada tylko bank z giełdy; spółdzielcza tylko w banku prywatnym lub miejskim. Nowe banki powstają wyłącznie jako miejskie i wchodzą na giełdę debiutem.
-- Filia nigdy nie debiutuje. Słaba filia (strata 4 kw.) jest wchłaniana przez matkę z kosztem. Przychód i marża banku = suma filii.
-- **Stan w kodzie:** trzy podsektory banków, bank dostaje jeden (`core.js:1849`); filie banków zagranicznych (`finance.js:2339`) to coś innego i zostają jako wejście nowego banku. Nazwa „filia” w tym miejscu zmienia się na „oddział banku zagranicznego”.
-- **Badanie „Bankowość elektroniczna”** zmniejsza popyt na gotówkę, a przez to na papier z mennicy (`cash`, `paper`).
+## Przemysł i surowce (c)
 
-**Finanse:** Pożyczki konsumenckie, Rynki kapitałowe, Fintech, **Księgowość** (nowy: prywatne i giełdowe, spółki płacą abonament za rozliczenia; firmy rywalizują ceną i jakością; tańsza księgowość = wyższe ryzyko błędu w raporcie).
-- **Windykacja (Wrona)** skupuje długi spółek, gracza, botów i funduszy za 90% wartości (dziś płaci 40% kwoty albo koszt przejęcia, `executeDebtTransfer`, więc 90% mocno zmienia jej zarobek i wymaga strojenia). Źródła: banki i lombardy.
-- **Lombardy:** Lombardex pożycza funduszom pod zastaw akcji (100–105% wartości) i sprzedaje zastaw za 90–95%. Nowa spółka **prywatna Limbard** na tych samych zasadach.
-- **Rynki kapitałowe:** prywatne giełdy skupują spółki i wystawiają je u siebie, biorą procent od obrotu (dziś operatorzy XTD i PLU5).
-- **Mennica (MEN):** jedna spółka państwowa na państwo, nigdy prywatyzowana, jako jedyna produkuje pieniądz z papieru i maszyn. W kodzie jest wyłączony eksperyment (`MINT_ACTIVE = false`); włączenie daje odbiorcę złotu i srebru (dziś złoto nie ma odbiorcy przemysłowego).
+- **Surowce:** wydobycie ze strajkami (w 0.21b pełniej) i programem dopłat dla górników, leśnictwo, handel surowcami.
+- **Przemysł:** maszyny, hutnictwo, lotnictwo, stocznie (statki i jachty), robotyka przenosi się do Technologii. **Fabryka** to inwestycja: firma robi jedno dobro, a przejęcie daje drugie.
+- **Motoryzacja:** samochody, pojazdy użytkowe, pojazdy luksusowe (od klasy średniej wyższej).
+- **Chemia:** polimery i guma, nawozy, baterie, materiały wybuchowe i chemia czysta, **chemtech** (paliwo rakietowe; badania: metan, wodór, paliwo stałe).
+- **Energia:** umowy na wyłączność na prąd; blok jądrowy w 3 etapach (projekt, budowa przez przetarg do 3 firm, otwarcie); OZE z cyklem pór roku i pogody (startupy); polityki: wsparcie atomu, dopłaty OZE.
+- **Transport:** umowy 4–8 kw. z karą, flota zużywająca pojazdy, statki i samoloty, węzły z miast.
 
-## 2. Konsumpcja (0.19.5b)
+## Zdrowie, technologia, obronność, usługi (d)
 
-| Sektor | Podsektory i specjalizacje | Wsad → produkt |
-|---|---|---|
-| Żywność | **Rybołówstwo:** nabrzeżne (miejskie, prywatne, giełdowe z udziałem miasta), morskie (prywatne, giełdowe) | nabrzeżne: mało wsadu → mało żywności; morskie: statki, paliwo → dużo |
-| | **Alkohole:** piwo (CZ, DE, PL), whiskey (US, SE), wino (FR, CH, CN) | zboże + maszyny / zboże + cukier + drewno / owoce + drewno → zadowolenie i część konsumpcji |
-| | **Słodycze** | dużo cukru → zadowolenie, mało konsumpcji |
-| | **Rolnictwo** (często prywatne): cukier, owoce, zboże, mięso, herbata (JP, CN, TW) | nawozy, paliwo, maszyny → surowce spożywcze |
-| Turystyka | jeden podsektor | bonus za połączenie giełd (jest w 0.16.3), mała premia za zakupy akcji przez boty z innych państw i gracza, popyt klas średniej wyższej i wyższych |
-| Media | gazety, media współczesne | gazety: papier → informacja, maile do gracza; współczesne: prąd → informacja; sezonowość i duże wydarzenia |
-| Gaming | — | prąd, półprzewodniki → gry (zadowolenie) i mały bonus do nauki; często startupy średniego ryzyka |
-
-- **Nowa ustawa rolna (5 opcji):** rolnictwo prywatne (bez dopłat, mniej debiutów), dopłaty bezpośrednie (tańsze płody, wyższe zyski spółek), rolnictwo skomercjalizowane (więcej debiutów); propozycje planowania: limit koncentracji ziemi, preferencja dla upraw ekologicznych.
-- **Propozycja dla mediów współczesnych (mechanika nieokreślona u użytkownika):** zasięg rośnie przy wydarzeniach i skandalach, a spółki płacą za reklamę tam, gdzie zasięg jest największy. Pełne powiązanie z PR w 0.21b.
-- Nowe dobra: cukier, owoce, mięso, ryby, whiskey, wino, słodycze, gry, informacja. Dziś wino, whiskey i słodycze są jednym dobrem `luxury`, które się rozdziela.
-
-## 3. Przemysł i surowce (0.19.5c)
-
-| Sektor | Podsektory | Wsad → produkt i mechanika |
-|---|---|---|
-| Przemysł | Maszyny; przemysł ciężki (huty, fabryki); Motoryzacja (samochody, pojazdy, luksusowe); spożywczy; lotniczy; stocznie | maszyny, stal, pojazdy, samoloty, statki; **fabryki** jako inwestycja: firma z fabryką robi jedno dobro, przejęta spółka oddaje swoje; lotnictwo ≤ 3 spółki, nowe są wchłaniane; stocznie głównie miejskie, prywatne i państwowe, statki także dla klasy wyższej; luksusowe auta od klasy średniej wyższej |
-| Surowce | wydobycie (i Leśnictwo, Handel surowcami) | strajki blokujące wydobycie, program dopłat dla górników z budżetu |
-| Chemia | obecne + **Chemtech** (paliwo rakietowe, dobro `rocket_fuel`) | chemtech szuka nowych sposobów produkcji (badania: paliwo metanowe, wodorowe, stałe) i zaopatruje Kosmiczne i rakiety Obronności; chemia: siarka, ropa, uran, papier → propozycja: materiały wybuchowe dla wydobycia i obronności, chemikalia czyste do półprzewodników, nawozy, guma |
-| Energia | jądrowa, OZE, rafinerie, tradycyjne (węgiel, gaz) | umowy na wyłączność na prąd, nowe bloki jako inwestycje; **jądrowa** w 3 etapach: projekt (nauka), budowa (przetarg do 3 firm), otwarcie (dużo prądu, trochę niezadowolenia); OZE: startupy, nieregularna produkcja (cykl pór roku i pogody); polityki: wsparcie atomu, dopłaty OZE |
-| Budowlany | magazyny, biura, infrastruktura, nieruchomości, galerie | buduje dla państwa, miast i spółek (budynki z 0.19.2d) |
-| Transport i logistyka | lądowy, morski, lotniczy, logistyka | **propozycja rozwinięcia:** umowy przewozowe 4–8 kw. z ceną i karą za opóźnienie; przewoźnik ma flotę (pojazdy, statki, samoloty), która zużywa się i ogranicza obsługę; węzły z miast (Port, Węzeł kolejowy, lotnisko) |
-
-Etapy bloku jądrowego częściowo istnieją (mechanika `nuclear` z T2 i zgody UEiE), więc rozszerzamy istniejącą budowę.
-
-## 4–8. Zdrowie, Technologia, Nieruchomości, Obronność, Usługi (0.19.5d)
-
-- **Medycyna:** farmaceutyki, sprzęt medyczny, szpitale (z 0.19.2c). Ustawa medyczna: prywatne, współfinansowane, państwowe, i propozycja: ubezpieczenie obowiązkowe, szpitale miejskie.
-- **Nauka:** uniwersytety (nauka i edukacja, bonus do rozwoju spółek „obok” za opłatą, ustawa edukacyjna: publiczne, mieszane, prywatne i poziom finansowania, bez dywidend, dwie uczelnie nie stoją obok siebie), instytuty (maszyny, siarka → nauka; propozycja: odkrycia sprzedawane jako licencje, zlecenia badawcze spółek), **technologia** (medtech i biotech). *Rozwinięcie propozycja:* biotech = badania kliniczne w 3 fazach z ryzykiem (istnieje mechanika `clinical`), lek przełomowy daje patent na 20 kw.; medtech = implanty, diagnostyka SI, roboty chirurgiczne, wymagają chipów i sprzętu, sprzedają szpitalom przez przetargi.
-- **Technologia:** półprzewodniki (metale, dużo prądu, baterie, zanieczyszczenie, badania wydajności i czystości); **SI** (startupy z dużym kapitałem): wojskowa (bonusy dla Obronności, duża szansa upaństwowienia), naukowa (współpraca i tańszy dostęp), społeczna (trochę konsumpcji, umowy na wdrożenia); robotyka (roboty jako dobro `robots`, już jest); Kosmiczne i Rozwojowe: pojawiają się po eurekach Nauki 2 (0.19.6), finansują je miliarderzy z dużymi udziałami, zaczynają jako startupy.
-- **Nieruchomości:** magazyny, biura, galerie, mieszkania, użytkowe. Budynki z 0.19.2d; państwo kupuje mieszkania, a galerie rozprowadzają konsumpcję (0.19.2b G4).
-- **Obronność:** drony, **broń, rakiety, pojazdy wojskowe, ochrona** (dziś tylko drony: `core.js:1904`, i 4 spółki na Złotej i Platynowej). Rakiety: samoloty i paliwo rakietowe; pojazdy: pojazdy; ochrona: zużywa bezpieczeństwo, podpisuje umowy ze spółkami i zmniejsza ryzyko strajków (agencje rozwija 0.21b). Produkt: bezpieczeństwo dla państwa i obywateli. Nowe spółki na wszystkich poziomach giełd (od Brązowej do Platynowej). **Expo:** roczne targi zbrojeniowe już są (`companies.js:9907`); rozwinięcie: pokaz 3 konkurencji (strzelnica, pojazd, dron), spółka zaprasza partnerów, wynik daje kontrakt i kurs, nieudany pokaz obniża pozycję.
-- **Usługi:** recykling (wchodzi już w 0.19.3), dystrybucja i handel detaliczny, propozycje planowania: catering i pranie, wypożyczalnie sprzętu. „Usługi rozprowadzają wyprodukowane towary i potrzeby” to rola z 0.19.2b G4.
-- **Karta „Produkcja i linie” (L31):** spółka pokazuje swoje linie (dobro, wsad, zdolność, wykorzystanie, koszt jednostkowy) i możliwe rozszerzenia.
+- **Medycyna:** leki (patenty 20 kw.), sprzęt, szpitale (0.19.2c), biotech (3 fazy kliniczne, mechanika `clinical`), medtech (implanty, diagnostyka, roboty chirurgiczne sprzedawane w przetargach). Ustawa medyczna: prywatne, współfinansowane, państwowe, ubezpieczenie obowiązkowe, miejskie.
+- **Nauka:** uczelnie (bez dywidend), instytuty (licencje i zlecenia badawcze spółek), Grupy Naukowe z 0.19.2c. Ustawa edukacyjna: publiczne, mieszane, prywatne i poziom finansowania.
+- **Technologia:** półprzewodniki, SI (wojskowa z dużą szansą upaństwowienia, naukowa, społeczna), robotyka, telekomunikacja. Kosmiczne i Rozwojowe po eurekach Nauki 2, z miliarderami jako właścicielami.
+- **Obronność:** pięć podsektorów, spółki na wszystkich poziomach giełd od Brązowej do Platynowej (dziś 2 + 2 na Platynowej i Złotej), expo: pokaz w 3 konkurencjach, wynik daje kontrakt i kurs.
+- **Usługi:** recykling (0.19.3), ochrona, księgowość, dystrybucja, drobne usługi.
+- **Produkcja i linie:** dobro, wsad, zdolność, wykorzystanie, koszt jednostkowy, możliwe rozszerzenia.
 
 ## Ryzyka
 
-- Nowe dobra zwiększają graf (dziś 35 dóbr). Zasada: kalibracja `b = 1` na starcie, odchylenie o średniej zero, czas kroku ≤ 20 ms wzrostu na wersję.
-- Migracja nazw sektorów dotyka zapisów, testów i Akademii.
-- Zmiany w bankach wpływają na kredyt, lokaty i GIG (0.19.5a ma pierwsza, żeby dało się je odseparować).
+- Graf rośnie (około 12 nowych dóbr). Kalibracja `b = 1` na starcie, średnia odchyłek zero, ≤ 20 ms wzrostu kroku na wersję.
+- Zmiany w bankach ruszają kredyty, lokaty i GIG, dlatego 0.19.5a jest pierwsza.
+- Drzewo dotyka zapisów, Akademii i testów; stare nazwy muszą się tłumaczyć przy wczytaniu.
 
 ## Pytania do specyfikacji
 
-1. Co z Dobrami konsumpcyjnymi i Telekomunikacją (propozycja wyżej)?
-2. Czy mennica ma być notowana, czy poza giełdą (propozycja: poza giełdą, w widoku Państwa)?
-3. Czy ustawa rolna, medyczna i edukacyjna to osobne ustawy, czy poziomy jednej „polityki sektorowej” z A5 (0.19.1)?
-4. Ile spółek w nowych podsektorach na start (limit liczby spółek `LISTING_SOFT_CAP` 120)?
+1. Czy ustawa rolna, medyczna i edukacyjna to osobne ustawy, czy poziomy „polityki sektorowej” z A5 (0.19.1)?
+2. Ile spółek w nowych podsektorach na start (limit `LISTING_SOFT_CAP` 120)?
+3. Czy Rybołówstwo i Alkohole dostają po jednej spółce krajowej (propozycja: tak, obie prywatne albo na Brązowej, bo dziś są tylko obce)?
