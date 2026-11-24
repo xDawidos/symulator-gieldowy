@@ -5796,14 +5796,22 @@ function showBankIPOOfferModal(message) {
     // Przypisz akcję do przycisku akceptacji
     modal.querySelector('#accept-bank-ipo-btn').onclick = () => resolveBankIPO('accept');
 
+    // 0.19.1a E9: oferta zatrzymuje grę jak komunikat o przejęciu giełdy; zamknięcie przywraca stan sprzed otwarcia
+    if (bankIpoPause === null) {
+        bankIpoPause = Boolean(isGamePaused);
+        if (!isGamePaused && typeof togglePauseGame === 'function') togglePauseGame();
+    }
     modal.style.display = 'block';
 }
+let bankIpoPause = null; // stan pauzy sprzed otwarcia oferty IPO (null = okno zamknięte)
 
 /** Zamyka modal oferty IPO banku */
 function closeBankIPOOfferModal() {
     const modal = document.getElementById('bank-ipo-offer-modal');
     if (modal) modal.style.display = 'none';
     currentBankIPOOffer = null; // Wyczyść ofertę na wypadek zamknięcia przez 'X'
+    if (bankIpoPause === false && isGamePaused && typeof togglePauseGame === 'function') togglePauseGame();
+    bankIpoPause = null;
 }
 
 // --- PONIŻEJ FUNKCJE DODANE Z ui2.js (Panel Finansowy i Zwijanie) ---
