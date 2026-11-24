@@ -20,7 +20,7 @@ const POLICE_PROGRAM = { state: 1, people: 1, commie: 1, libert: -1, anarch: -1 
 // A10: z przydziału 15% to rezerwa (programy sektora, upaństwowienia), reszta idzie na bieżące wydatki; koszt dla skarbu jak przed A10.
 const MINISTRY_BUDGET = { reserve: 0.15, maxAllocs: 4, deficitQuarters: 2, deficitCut: 0.10, programShare: 0.15, programQuarters: 8, programChance: 0.05, successBonus: 0.10, grant: [0.10, 0.20], debutWeight: 1.5, takeoverLock: 4 };
 const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5 };
-const MINISTRY_RULES = { capTrigger: 0.85, stateEvery: 4, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
+const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 4, stateEvery: 16, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
 
 function ensureMinistries() {
     if (typeof society !== 'object' || !society) return null;
@@ -79,10 +79,14 @@ function processMinistriesQuarterly() {
     const m = ensureMinistries();
     if (!m) return;
     for (const id of MINISTRY_IDS) if (!isPartyInPower(m[id].minister.party)) appointMinister(id);
-    // MI: reguła stanu (przepustowość < 0,85, najwyżej raz na rok), poza nią program z tempem dawnej ustawy
+    // MI: reguła stanu (przepustowość < 0,85: +1 na 4 kw., najwyżej raz na 4 lata — seria A2: +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
     const inf = m.infra, weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger), party = inf.minister.party;
-    if (weak && inf.level < 4 && !(macro.quarter - (inf.lastStateQ ?? -99) < MINISTRY_RULES.stateEvery)) {
+    if (inf.boostUntil != null && macro.quarter >= inf.boostUntil) { // podniesienie z reguły stanu trwa rok
+        inf.boostUntil = null;
+        setMinistryLevel('infra', -1, 'koniec programu naprawczego');
+    } else if (weak && inf.level < 4 && !(macro.quarter - (inf.lastStateQ ?? -99) < MINISTRY_RULES.stateEvery)) {
         inf.lastStateQ = macro.quarter;
+        inf.boostUntil = macro.quarter + MINISTRY_RULES.stateQuarters;
         setMinistryLevel('infra', 1, `przepustowość ${formatNumberPl(getInfraCapacity(weak), 2)}`);
     } else if (MINISTRIES.infra.program[party] && Math.random() < MINISTRIES.infra.moveChance) setMinistryLevel('infra', MINISTRIES.infra.program[party], `program: ${RULING_PARTIES[party].name}`);
     processInfraPlan(inf);
