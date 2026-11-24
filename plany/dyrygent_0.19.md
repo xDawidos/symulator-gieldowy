@@ -16,9 +16,9 @@ Jeden czat (dyrygent) prowadzi serię 0.19.x i uruchamia podczaty. Zakres wersji
 
 | Wersja | Planowanie | Design | Kod | Kontrola |
 |---|---|---|---|---|
-| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): AP gotowe (084fe52), baza A0 policzona, A1 w toku | ⬜ |
+| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): AP gotowe (084fe52), A0, A1, A2, A10 i logika A3, A11, A5, A14, A6 zacommitowane (b113485, 1184 testy), kalibracja w toku | ⬜ |
 | 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ✅ 43–44 (4cf6ca9) | ⬜ po scaleniu 0.19.1a | ⬜ |
-| 0.19.1c Porządki z gry | ✅ `plan_0.19.1c_specyfikacja.md` (2b35506) | ▶ 61–63 (sesja design-0191) | ⬜ po scaleniu 0.19.1b | ⬜ |
+| 0.19.1c Porządki z gry | ✅ `plan_0.19.1c_specyfikacja.md` (2b35506) | ✅ 61–63 (53fe5c1) | ⬜ po scaleniu 0.19.1b | ⬜ |
 | 0.19.2a Miasta | ✅ `plan_0.19.2_specyfikacja.md` (2b35506) | ⬜ 47–50, 53: start z kodem 0.19.1b | ⬜ po scaleniu 0.19.1c | ⬜ |
 | 0.19.2b Gospodarka miast | ✅ jw. | ⬜ 51–52 (z kodem 0.19.2a) | ⬜ | ⬜ |
 | 0.19.2c Projekty i eventy miejskie | ✅ jw. | ⬜ 54–57 (z kodem 0.19.2b) | ⬜ | ⬜ |
@@ -44,6 +44,8 @@ Zapis: 0.19.1a v27, b v28, c v29, 0.19.2a v30, b v31, c v32, d v33.
 | D5 | B3: sektory programów | Zdrowie: Medycyna; Nauka: Badania, Technologia | propozycja designu |
 | D6 | E5: „GUM Med Research” | zmiana nazwy, symbol zostaje | znalezione w przeglądzie planowania, brakowało na gałęzi |
 | D7 | A0: baza | po AP (084fe52), nie 882467f | nagłówek AP w specyfikacji tak mówi, wiersz A0 był sprzeczny |
+
+| D8 | 0.19.1c: odchylenia makiet 61–63 i nazwy giełd wspólnych | dopisane w specyfikacji (Q4, h6, h7, Z4, Z5, Z8, ZK) | nazwy to decyzja użytkownika z 2026-11-25, reszta to drobne skutki makiet |
 
 ## Czeka na użytkownika
 
