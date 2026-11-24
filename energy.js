@@ -209,7 +209,7 @@ function getPowerResultAdj(stock) {
     }
     if (stock.deposit && stock.deposit.untilQ > getEnergyQuarter()) revenueFactor *= stock.deposit.factor;
     const emission = getStockEmissionFactor(stock);
-    if (emission > 0) { marginAdj -= getClimateFee() * emission; revenueFactor *= 1 - getPollutionProductionCut(e); }
+    if (emission > 0) { marginAdj -= getClimateFee() * emission + getEtsCostRate(stock); revenueFactor *= 1 - getPollutionProductionCut(e); }
     revenueFactor *= getOpinionRevenueFactor(stock, e) * getEcoIncidentRevenueFactor(stock); // 0.18.8 U9: skutki zdarzeń ekologicznych
     if (e.acidUntil >= getEnergyQuarter() && getStockSegments(stock).some(seg => seg.subsector === 'Rolnictwo')) revenueFactor -= ENERGY_EVENT_RULES.acidCut;
     return { revenueFactor, marginAdj };
@@ -481,6 +481,8 @@ function processEcoPressure(e) {
     if (e.pressure >= ECO_PRESSURE_RULES.strikeFrom && Math.random() < ECO_PRESSURE_RULES.strikeChance * e.pressure / 100) runEcoStrike(e);
     const climate = Number(society?.laws?.climatePolicy) || 0; // 0.18.6 O5: rząd odpowiada na presję zaostrzeniem polityki klimatycznej
     if (e.pressure >= ECO_PRESSURE_RULES.lawFrom && society && !society.pendingLaw && climate < SOCIAL_LAWS.climatePolicy.levels.length - 1 && typeof announceLawChange === 'function' && Math.random() < ECO_PRESSURE_RULES.lawChance) announceLawChange('climatePolicy', 1, undefined, 'presja ekologiczna');
+    // 0.19.1a A3: polityka klimatyczna na maksimum → presja popycha handel emisjami
+    if (e.pressure >= ECO_PRESSURE_RULES.lawFrom && society && !society.pendingLaw && climate >= SOCIAL_LAWS.climatePolicy.levels.length - 1 && getEtsLevel() < SOCIAL_LAWS.emissionTrading.levels.length - 1 && typeof announceLawChange === 'function' && Math.random() < ETS_RULES.lawChance) announceLawChange('emissionTrading', 1, undefined, 'presja ekologiczna');
     return e.pressure;
 }
 function runEcoStrike(e = society.energy) {
@@ -590,14 +592,111 @@ function processPollution(e) {
 /** Opłata za emisje zbierana z marż (getPowerResultAdj) trafia do funduszu energii, część do urzędu. */
 function collectClimateFee(e) {
     const fee = getClimateFee();
-    const amount = fee > 0 ? stocks.reduce((sum, stock) => sum + (stock.isBankrupt ? 0 : getStockRevenue(stock) * getStockEmissionFactor(stock) * fee), 0) : 0;
+    let amount = 0, permits = 0;
+    const ets = getEtsPrice() > 0;
+    for (const stock of stocks) {
+        if (stock.isBankrupt || !(fee > 0 || ets)) continue;
+        const revenue = getStockRevenue(stock);
+        amount += revenue * getStockEmissionFactor(stock) * fee;
+        if (ets) permits += revenue * getEtsCostRate(stock); // 0.19.1a A3: uprawnienia w tej samej pętli
+    }
     e.feeQuarter = Math.round(amount);
+    if (ets) { society.ets.income = Math.round(permits); society.ets.incomeTotal = Math.round((society.ets.incomeTotal || 0) + permits); }
+    amount += permits;
     const greens = macro?.election?.ruling === 'green' || macro?.election?.coalition?.partner === 'green';
     const office = amount * getEnergyOfficeBudgetShare(greens, e); // 0.18.6 O5: udział rośnie z presją ekologiczną
     if (office > 0) fundInstitution(oversight.energy, office);
     e.fund = (Number(e.fund) || 0) + amount - office;
     return amount;
 }
+// ---------------------------------------------------------------------------------
+// 0.19.1a A3: handel emisjami (ustawa emissionTrading 0–3). Limit maleje co rok, cena uprawnienia z emisji do limitu, koszt w pętli
+// opłaty klimatycznej (marża), wpływy do funduszu energii. Stan: society.ets. Emisje w jednostkach gry (getStockEmissions, na kwartał).
+// ---------------------------------------------------------------------------------
+const ETS_RULES = { p0: 0.005, exp: 3, band: [0.2, 4], decline: [0, 0.02, 0.04, 0.06], free: [0, 0.3, 0, 0], histQ: 8, lawChance: 0.08,
+    conv: { share: 0.015, quarters: 4, cost: 0.6, buildQ: [6, 8], pressure: 60, cash: 0.25 } };
+const getEtsLevel = () => Number(society?.laws?.emissionTrading) || 0;
+const isEtsActive = () => getEtsLevel() >= 1 && society?.ets?.cap > 0;
+/** Cena uprawnienia: część przychodu przy emisyjności 1. */
+const getEtsPrice = () => isEtsActive() ? Number(society.ets.price) || 0 : 0;
+/** Część emisji spółki z bezpłatnym przydziałem (pilotaż: 30% emisji z wejścia ustawy). */
+function getEtsFreeShare(stock) {
+    const free = ETS_RULES.free[getEtsLevel()] || 0;
+    if (!free || !isEtsActive()) return 0;
+    const now = getStockEmissions(stock), base = Number(society.ets.base?.[stock.symbol]) || now;
+    return now > 0 ? Math.min(1, free * base / now) : free;
+}
+/** Koszt uprawnień jako część przychodu (marża). Lewe uprawnienia (A11) pokrywają część kosztu. */
+function getEtsCostRate(stock) {
+    const price = getEtsPrice();
+    return price > 0 ? price * getStockEmissionFactor(stock) * (1 - getEtsFreeShare(stock)) * (1 - (Number(stock.fakePermits) || 0)) : 0;
+}
+/** Emisje kwartału względem limitu (limit roczny / 4) powiększonego o lewe uprawnienia w obiegu. */
+function computeEtsPrice(emissions, cap, fake = 0) {
+    const ratio = cap > 0 ? emissions / (cap / 4 + fake) : 1;
+    return ETS_RULES.p0 * clampValue(Math.pow(Math.max(0, ratio), ETS_RULES.exp), ...ETS_RULES.band);
+}
+function processEts(e) {
+    e.emHist = [...(Array.isArray(e.emHist) ? e.emHist : []), e.emissions].slice(-4);
+    const level = getEtsLevel(), q = getEnergyQuarter();
+    if (level < 1) { if (society.ets) society.ets = null; return null; }
+    let x = society.ets;
+    if (!(x?.cap > 0)) {
+        const year = e.emHist.reduce((a, b) => a + b, 0) / e.emHist.length * 4;
+        x = society.ets = { cap0: year, cap: year, price: ETS_RULES.p0, fake: 0, start: q, cutQ: q + 4, priceHist: [], income: 0, incomeTotal: 0, base: {} };
+        for (const s of stocks) if (!s.isBankrupt && getStockEmissions(s) > 0) x.base[s.symbol] = Math.round(getStockEmissions(s));
+    }
+    if (q >= x.cutQ) { x.cap = Math.round(x.cap * (1 - ETS_RULES.decline[level])); x.cutQ += 4; }
+    if (level > 1) x.base = {}; // przydział darmowy tylko w pilotażu
+    x.price = computeEtsPrice(e.emissions, x.cap, x.fake);
+    x.priceHist = [...x.priceHist, +(x.price / ETS_RULES.p0).toFixed(3)].slice(-ETS_RULES.histQ);
+    processCoalConversions(e);
+    return x;
+}
+// --- konwersja bloków węglowych ---
+/** Węgiel z kosztem uprawnień > 1,5% przychodu przez 4 kw. zleca konwersję: OZE (prezes ekolog albo presja ≥ 60), inaczej gaz. */
+function processCoalConversions(e) {
+    const R = ETS_RULES.conv;
+    for (const stock of stocks) {
+        const p = stock.power;
+        if (!p || stock.isBankrupt) continue;
+        if (p.conversion) { payConversion(stock); continue; }
+        if (p.type !== 'coal') continue;
+        p.etsQ = getEtsCostRate(stock) > R.share ? (p.etsQ || 0) + 1 : 0;
+        p.convWait = p.etsQ >= R.quarters && !startConversion(stock, e) ? 'cash' : null;
+    }
+}
+function getConversionCost(stock) { return Math.round(getStockRevenue(stock) * 4 * (getPowerSegment(stock)?.share || 1) * ETS_RULES.conv.cost); }
+function startConversion(stock, e = society.energy) {
+    const R = ETS_RULES.conv, cost = getConversionCost(stock);
+    if (stock.power.conversion || !((Number(stock.cash) || 0) >= cost * R.cash / 4)) return null; // bez gotówki na pierwsze raty konwersja czeka
+    const eco = stock.ceo?.traits?.some(t => t.id === 'ekolog') || getEcoPressure(e) >= R.pressure, quarters = getRandomIntInRange(...R.buildQ), q = getEnergyQuarter();
+    stock.power.conversion = { to: eco ? 'oze' : 'gas', start: q, due: q + quarters, quarters, cost, spent: 0 };
+    stock.power.etsQ = 0;
+    e.stats.conversions = (e.stats.conversions || 0) + 1;
+    logEvent(`${stock.name} zamienia bloki węglowe na ${eco ? 'OZE' : 'gazowe'}: ${quarters} kw., koszt ${formatZl(cost, 0)}.`, 'company');
+    return stock.power.conversion;
+}
+function payConversion(stock) {
+    const c = stock.power.conversion, part = Math.min(c.cost - c.spent, Math.ceil(c.cost / c.quarters));
+    if (part > 0) {
+        ensureCompanyCash(stock, part, 'Kredyt na konwersję bloków węglowych');
+        adjustCompanyCash(stock, -part); // jak blok energetyczny: gotówka zamienia się w aktywa
+        c.spent += part;
+        if (typeof recordPayment === 'function') recordPayment(stock, 'external:konwersja_bloku', part, 'Konwersja bloków węglowych');
+        if (typeof coverNegativeCash === 'function') coverNegativeCash(stock);
+    }
+    if (getEnergyQuarter() < c.due) return false;
+    const p = stock.power;
+    p.type = c.to;
+    if (p.other?.[c.to]) { p.capacity = (Number(p.capacity) || 0) + p.other[c.to]; delete p.other[c.to]; }
+    p.conversion = null; p.etsQ = 0;
+    clearEmissionCache();
+    logEvent(`${stock.name}: konwersja zakończona, bloki pracują na ${c.to === 'oze' ? 'OZE' : 'gazie'}.`, 'company');
+    if (typeof addChartEvent === 'function') addChartEvent(stock, 'prad', `Konwersja na ${ENERGY_TYPES[c.to].name}`);
+    return true;
+}
+
 /** Kontrola urzędu: spółka ponad limitem płaci karę, jej szansa rośnie ze skutecznością urzędu. */
 function processEnergyOffice(e) {
     const level = getEnergyOfficeLevel();
@@ -836,6 +935,7 @@ function processEnergyQuarterly() {
     maybeSpawnMunicipalEnergy(e);
     maybeBlackout(e);
     processPollution(e);
+    processEts(e); // 0.19.1a A3
     collectClimateFee(e);
     processEnergyOffice(e);
     processAiEsg(e);

@@ -5398,7 +5398,9 @@ const SOCIAL_LAWS = {
     // 0.17.2 E3: premia typu elektrowni (ENERGY_POLICY_TYPES), ceny prądu i opłata za emisje (energy.js)
     energyPolicy: { name: 'Polityka energetyczna', icon: '⚡', uiIcon: 'prad', levels: ['Brak dofinansowań', 'Węgiel', 'Gaz', 'Atom', 'OZE'], start: 0 },
     energySuppliers: { name: 'Dostawcy energii', icon: '🔌', uiIcon: 'firma', levels: ['Prywatna', 'Mieszana', 'Państwowa'], start: 1 },
-    climatePolicy: { name: 'Polityka klimatyczna', icon: '🌍', uiIcon: 'emisje', levels: ['Brak opłat', 'Niska', 'Średnia', 'Wysoka', 'Bardzo wysoka'], start: 1 }
+    climatePolicy: { name: 'Polityka klimatyczna', icon: '🌍', uiIcon: 'emisje', levels: ['Brak opłat', 'Niska', 'Średnia', 'Wysoka', 'Bardzo wysoka'], start: 1 },
+    // 0.19.1a A3: krajowy handel emisjami (energy.js)
+    emissionTrading: { name: 'Handel emisjami', icon: '🌫️', uiIcon: 'emisje', levels: ['brak', 'pilotaż', 'pełny', 'zaostrzony'], start: 0 }
 };
 // Progi CIT: [mała spółka (dolne 50% kapitalizacji), duża (górne 10%)] — zmiana stawki w pp.
 const CORP_TAX_BRACKETS = [[0, 0], [-0.04, 0.02], [-0.06, 0.05]];
@@ -5439,13 +5441,13 @@ const RIGHTS_UNION_MULT = [0.7, 1, 1.5];
 
 // Programy partii: kierunek zmian ustaw i priorytet edukacji.
 const PARTY_PROGRAMS = {
-    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
-    social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['climatePolicy', 1]], education: 'high', deficit: 'cit' },
-    green:  { moves: [['climatePolicy', 1], ['energyPolicy', 4, 'set'], ['antitrust', 1], ['rights', 1], ['benefits', 1]], education: 'high', deficit: 'cit' },
+    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
+    social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['climatePolicy', 1], ['emissionTrading', 1]], education: 'high', deficit: 'cit' },
+    green:  { moves: [['climatePolicy', 1], ['emissionTrading', 1], ['energyPolicy', 4, 'set'], ['antitrust', 1], ['rights', 1], ['benefits', 1]], education: 'high', deficit: 'cit' },
     state:  { moves: [['rights', 1], ['housing', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['energyPolicy', 3, 'set']], education: 'high', deficit: 'cit' },
-    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['climatePolicy', -1], ['energyPolicy', 1, 'set']], education: 'medium', deficit: 'cit' },
-    tech:   { moves: [['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
-    libert: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1]], education: 'medium', deficit: 'cut' },
+    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 1, 'set']], education: 'medium', deficit: 'cit' },
+    tech:   { moves: [['emissionTrading', 1], ['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
+    libert: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1]], education: 'medium', deficit: 'cut' },
     commie: { moves: [['minWage', 1], ['benefits', 1], ['rights', 1], ['housing', 1], ['corpTaxBrackets', 1], ['antitrust', 1]], education: 'medium', deficit: 'cit' },
     anarch: { moves: [], education: 'medium', deficit: 'cit' } // w koalicji blokuje zmiany ustaw (isLawBlockedByCoalition)
 };
@@ -5905,7 +5907,8 @@ const LAW_ANNOUNCEMENT_EFFECTS = {
     minWage:  { 1: { 'Żywność': -0.015, 'Usługi': -0.02, 'Turystyka': -0.02, 'Budowlany': -0.015 }, '-1': { 'Usługi': 0.01, 'Turystyka': 0.01, 'Budowlany': 0.01 } },
     benefits: { 1: { 'Żywność': 0.015, 'Dobra konsumpcyjne': 0.015 }, '-1': { 'Żywność': -0.01, 'Dobra konsumpcyjne': -0.01 } },
     housing:  { 1: { 'Budowlany': 0.04, 'Nieruchomości': 0.03 }, '-1': { 'Budowlany': -0.03, 'Nieruchomości': -0.02 } },
-    rights:   { 1: { 'Przemysł': -0.01, 'Budowlany': -0.01, 'Usługi': -0.01 }, '-1': { 'Przemysł': 0.01, 'Budowlany': 0.01, 'Usługi': 0.01 } }
+    rights:   { 1: { 'Przemysł': -0.01, 'Budowlany': -0.01, 'Usługi': -0.01 }, '-1': { 'Przemysł': 0.01, 'Budowlany': 0.01, 'Usługi': 0.01 } },
+    emissionTrading: { 1: { 'Energia': -0.015, 'Chemia': -0.01, 'Przemysł': -0.01 }, '-1': { 'Energia': 0.015, 'Chemia': 0.01, 'Przemysł': 0.01 } } // 0.19.1a A3
 };
 
 /** Przesunięcia biednych do średniej niższej z ustaw (na kwartał). */

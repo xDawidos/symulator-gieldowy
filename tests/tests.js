@@ -5928,10 +5928,10 @@ group('0.17.2 E3: ustawy i Zieloni', () => {
         assert(withLaws({ energySuppliers: 2 }, () => applyEnergySuppliers(1)) < 1, 'państwowa');
     });
     test('polityka energetyczna: partia chce konkretnej opcji, a wybrany typ jest stabilniejszy', () => {
-        withLaws({ energyPolicy: 0, climatePolicy: 4, antitrust: 2, rights: 2, benefits: 3 }, () => {
+        withLaws({ energyPolicy: 0, climatePolicy: 4, emissionTrading: 3, antitrust: 2, rights: 2, benefits: 3 }, () => {
             assertEq(JSON.stringify(pickLawChange('green')), JSON.stringify(['energyPolicy', 4]), 'skok na OZE');
         });
-        withLaws({ energyPolicy: 4, climatePolicy: 4, antitrust: 2, rights: 2, benefits: 3 }, () => {
+        withLaws({ energyPolicy: 4, climatePolicy: 4, emissionTrading: 3, antitrust: 2, rights: 2, benefits: 3 }, () => {
             assertEq(pickLawChange('green'), null, 'już osiągnięte');
             assertEq(getEnergyPolicyType(), 'oze', 'typ');
             assert(getEnergyPolicyStability({ power: { type: 'oze' } }) < 1, 'OZE');
@@ -9670,7 +9670,7 @@ group('0.15.1: Sztuka przejęć (arbitraż, oferty, due diligence, pakiety, wezw
         assert(CLASS_VOTE.poor.social > CLASS_VOTE.rich.social && CLASS_VOTE.poor.social > CLASS_VOTE.poor.market, 'biedni głosują na Socjaldemokratów');
         const support = computePartySupport(false);
         assertNear(PARTY_IDS.reduce((s, id) => s + support[id], 0), 100, 'poparcie sumuje się do 100', 1e-6);
-        for (let i = 0; i < 100; i++) { const c = pickLawChange('social'); assert(!c || ['corpTaxBrackets', 'antitrust', 'benefits', 'tenderThreshold', 'energySuppliers', 'climatePolicy'].includes(c[0]), `program: ${c && c[0]}`); }
+        for (let i = 0; i < 100; i++) { const c = pickLawChange('social'); assert(!c || ['corpTaxBrackets', 'antitrust', 'benefits', 'tenderThreshold', 'energySuppliers', 'climatePolicy', 'emissionTrading'].includes(c[0]), `program: ${c && c[0]}`); }
         assert(PARTY_PROGRAMS.market.moves.some(([law, d]) => law === 'antitrust' && d < 0), 'Koalicja Rynkowa łagodzi ustawę antymonopolową');
     });
 
@@ -18487,5 +18487,32 @@ group('0.19.1a A10 Budżety ministerstw', () => {
     test('upaństwowienie: blokada antymonopolowa przy „surowej” i > 50% sektora', withMin(() => {
         const a = makeCompany('NATC', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments();
         society.laws.antitrust = 2; assertEq(getNationalizationTargets('defense').length, 0); society.laws.antitrust = 1; assertEq(getNationalizationTargets('defense').length, 1);
+    }));
+});
+
+group('0.19.1a A3 Handel emisjami', () => {
+    const withEts = fn => () => { const keep = JSON.stringify(society), q = macro.quarter, t = governmentTreasury; try { const c = makeCompany('ETC', { sector: ['Energia'], cash: 1e8 }); c.segments = [{ sector: 'Energia', share: 1, subsector: 'Energetyka węglowa' }]; c.power = { type: 'coal', capacity: 100 }; c.fundamentals = { revenue: 1e6, history: [] }; const d = makeCompany('ETD', { sector: ['Chemia'] }); d.fundamentals = { revenue: 1e6, history: [] }; resetWorld([c, d]); clearEmissionCache(); society.energy = null; ensureEnergy(); society.laws.emissionTrading = 1; society.ets = null; processPollution(society.energy); fn(c, d, society.energy); } finally { society = JSON.parse(keep); macro.quarter = q; governmentTreasury = t; clearEmissionCache(); } };
+    test('cena rośnie przy emisjach powyżej limitu, widełki 0,2–4 × P0, lewe uprawnienia obniżają cenę', () => {
+        assertNear(computeEtsPrice(25, 100), ETS_RULES.p0, 'emisje = limit', 1e-12); assert(computeEtsPrice(30, 100) > ETS_RULES.p0 * 1.5, 'powyżej'); assertNear(computeEtsPrice(100, 100), 4 * ETS_RULES.p0, 'sufit', 1e-12); assertNear(computeEtsPrice(1, 100), 0.2 * ETS_RULES.p0, 'podłoga', 1e-12); assert(computeEtsPrice(30, 100, 5) < computeEtsPrice(30, 100), 'lewe');
+    });
+    test('wejście: limit = emisje z 4 kw., co rok −2/−4/−6%, wyłączenie czyści rynek; część darmowa tylko w pilotażu', withEts((c, d, e) => {
+        for (let i = 0; i < 4; i++) { e.emissions = 1000; processEts(e); macro.quarter++; } assertNear(society.ets.cap0, 4000, 'cap0', 1e-9);
+        assertNear(getEtsFreeShare(c), 0.3, 'pilotaż 30%', 0.01); e.emissions = 1000; processEts(e); assertNear(society.ets.cap, 3920, '−2%', 1);
+        society.laws.emissionTrading = 2; assertEq(getEtsFreeShare(c), 0); macro.quarter += 4; processEts(e); assertNear(society.ets.cap, 3763, '−4%', 2);
+        society.laws.emissionTrading = 0; processEts(e); assertEq(society.ets, null); assertEq(getEtsCostRate(c), 0);
+    }));
+    test('koszt: emisje spółki ≤ części darmowej = 0; koszt w marży; wpływy do funduszu energii, saldo skarbu bez zmian', withEts((c, d, e) => {
+        processPollution(e); processEts(e); assert(getEtsCostRate(c) > 0, 'węgiel płaci');
+        society.ets.base.ETC = getStockEmissions(c) * 10; assertEq(getEtsCostRate(c), 0, 'przydział pokrywa wszystko'); delete society.ets.base.ETC;
+        society.laws.climatePolicy = 0; society.laws.emissionTrading = 2; const f0 = e.fund || 0, t0 = governmentTreasury, rate = getEtsCostRate(c), m0 = getPowerResultAdj(c).marginAdj; collectClimateFee(e);
+        assert(e.fund > f0 && society.ets.income > 0, 'fundusz'); assertEq(governmentTreasury, t0, 'skarb'); society.laws.emissionTrading = 0; assertNear(getPowerResultAdj(c).marginAdj - m0, rate, 'marża', 1e-9);
+    }));
+    test('konwersja: po 4 kw. kosztu > 1,5% przychodu, raty, po terminie zmienia typ; bez gotówki czeka; jedna naraz', withEts((c, d, e) => {
+        processPollution(e); processEts(e); society.laws.emissionTrading = 2; society.ets.price = 4 * ETS_RULES.p0; c.power.etsQ = 0; e.pressure = 0; c.ceo = { name: 'X', traits: [] };
+        c.cash = 0; for (let i = 0; i < 4; i++) processCoalConversions(e); assert(!c.power.conversion && c.power.convWait === 'cash', 'bez gotówki');
+        c.cash = 1e8; processCoalConversions(e); const k = c.power.conversion; assert(k && k.to === 'gas' && k.quarters >= 6 && k.quarters <= 8, 'gaz 6–8 kw.'); assertEq(startConversion(c, e), null, 'druga nie');
+        const cash = c.cash; for (let i = 0; i < k.quarters; i++) { macro.quarter++; processCoalConversions(e); }
+        assertEq(c.power.type, 'gas'); assertEq(c.power.conversion, null); assertNear(cash - c.cash, k.cost, 'koszt 0,6 rocznego przychodu segmentu', 2);
+        c.power.type = 'coal'; e.pressure = 70; assertEq(startConversion(c, e).to, 'oze', 'presja ≥ 60: OZE');
     }));
 });
