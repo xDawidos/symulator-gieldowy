@@ -18282,3 +18282,96 @@ group('0.18.7 Progresja i onboarding', () => {
         assert(!playerProfile.tasks.active.some(x => TASKS[x.id].cat === 'start'), 'stary zapis bez Pierwszych kroków');
     });
 });
+
+group('0.19.1a AP Poprawki z gry', () => {
+    test('E1: notowany bank (BHI) nie dostaje oferty IPO, także po wczytaniu; bez gotówki brak oferty; oferta pokazuje „stać Cię”', () => {
+        const bhi = makeCompany('BHI'); bhi.isBankStock = true; bhi.bankData = { id: 'bhi' };
+        resetWorld([bhi]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const banks0 = commercialBanks, realOpen = openBankIPOOfferModal; let shown = null;
+        try {
+            initializeCommercialBanks(); activateStartingBanks();
+            assert(commercialBanks.find(b => b.id === 'bhi').isActive, 'BHI aktywny po starcie');
+            assertEq(commercialBanks.filter(b => b.isActive).length, 4, 'nadal 4 banki startowe');
+            commercialBanks.find(b => b.id === 'bhi').isActive = false; // stary zapis z rozjazdem flagi
+            openBankIPOOfferModal = m => { shown = m; };
+            for (let i = 0; i < 40; i++) { currentBankIPOOffer = null; playerCash = 1e9; triggerBankIPOEvent(); assert(!currentBankIPOOffer || currentBankIPOOffer.bank.id !== 'bhi', 'BHI bez IPO'); }
+            assert(shown && /Stać Cię na/.test(shown), 'okno mówi, na ile akcji stać');
+            currentBankIPOOffer = null; playerCash = 0; triggerBankIPOEvent();
+            assertEq(currentBankIPOOffer, null, 'bez gotówki brak oferty');
+        } finally { openBankIPOOfferModal = realOpen; currentBankIPOOffer = null; commercialBanks = banks0; }
+    });
+    test('E2: ranking RateU monotoniczny po literze publicznej; w top brak C, gdy ≥ 10 spółek A–B', () => {
+        const list = Array.from({ length: 24 }, (_, i) => { const c = makeCompany(`RS${i}`, { sector: ['Finanse'] }); c.exchange = 'GOLD'; const v = 30 + i * 2.5; c.esgRating = { grade: i % 3 === 0 ? 'C' : i % 3 === 1 ? 'B' : 'A', e: v, s: v, g: v, q: macro.quarter, until: macro.quarter + 4, auditor: 'aud1' }; return c; });
+        list[23].esgRating.grade = 'C'; // najwięcej punktów, ale litera C
+        resetWorld(list); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEsgCache();
+        const rk = getRateURanking(), rank = { A: 0, B: 1, C: 2, D: 3 };
+        assert(rk.all.every((s, i) => i === 0 || rank[getEsgRating(rk.all[i - 1])] <= rank[getEsgRating(s)]), 'monotoniczne po literze');
+        assert(!rk.top.some(s => getEsgRating(s) === 'C'), 'w top brak C');
+    });
+    test('E3: brak 5 PLN nie wywołuje sprzedaży; trzy sprzedaże w kwartale dają 1 powiadomienie', () => {
+        const c = makeCompany('FSA'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        playerPortfolio.FSA = { shares: 1000, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 1000; playerCash = 0;
+        const realPush = pushNotification; let n = 0; pushNotification = () => { n++; };
+        try {
+            assertEq(forceLiquidation(5).length, 0, 'groszowy brak bez sprzedaży'); assertEq(playerPortfolio.FSA.shares, 1000, 'akcje zostają');
+            forceLiquidation(5000); forceLiquidation(5000); forceLiquidation(5000);
+            assert(playerPortfolio.FSA.shares < 1000, 'większy brak sprzedaje'); assertEq(n, 1, 'jedno powiadomienie na kwartał');
+        } finally { pushNotification = realPush; delete playerPortfolio.FSA; }
+    });
+    test('E4: wiadomości, poczta i powiadomienia bez emoji (ikona SVG w miejsce znanego emoji)', () => {
+        const html = iconText('📉 Spadek 5000,00 PLN 🐹');
+        assert(!/\p{Extended_Pictographic}/u.test(html.replace(/<svg[\s\S]*?<\/svg>/g, '')), 'bez emoji');
+        assert(/<svg/.test(html), 'ikona za 📉');
+        const el = makeNewsElement({ text: '❄️ Mróz ⏳ 💡 🏛️ test', symbol: null });
+        assert(!/\p{Extended_Pictographic}/u.test(el.textContent), 'pasek wiadomości bez emoji');
+        assert(!/\p{Extended_Pictographic}/u.test(renderMailBody('✅ gotowe')), 'treść maila bez emoji');
+        assert(!/\p{Extended_Pictographic}/u.test(String(openBankIPOOfferModal)), 'powiadomienie IPO bez emoji');
+    });
+    test('E5: nazwy spółek bez prawdziwych marek (PKP, Energa, Tauron, Uniwersytet Gdański)', () => {
+        const names = initialStocks.map(s => s.name);
+        assert(names.length > 50, 'lista spółek');
+        assert(!names.some(n => /PKP|^Energa$|^Tauron$|Gdański/.test(n)), 'bez prawdziwych marek');
+        assertEq(LEGACY_COMPANY_NAMES['PKP Cargo'], 'PolKolej Cargo', 'stary zapis dostaje nową nazwę');
+    });
+    test('E6: kwoty ≥ 1 000 w pasku wiadomości z odstępem tysięcy', () => {
+        const el = makeNewsElement({ text: 'Dotacja 5000,00 PLN i 1234567.5 PLN w roku 2026', symbol: null });
+        assert(/5 000,00 PLN/.test(el.textContent) && /1 234 567,5 PLN/.test(el.textContent), el.textContent);
+        assert(/roku 2026/.test(el.textContent), 'rok bez odstępu');
+    });
+    test('E7: po zmianie ceny „Wartość” w otwartej szufladzie się przelicza, a tick odświeża nagłówek', () => {
+        const c = makeCompany('NVA'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const box = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'dimpact-NVA' }));
+        const qty = document.body.appendChild(Object.assign(document.createElement('input'), { id: 'dqty-NVA', value: '10' }));
+        try {
+            updateDrawerImpact('NVA'); const val0 = box.textContent;
+            c.price = 200; updateDrawerImpact('NVA');
+            assert(box.textContent !== val0 && /2\s?000/.test(box.textContent), 'szuflada z nowym kursem: ' + box.textContent);
+            const src = String(runStockTick);
+            assert(/updateTopbarKPIs\(\)/.test(src) && /updateDrawerImpact\(openStockDrawerSymbol\)/.test(src), 'tick odświeża nagłówek i szufladę');
+        } finally { box.remove(); qty.remove(); }
+    });
+    test('E8: RateU ma audytora i datę w drugiej linii (układ wąski < 860 px)', () => {
+        assert(/ru-meta2/.test(String(renderRateURanking)), 'druga linia w wierszu');
+    });
+    test('E9: otwarcie oferty IPO pauzuje grę, zamknięcie wznawia', () => {
+        const had = document.getElementById('bank-ipo-offer-modal');
+        const modal = had || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'bank-ipo-offer-modal', innerHTML: '<div id="bank-ipo-offer-message"></div><button id="accept-bank-ipo-btn"></button>' }));
+        const realToggle = togglePauseGame, paused0 = isGamePaused;
+        togglePauseGame = () => { isGamePaused = !isGamePaused; };
+        try {
+            isGamePaused = false; currentBankIPOOffer = { bank: {}, offerCost: 1 };
+            showBankIPOOfferModal('x'); assert(isGamePaused, 'pauza po otwarciu');
+            closeBankIPOOfferModal(); assert(!isGamePaused, 'wznowienie po zamknięciu');
+            isGamePaused = true; currentBankIPOOffer = { bank: {}, offerCost: 1 }; showBankIPOOfferModal('x'); closeBankIPOOfferModal(); assert(isGamePaused, 'pauza gracza zostaje');
+        } finally { togglePauseGame = realToggle; isGamePaused = paused0; currentBankIPOOffer = null; modal.style.display = 'none'; if (!had) modal.remove(); }
+    });
+    test('E10: bez klientów etycznych brak uwagi o klientach etycznych w karcie funduszu', () => {
+        resetWorld([makeCompany('ETA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        playerFund.clients = (playerFund.clients || []).filter(c => c.type !== 'ethical');
+        assert(!/Klienci etyczni patrzą/.test(renderEthicalFundCard()), 'brak uwagi');
+        assert(/2 razy częściej/.test(renderEthicalFundCard()), 'zdanie o napływie zostaje');
+        playerFund.clients.push({ type: 'ethical', units: 1, satisfaction: 50 });
+        assert(/Klienci etyczni patrzą/.test(renderEthicalFundCard()), 'z klientem etycznym uwaga jest');
+        playerFund.clients.pop();
+    });
+});
