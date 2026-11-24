@@ -1,4 +1,4 @@
-# 0.19.2 „Mapa kraju” — specyfikacja (2026-11-24)
+# 0.19.2 „Mapa kraju” — specyfikacja (2026-11-24, zatwierdzona przez użytkownika 2026-11-24)
 
 Uzupełnia `plan_0.19.md` (sekcja 0.19.2: mapa na 3 szczeblach, model, zasady) i korzysta z wyjść 0.19.1a/b (`plan_0.19.1_specyfikacja.md`, sekcja „Do kolejnych wersji”). Stan wyjściowy to `zmiany-AI` po scaleniu 0.19.1c (Porządki z gry, zapis v29). Liczby są startowe: chat kodu stroi je w kalibracji, a każdą zmianę wpisuje do raportu kontroli.
 

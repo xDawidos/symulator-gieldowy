@@ -1,4 +1,4 @@
-# 0.19.5 „Sektory 2” — szkic zakresu (2026-11-24, wersja 2 po przeglądzie krytycznym)
+# 0.19.5 „Sektory 2” — szkic zakresu (2026-11-24, wersja 2 po przeglądzie krytycznym, kierunek i zmiany zatwierdzone przez użytkownika 2026-11-24)
 
 Źródło: lista użytkownika z 2026-11-24 (pełne słowa w `lista_2026-11-24.md`) i polecenie: „zostawcie sektory tak, aby dobrze pasowały do realiów, spójrz krytycznie na moje pomysły i wskaż zmiany, resztę rób jak uważasz”. Wersja w serii 0.19, przed Nauką 2 (0.19.6) i bramką (0.19.7). Szkic: przed kodem powstaje `plan_0.19.5_specyfikacja.md`.
 

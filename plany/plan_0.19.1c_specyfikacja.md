@@ -1,4 +1,4 @@
-# 0.19.1c „Porządki z gry” — specyfikacja (2026-11-24)
+# 0.19.1c „Porządki z gry” — specyfikacja (2026-11-24, zatwierdzona przez użytkownika 2026-11-24)
 
 Źródło: lista użytkownika z 2026-11-24 (`lista_2026-11-24.md`, numery L… w nawiasach). Decyzja użytkownika: drobne zmiany idą do osobnej małej wersji **po 0.19.1b, przed 0.19.2a**, żeby nie kolidować z trwającym kodem 0.19.1a. Stan wyjściowy to `zmiany-AI` po scaleniu 0.19.1b. Bez nowych systemów, poza stop lossem i take profitem.
 
