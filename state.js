@@ -1819,9 +1819,11 @@ function processOversightQuarterly() {
     // Państwo finansuje instytucje (więcej przy rządzie „państwowym”).
     const share = STATE_INSTITUTION_FUNDING * (typeof getRulingParty === 'function' && (macro.election?.ruling === 'state' || macro.election?.coalition?.partner === 'state') ? 1.3 : 1);
     for (const institution of [oversight.police, oversight.knf]) {
-        const amount = Math.max(0, governmentTreasury) * share / 2;
+        // 0.19.1a A2: policję finansuje MOiB (poziom 2 = dawna kwota, 3 = dawne ×1,3 przy Bloku); KNF jak dotąd
+        const police = institution === oversight.police, amount = Math.max(0, governmentTreasury) * (police ? STATE_INSTITUTION_FUNDING * getPoliceFundingMult() : share) / 2;
         governmentTreasury -= amount;
         fundInstitution(institution, amount);
+        if (police) getMinistry('defense').policeSpent = amount;
     }
 
     // Boty-ryzykanci i skorumpowani prezesi.

@@ -5395,8 +5395,6 @@ const SOCIAL_LAWS = {
     // 0.15.1 (Socjaldemokraci): CIT zależny od wielkości spółki; kontrola koncentracji rynku
     corpTaxBrackets: { name: 'Progi CIT', icon: '🧾', levels: ['liniowy', 'dwa progi', 'progresywny'], start: 0 },
     antitrust: { name: 'Ustawa antymonopolowa', icon: '⚖️', levels: ['łagodna', 'standardowa', 'surowa'], start: 1 },
-    // 0.17 S5: wydatki na infrastrukturę, zużycie przepustowości i szansa projektu państwa (INFRA_LEVELS w infrastructure.js)
-    infrastructure: { name: 'Finansowanie infrastruktury', icon: '🛣️', levels: ['Porzucenie', 'Łatanie dziur', 'Utrzymanie', 'Rozbudowa', 'Autostrady na wczoraj'], start: 2 },
     // 0.17.2 E3: premia typu elektrowni (ENERGY_POLICY_TYPES), ceny prądu i opłata za emisje (energy.js)
     energyPolicy: { name: 'Polityka energetyczna', icon: '⚡', uiIcon: 'prad', levels: ['Brak dofinansowań', 'Węgiel', 'Gaz', 'Atom', 'OZE'], start: 0 },
     energySuppliers: { name: 'Dostawcy energii', icon: '🔌', uiIcon: 'firma', levels: ['Prywatna', 'Mieszana', 'Państwowa'], start: 1 },
@@ -5441,12 +5439,12 @@ const RIGHTS_UNION_MULT = [0.7, 1, 1.5];
 
 // Programy partii: kierunek zmian ustaw i priorytet edukacji.
 const PARTY_PROGRAMS = {
-    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['infrastructure', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
+    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
     social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['climatePolicy', 1]], education: 'high', deficit: 'cit' },
     green:  { moves: [['climatePolicy', 1], ['energyPolicy', 4, 'set'], ['antitrust', 1], ['rights', 1], ['benefits', 1]], education: 'high', deficit: 'cit' },
-    state:  { moves: [['rights', 1], ['housing', 1], ['tenderThreshold', 1], ['infrastructure', 1], ['energySuppliers', 1], ['energyPolicy', 3, 'set']], education: 'high', deficit: 'cit' },
-    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['infrastructure', 1], ['climatePolicy', -1], ['energyPolicy', 1, 'set']], education: 'medium', deficit: 'cit' },
-    tech:   { moves: [['infrastructure', 1], ['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
+    state:  { moves: [['rights', 1], ['housing', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['energyPolicy', 3, 'set']], education: 'high', deficit: 'cit' },
+    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['climatePolicy', -1], ['energyPolicy', 1, 'set']], education: 'medium', deficit: 'cit' },
+    tech:   { moves: [['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
     libert: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1]], education: 'medium', deficit: 'cut' },
     commie: { moves: [['minWage', 1], ['benefits', 1], ['rights', 1], ['housing', 1], ['corpTaxBrackets', 1], ['antitrust', 1]], education: 'medium', deficit: 'cit' },
     anarch: { moves: [], education: 'medium', deficit: 'cit' } // w koalicji blokuje zmiany ustaw (isLawBlockedByCoalition)
@@ -5572,6 +5570,7 @@ function ensureSocietyState() {
     society.classes = { ...fresh.classes, ...(society.classes || {}) };
     society.laws = { ...fresh.laws, ...(society.laws || {}) };
     ensureParties(); // 0.19.1a A1: po wczytaniu pola greens
+    if (typeof ensureMinistries === 'function') ensureMinistries(); // A2
     society.wages = { ...fresh.wages, ...(society.wages || {}) };
     society.migration = { ...fresh.migration, ...(society.migration || {}) };
     society.budget = { ...fresh.budget, ...(society.budget || {}) };
@@ -5906,8 +5905,7 @@ const LAW_ANNOUNCEMENT_EFFECTS = {
     minWage:  { 1: { 'Żywność': -0.015, 'Usługi': -0.02, 'Turystyka': -0.02, 'Budowlany': -0.015 }, '-1': { 'Usługi': 0.01, 'Turystyka': 0.01, 'Budowlany': 0.01 } },
     benefits: { 1: { 'Żywność': 0.015, 'Dobra konsumpcyjne': 0.015 }, '-1': { 'Żywność': -0.01, 'Dobra konsumpcyjne': -0.01 } },
     housing:  { 1: { 'Budowlany': 0.04, 'Nieruchomości': 0.03 }, '-1': { 'Budowlany': -0.03, 'Nieruchomości': -0.02 } },
-    rights:   { 1: { 'Przemysł': -0.01, 'Budowlany': -0.01, 'Usługi': -0.01 }, '-1': { 'Przemysł': 0.01, 'Budowlany': 0.01, 'Usługi': 0.01 } },
-    infrastructure: { 1: { 'Budowlany': 0.03, 'Transport i logistyka': 0.01 }, '-1': { 'Budowlany': -0.02, 'Transport i logistyka': -0.005 } } // 0.17 S5
+    rights:   { 1: { 'Przemysł': -0.01, 'Budowlany': -0.01, 'Usługi': -0.01 }, '-1': { 'Przemysł': 0.01, 'Budowlany': 0.01, 'Usługi': 0.01 } }
 };
 
 /** Przesunięcia biednych do średniej niższej z ustaw (na kwartał). */
@@ -5947,21 +5945,24 @@ function pickLawChange(partyId = getLawMakingParty()) {
     return options.length ? getRandomElement(options) : null;
 }
 
+/** Impuls ceny po zapowiedzi ustawy albo decyzji ministra (0.19.1a A2: wspólne). */
+function applyLawPriceEffects(effects, law = null) {
+    if (!effects || typeof stocks === 'undefined' || typeof applyPriceEffect !== 'function') return;
+    for (const stock of stocks) {
+        if (stock.assetType || stock.isBankrupt) continue;
+        const values = (stock.sector || []).map(sector => effects[sector]).filter(v => v !== undefined);
+        if (!values.length) continue;
+        applyPriceEffect(stock.symbol, values[0] * getRandomInRange(0.8, 1.2), values[0] > 0 ? 'positive' : 'negative', 'market');
+        if (values[0] > 0 && law === 'housing' && typeof noteMentorEvent === 'function' && typeof playerPortfolio !== 'undefined' && playerPortfolio[stock.symbol]?.shares > 0) noteMentorEvent('lawAnnouncement', stock);
+    }
+}
+
 /** Zapowiedź zmiany ustawy kwartał wcześniej: rynek reaguje na zapowiedź (dyskontowanie). */
 function announceLawChange(law, delta, partyId = getLawMakingParty(), reason = '') {
     const from = Number(society.laws[law]) || 0;
     society.pendingLaw = { law, delta, from, to: from + delta, party: partyId, effectiveQuarter: society.quarter + 1, reason };
     const effects = LAW_ANNOUNCEMENT_EFFECTS[law]?.[delta > 0 ? 1 : '-1'] || {};
-    if (typeof stocks !== 'undefined' && typeof applyPriceEffect === 'function') {
-        for (const stock of stocks) {
-            if (stock.assetType || stock.isBankrupt) continue;
-            const values = (stock.sector || []).map(sector => effects[sector]).filter(v => v !== undefined);
-            if (values.length) {
-                applyPriceEffect(stock.symbol, values[0] * getRandomInRange(0.8, 1.2), values[0] > 0 ? 'positive' : 'negative', 'market');
-                if (values[0] > 0 && law === 'housing' && typeof noteMentorEvent === 'function' && typeof playerPortfolio !== 'undefined' && playerPortfolio[stock.symbol]?.shares > 0) noteMentorEvent('lawAnnouncement', stock);
-            }
-        }
-    }
+    applyLawPriceEffects(effects, law);
     society.lastAnnouncement = { ...society.pendingLaw, quarter: society.quarter };
     logSociety(`📜 Zapowiedź ustawy: ${SOCIAL_LAWS[law].icon} ${SOCIAL_LAWS[law].name} — ${describeLawLevel(law, from)} → ${describeLawLevel(law, from + delta)} od przyszłego kwartału (${RULING_PARTIES[partyId]?.name || 'rząd'}${reason ? `, ${reason}` : ''}). Rynek dyskontuje zapowiedź.`);
     const affected = Object.keys(effects);
@@ -6127,6 +6128,7 @@ function advanceSocialPolicy() {
     applyPendingLaw();
     settleSocialBudget();
     settleSocialPrograms();
+    if (typeof processMinistriesQuarterly === 'function') processMinistriesQuarterly(); // 0.19.1a A2: decyzje ministrów i plan inwestycji
     if (typeof processInfraQuarterly === 'function') processInfraQuarterly(); // 0.17 S5: zużycie, przetargi, nowe projekty
     if (typeof processEnergyQuarterly === 'function') processEnergyQuarterly(); // 0.17.2 E2: prąd
     if (society.housingProgram > 0) {

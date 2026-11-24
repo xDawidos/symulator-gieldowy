@@ -13162,10 +13162,10 @@ group('0.16.2', () => {
         const q0 = macro.quarter, rnd = Math.random;
         try {
             macro.quarter = 20; Math.random = () => 0.01;
-            society.laws.infrastructure = 0; // „Porzucenie”: lotnisko i tak powstaje (0.17 S5)
+            getMinistry('infra').level = 0; // „Porzucenie”: lotnisko i tak powstaje (0.17 S5)
             processAirportQuarterly();
             assert(isAirportInProgress() && countInfraActive('airport') === 1, 'państwo samo zleciło lotnisko S5 mimo „Porzucenia”');
-            society.laws.infrastructure = SOCIAL_LAWS.infrastructure.start;
+            getMinistry('infra').level = MINISTRIES.infra.start;
             airportState.forced = true; specialProjects.active.length = 0;
             for (const ai of aiCompetitors) ai.cash = Math.max(ai.cash, 500_000);
             const before = getJoinedCountries().length;
@@ -15812,13 +15812,13 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
     }));
 
     test('S5: zużycie przepustowości zależy od ustawy (Porzucenie 5%/rok … Autostrady na wczoraj 0,5%/rok), dolna granica 0,7', withInfra(() => withRandom(0.99, () => {
-        society.laws.infrastructure = 0;
+        getMinistry('infra').level = 0;
         for (let q = 0; q < 4; q++) processInfraQuarterly();
         assertNear(getInfraCapacity('land'), 0.95, 'Porzucenie: −5% w roku', 1e-9);
-        society.infra = initInfraState(); society.laws.infrastructure = 4;
+        society.infra = initInfraState(); getMinistry('infra').level = 4;
         for (let q = 0; q < 4; q++) processInfraQuarterly();
         assertNear(getInfraCapacity('sea'), 0.995, 'Autostrady na wczoraj: −0,5% w roku', 1e-9);
-        society.laws.infrastructure = 0;
+        getMinistry('infra').level = 0;
         for (let q = 0; q < 40; q++) processInfraQuarterly();
         assertNear(getInfraCapacity('air'), 0.7, 'dolna granica 0,7', 1e-12);
         assertEq(checkInfraInvariants().length, 0, 'niezmienniki');
@@ -15836,18 +15836,18 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
     }));
 
     test('S5: ustawa „Finansowanie infrastruktury” — 5 poziomów, start Utrzymanie; wydatki w budżecie (deficyt); ruchy partii', withInfra(() => {
-        assertEq(SOCIAL_LAWS.infrastructure.levels.length, 5, '5 poziomów');
-        assertEq(SOCIAL_LAWS.infrastructure.start, 2, 'start: Utrzymanie');
-        const move = party => (PARTY_PROGRAMS[party].moves.find(([law]) => law === 'infrastructure') || [null, 0])[1];
+        assertEq(MINISTRIES.infra.levels.length, 5, '5 poziomów');
+        assertEq(MINISTRIES.infra.start, 2, 'start: Utrzymanie');
+        const move = party => MINISTRIES.infra.program[party] || 0;
         assertEq([move('state'), move('people'), move('market'), move('social')].join(','), '1,1,-1,0', 'Blok +1, Ludowcy +1, Koalicja −1, Socjaldemokraci bez ruchu');
-        assertEq(LAW_ANNOUNCEMENT_EFFECTS.infrastructure[1]['Budowlany'], 0.03, 'zapowiedź +1: Budowlany +3%');
-        society.laws.infrastructure = 2;
+        assertEq(MINISTRY_EFFECTS.infra[1]['Budowlany'], 0.03, 'decyzja +1: Budowlany +3%');
+        getMinistry('infra').level = 2;
         const t0 = governmentTreasury;
         inf().projects.push({ id: 'p1', type: 'rail', status: 'build', cost: 1_000_000, ppp: 250_000, segs: [{ n: 1, status: 'build', price: 1_000_000, instN: 4, instLeft: 4 }] });
         assertNear(settleInfraBudget(1_000_000), 20_000 + 750_000 / 4, '2% wpływów + rata (po PPP)', 1e-6);
         assertNear(governmentTreasury, t0 - 20_000, 'skarb płaci tylko % z ustawy (cena już w depozycie)', 1e-6);
         assertEq(inf().projects[0].segs[0].instLeft, 3, 'rata odliczona');
-        society.laws.infrastructure = 4;
+        getMinistry('infra').level = 4;
         assertNear(settleInfraBudget(1_000_000) - 750_000 / 4, 45_000, 'Autostrady na wczoraj: 4,5%', 1e-6);
         society.budget.citQuarter = 1_000_000; society.budget.publicServices = 0;
         settleSocialBudget();
@@ -15939,9 +15939,9 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
         assertNear(getInfraCapacity('sea'), 1.1, 'przepustowość z zapisu', 1e-12);
         const t = activeTenders.find(x => x.infra?.pid === p.id);
         assert(t && t.status === 'open' && t.clientCompany === INFRA_CLIENT, 'przetarg państwa po wczytaniu');
-        delete snap.society.infra; delete snap.society.laws.infrastructure;
+        delete snap.society.infra; delete snap.society.ministries; snap.society.laws.infrastructure = 3;
         assert(applySaveSnapshot(snap).ok, 'stary zapis');
-        assertEq(society.laws.infrastructure, 2, 'ustawa na Utrzymaniu');
+        assertEq(getMinistry('infra').level, 3, 'poziom ustawy przechodzi do ministerstwa'); assert(!('infrastructure' in society.laws), 'ustawa znika');
         assert(INFRA_MODES.every(m => getInfraCapacity(m) === 1), 'przepustowość 1,0');
     }));
 });
@@ -16018,7 +16018,7 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
         const police0 = oversight.police.level, budgetP0 = oversight.police.budget, corr0 = oversight.corruption, ev0 = ensureCommodityState().events;
         try {
             society.defense = undefined; ensureDefense(); governmentTreasury = 50_000_000;
-            macro.election.ruling = 'market'; macro.election.coalition = null;
+            macro.election.ruling = 'market'; macro.election.coalition = null; getMinistry('defense').level = getDefenseProgramLevel();
             return fn();
         } finally {
             society.defense = def0; governmentTreasury = t0; society.budget = budget0; macro.election = el0;
@@ -16027,31 +16027,31 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
     };
     const police = () => getInstitutionEffectiveness(oversight.police);
 
-    test('S6: udział obronny partii (2% / 3,5% / 2% / 1,5%), koalicja średnia ważona, ×1,5 po embargu', withDefense(() => {
-        const share = ruling => { macro.election.ruling = ruling; return getDefenseShare(); };
+    test('S6: poziom MOiB według programu partii (2% / 3,5% / 2% / 1,5%), koalicja średnia ważona, po embargu +1 poziom na 4–8 kw. (0.19.1a A2)', withDefense(() => {
+        const share = ruling => { macro.election.ruling = ruling; getMinistry('defense').level = getDefenseProgramLevel(); return getDefenseShare(); };
         assertEq([share('market'), share('state'), share('people'), share('social')].join(','), '0.02,0.035,0.02,0.015', 'udziały partii');
         macro.election.ruling = 'state'; macro.election.coalition = { partner: 'social', weights: { state: 1, social: 1 } };
-        assertNear(getDefenseShare(), 0.025, 'koalicja 1:1 — średnia', 1e-12);
-        macro.election.coalition = null;
+        assertEq(getDefenseProgramLevel(), 2, 'koalicja 1:1 — średnia');
+        macro.election.coalition = null; getMinistry('defense').level = 1;
         withRandom(0.5, () => noteGeopoliticalShock());
-        assert(isDefenseBoosted(), 'po szoku geopolitycznym podbicie');
-        assertNear(getDefenseShare(), 0.0525, 'Blok ×1,5', 1e-12);
+        assert(isDefenseBoosted() && society.defense.boostUntil - macro.quarter >= 4 && society.defense.boostUntil - macro.quarter <= 8, 'po szoku geopolitycznym podbicie na 4–8 kw.');
+        assertEq(getDefenseShare(), 0.025, '+1 poziom');
         society.defense.boostUntil = macro.quarter;
-        assertNear(getDefenseShare(), 0.035, 'po 4–8 kw. wraca', 1e-12);
+        assertEq(getDefenseShare(), 0.02, 'po 4–8 kw. wraca');
     }));
 
     test('S6: budżet obronny — linia budżetu wliczona w wydatki (deficyt), skarb płaci, zamówienia proporcjonalnie do kapitalizacji ponad poziom 2%', withDefense(() => {
         const A = makeCompany('ZBA', { sector: ['Obronność'] }), B = makeCompany('ZBB', { sector: ['Obronność'] }), C = makeCompany('CIV');
         B.totalShares = 30000; A.country = B.country = 'PL'; // w grze spółki krajowe mają kraj pochodzenia PL
         resetWorld([A, B, C]);
-        macro.election.ruling = 'state';
+        getMinistry('defense').level = 4;
         const t0 = governmentTreasury;
         assertNear(settleDefenseBudget(1_000_000), 35_000, '3,5% przychodów', 1e-6);
         assertNear(governmentTreasury, t0 - 35_000, 'skarb płaci', 1e-6);
         assertNear(society.defense.orders.ZBA + society.defense.orders.ZBB, 15_000, 'zamówienia = (3,5% − 2%) × przychody', 1);
         assertNear(society.defense.orders.ZBB / society.defense.orders.ZBA, 3, 'proporcjonalnie do kapitalizacji', 0.01);
         assert(!society.defense.orders.CIV, 'spółka cywilna bez zamówień');
-        macro.election.ruling = 'market';
+        getMinistry('defense').level = 1;
         settleDefenseBudget(1_000_000);
         assertEq(Object.values(society.defense.orders).filter(Boolean).length, 0, 'przy 2% zamówienia ponad bazę = 0 (średnio zero)');
         society.budget.citQuarter = 1_000_000; society.budget.publicServices = 0;
@@ -16066,17 +16066,17 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
         S.segments = [{ sector: 'Technologia', subsector: 'Półprzewodniki', share: 1 }];
         A.country = S.country = 'PL';
         resetWorld([A, S]);
-        macro.election.ruling = 'state';
+        macro.election.ruling = 'state'; getMinistry('defense').level = getDefenseProgramLevel();
         society.defense.orders = { ZBA: 50_000 };
         assertNear(getDefenseRevenueFactor(A, 1_000_000), 1.05, 'zamówienie 5% przychodu', 1e-9);
         assertNear(getDefenseRevenueFactor(S, 1_000_000), 1.01, 'Półprzewodniki +1% przy 3,5%', 1e-9);
-        macro.election.ruling = 'market';
+        macro.election.ruling = 'market'; getMinistry('defense').level = getDefenseProgramLevel();
         assertNear(getDefenseRevenueFactor(S, 1_000_000), 1, 'przy 2% zero', 1e-12);
         assertEq(getDefenseRevenueFactor({ ...A, country: 'DE' }, 1_000_000), 1, 'spółki obce bez zamówień');
     }));
 
     test('S6: poziom bezpieczeństwa ze wzoru; szoki geopolityczne go obniżają; wpływa na szansę embarga', withDefense(() => {
-        macro.election.ruling = 'state';
+        macro.election.ruling = 'state'; getMinistry('defense').level = getDefenseProgramLevel();
         assertNear(getHomeSecurityLevel(), 50 + 600 * 0.015 + 10 * police(), 'S = 50 + 600·(udział − 2%) + 10·policja', 1e-9);
         society.defense.shocks = [{ v: 10, until: macro.quarter + 2 }];
         assertNear(getHomeSecurityLevel(), 50 + 9 + 10 * police() - 10, 'szok −10', 1e-9);
@@ -16095,7 +16095,7 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
 
     test('S6: kraje obce mają stałe S (spada tylko przy szokach); indeks zbrojeń świata podnosi cel metali', withDefense(() => {
         assertEq(['DE', 'US', 'CZ', 'SE', 'CH', 'FR', 'JP', 'TW', 'CN', 'IN'].map(getCountrySecurityLevel).join(','), '70,80,65,70,85,70,70,40,60,55', 'S krajów obcych');
-        macro.election.ruling = 'state';
+        macro.election.ruling = 'state'; getMinistry('defense').level = getDefenseProgramLevel();
         assertEq(getCountrySecurityLevel('DE'), 70, 'partia kraju startowego nie zmienia S obcych');
         const n = Object.keys(COUNTRY_DEFS).filter(id => id !== 'PL').length;
         assertNear(getGlobalDefenseIndex(), (0.035 + n * 0.025) / (n + 1) / 0.025, 'indeks = średni udział / 2,5%', 1e-12);
@@ -18420,4 +18420,35 @@ group('0.19.1a A1 Scena polityczna', () => {
             }
         } finally { macro.election = JSON.parse(snap); society.greens = g; ensureParties(); }
     });
+});
+
+group('0.19.1a A2 Ministerstwa', () => {
+    const withMin = fn => () => { const keep = JSON.stringify([society, macro.election, oversight]); try { society.ministries = null; society.infra = initInfraState(); society.laws.infrastructure = 2; macro.election.ruling = 'market'; macro.election.coalition = null; ensureMinistries(); fn(society.ministries); } finally { const [s, e, o] = JSON.parse(keep); society = s; macro.election = e; oversight = o; ensureParties(); } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('poziomy startowe z ustawy i programu partii; minister z partii rządzącej, po zmianie władzy nowy', withMin(m => {
+        assertEq(m.infra.level, 2); assertEq(m.defense.level, 1); assertEq(m.defense.police, 2); assert(RULING_PARTIES[m.infra.minister.party].name === 'Koalicja Rynkowa' && m.infra.minister.name, 'minister');
+        macro.election.ruling = 'state'; rnd(0.99, processMinistriesQuarterly);
+        assertEq(m.infra.minister.party, 'state'); assertEq(m.defense.level, 2, 'obrona o krok w górę'); assertEq(m.defense.police, 3, 'policja +1 przy centrum');
+        rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.level, 4, 'do programu');
+        macro.election.ruling = 'libert'; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 2); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 1, 'libertarianie −1');
+    }));
+    test('reguła 0,85 podnosi poziom infrastruktury najwyżej raz na rok, także wbrew programowi', withMin(m => {
+        society.infra.cap.sea = 0.8; const q0 = macro.quarter;
+        try { for (let i = 0; i < 4; i++) { rnd(0.99, processMinistriesQuarterly); macro.quarter++; society.infra.cap.sea = 0.8; } assertEq(m.infra.level, 3, 'raz w roku'); rnd(0.99, processMinistriesQuarterly); assertEq(m.infra.level, 4, 'po roku kolejny raz'); } finally { macro.quarter = q0; }
+    }));
+    test('plan ≤ 4 pozycje, ogłoszone projekty zgodne z planem, deficyt 2 kw. tnie jedną pozycję', withMin(m => {
+        resetWorld([makeCompany('PLN')]); const q0 = macro.quarter, real = announceInfraProject, seen = [];
+        announceInfraProject = type => { seen.push(type); return null; };
+        try {
+            m.infra.plan = []; m.infra.level = 4; const expected = [];
+            for (let i = 0; i < 12; i++) { const due = m.infra.plan.filter(p => p.q <= macro.quarter).map(p => p.type); expected.push(...due); rnd(0.01, () => processInfraPlan(m.infra)); assert(m.infra.plan.length <= 4, 'limit 4'); macro.quarter++; }
+            assert(expected.length >= 8, 'plan się realizuje'); assertEq(seen.join(), expected.join(), 'ogłoszone = plan');
+            const n = m.infra.plan.length; society.budget.deficitQuarters = 2; rnd(0.99, () => { macro.quarter = q0; processInfraPlan(m.infra); }); assertEq(m.infra.plan.length, n - 1, 'cięcie');
+        } finally { announceInfraProject = real; macro.quarter = q0; }
+    }));
+    test('korupcja ≥ 60 podnosi policję o 1; budżet policji z poziomu ministerstwa', withMin(m => {
+        oversight.corruption = 65; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 3); assertNear(getPoliceFundingMult(), 1.3, 'mnożnik', 1e-9);
+        oversight.corruption = 20; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 2);
+    }));
+    test('plan zamówień: 3 największe, tylko dodatnie', withMin(() => { ensureDefense().orders = { A: 5, B: -3, C: 9, D: 1, E: 7 }; assertEq(getDefenseOrderPlan().map(o => o.symbol).join(), 'C,E,A'); }));
 });

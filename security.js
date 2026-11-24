@@ -1,7 +1,7 @@
 // =================================================================================
 // 0.17 S6: ZBROJENIA, SUROWCE I BEZPIECZEŃSTWO PAŃSTWA
 // =================================================================================
-// Budżet obronny kraju startowego = przychody budżetu × defenseShare partii (wydatek budżetu, schodzi ze skarbu).
+// Budżet obronny kraju startowego = przychody budżetu × udział z poziomu MOiB (ministries.js; wydatek budżetu, schodzi ze skarbu).
 // Zamówienia trafiają do krajowej zbrojeniówki proporcjonalnie do kapitalizacji jako przychód kwartału — względem
 // poziomu przy udziale 2% (ten jest już w bazie przychodów), więc przy 2% średnio zero. Poziom bezpieczeństwa (0–100)
 // wpływa na napływ kapitału zagranicznego, C/Z, popyt konsumentów i szansę embarga. Stan w society.defense (zapis w całości).
@@ -26,12 +26,8 @@ function ensureDefense() {
     return d;
 }
 
-/** Udział obronny rządu (koalicja: średnia ważona), ×1,5 w 4–8 kw. po embargu. */
-function getDefenseShare() {
-    const party = typeof getRulingParty === 'function' && typeof macro === 'object' ? getRulingParty() : null;
-    const base = Number(party?.defenseShare) || DEFENSE_RULES.neutralShare;
-    return base * (isDefenseBoosted() ? DEFENSE_RULES.embargoBoost : 1);
-}
+/** Udział obronny z poziomu MOiB (0.19.1a A2); po embargu poziom +1 na 4–8 kw. zamiast dawnego ×1,5. */
+function getDefenseShare() { return MINISTRIES.defense.shares[getDefenseLevel()]; }
 function isDefenseBoosted() { return typeof society === 'object' && society?.defense ? society.defense.boostUntil > macro.quarter : false; }
 
 /** Szok geopolityczny (start embarga): podbicie udziałów i spadek bezpieczeństwa wszystkich krajów. */
@@ -40,7 +36,7 @@ function noteGeopoliticalShock() {
     const d = ensureDefense(), q = macro.quarter;
     d.boostUntil = Math.max(d.boostUntil, q + getRandomIntInRange(...DEFENSE_RULES.boostQuarters));
     d.shocks.push({ v: Math.round(getRandomInRange(...DEFENSE_RULES.shock) * 10) / 10, until: q + getRandomIntInRange(...DEFENSE_RULES.shockQuarters) });
-    if (typeof logSociety === 'function') logSociety(`🛡️ Szok geopolityczny: rząd podnosi wydatki obronne o 50% (${formatNumberPl((getDefenseShare() * 100), 1)}% przychodów budżetu), poziom bezpieczeństwa spada.`);
+    if (typeof logSociety === 'function') logSociety(`🛡️ Szok geopolityczny: ministerstwo podnosi wydatki obronne (${formatNumberPl((getDefenseShare() * 100), 1)}% przychodów budżetu), poziom bezpieczeństwa spada.`);
 }
 function getGeopoliticalShockSum() {
     if (typeof society !== 'object' || !society?.defense) return 0;
