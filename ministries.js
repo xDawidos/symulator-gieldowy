@@ -364,3 +364,54 @@ function revealBotLobby(stock) {
     applyPriceEffect(stock.symbol, -getRandomInRange(...R.drop), 'negative', 'company');
     logEvent(`FLESZ ujawnia lobbing: ${stock.name} zabiegała w rządzie o zmianę (${law}).`, 'company');
 }
+
+// ---------------------------------------------------------------------------------
+// A6: nepotyzm 2–4 (stan: playerProfile.nepotism)
+// ---------------------------------------------------------------------------------
+const NEPOTISM_RULES = { yearQ: 4, saleMax: 0.03, discount: 0.02, consent: { 1: 0.6, 0: 0.3, '-1': 0.1 }, saleRisk: 0.04, favorRisk: 0.7, suspicion: 20, trust: 5 };
+function getNepotismState() { return playerProfile ? (playerProfile.nepotism = playerProfile.nepotism || {}) : {}; }
+const getNepotismConsent = () => NEPOTISM_RULES.consent[getPoliticalFavor()] ?? NEPOTISM_RULES.consent[0];
+const getNepotismRisk = base => base * (getPoliticalFavor() > 0 ? NEPOTISM_RULES.favorRisk : 1);
+/** Najwięcej akcji w sugestii sprzedaży: 3% spółki i pakiet Skarbu Państwa. */
+function getStateSaleLimit(stock) { return stock?.isStateOwned ? Math.floor(stock.totalShares * Math.min(NEPOTISM_RULES.saleMax, Number(stock.stateOwnershipPct) || 0) + 1e-6) : 0; }
+function canSuggestStateSale(stock, quantity) {
+    const st = getNepotismState(), price = Math.round((Number(stock?.price) || 0) * (1 - NEPOTISM_RULES.discount) * 100) / 100, cost = price * quantity, fail = reason => ({ ok: false, price, cost, reason });
+    if (getSkillLevel('nepotism') < 2) return fail('Wymaga Nepotyzmu 2.');
+    if (!stock?.isStateOwned || stock.isBankrupt) return fail('Tylko spółki Skarbu Państwa.');
+    if (st.lastSale != null && macro.quarter - st.lastSale < NEPOTISM_RULES.yearQ) return fail(`Następna sugestia: ${formatQuarterDate(st.lastSale + NEPOTISM_RULES.yearQ)}.`);
+    if (!(quantity >= 1) || quantity > getStateSaleLimit(stock)) return fail('Najwyżej 3% akcji z pakietu Skarbu Państwa.');
+    if (playerCash < cost) return fail('Za mało gotówki funduszu.');
+    return { ok: true, price, cost };
+}
+function suggestStateSale(symbol, quantity) {
+    const stock = stocks.find(s => s.symbol === symbol), n = Math.floor(Number(quantity)), check = canSuggestStateSale(stock, n);
+    if (!check.ok) { showToast(check.reason, 'warning'); return null; }
+    getNepotismState().lastSale = macro.quarter;
+    const agreed = Math.random() < getNepotismConsent();
+    if (agreed) {
+        playerCash -= check.cost;
+        governmentTreasury += check.cost;
+        recordPayment('player-fund', 'external:skarb-panstwa', check.cost, `Pakiet Skarbu Państwa ${symbol}`);
+        transferStateShares(stock, n);
+        const h = playerPortfolio[symbol] || { shares: 0, avgPrice: 0, assetType: 'stock' };
+        h.avgPrice = (h.avgPrice * h.shares + check.cost) / (h.shares + n);
+        h.shares += n;
+        playerPortfolio[symbol] = h;
+        logEvent(`Skarb Państwa sprzedaje funduszowi ${formatInt(n)} akcji ${stock.name} po ${formatZl(check.price)}.`, 'review');
+    } else logEvent(`${stock.name}: Skarb Państwa odmówił sprzedaży pakietu.`, 'review');
+    if (Math.random() < getNepotismRisk(NEPOTISM_RULES.saleRisk)) triggerNepotismScandal(`pakiet ${stock.name}`);
+    if (typeof refreshFundViews === 'function') refreshFundViews();
+    return agreed;
+}
+/** Afera nepotyzmu: podejrzenia +20, zaufanie −5, utrata najwyższego poziomu bez zwrotu pieniędzy. */
+function triggerNepotismScandal(why) {
+    const lost = getSkillLevel('nepotism');
+    if (lost < 1) return null;
+    skills.nepotism.unlockedLevel = lost - 1;
+    getNepotismState().lost = { level: lost, q: macro.quarter, why };
+    getRecord('player').suspicion += NEPOTISM_RULES.suspicion;
+    if (playerFund) playerFund.trust = Math.max(0, playerFund.trust - NEPOTISM_RULES.trust);
+    logEvent(`Afera nepotyzmu: media opisują znajomości Twojego funduszu w rządzie (${why}). Podejrzenia KNF +${NEPOTISM_RULES.suspicion}, zaufanie klientów −${NEPOTISM_RULES.trust}, Nepotyzm spada do poziomu ${lost - 1}.`, 'error');
+    addMail({ sender: 'FLESZ', subject: 'Afera nepotyzmu', body: `Znajomości funduszu ${playerProfile?.fundName || ''} w rządzie wyszły na jaw (${why}). KNF przygląda się uważniej.`, importance: 3 });
+    return lost;
+}

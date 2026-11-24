@@ -18583,3 +18583,18 @@ group('0.19.1a A14 Lobbing botów', () => {
         } finally { society.laws = JSON.parse(laws); society.lobbyBoosts = boosts; macro.quarter = q; clearEsgCache(); }
     });
 });
+
+group('0.19.1a A6 Nepotyzm 2–4', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const worldN = fn => () => { const keep = JSON.stringify([society, macro.election]), t = governmentTreasury, nep = skills.nepotism.unlockedLevel, q = macro.quarter; try { const c = makeCompany('NEP'); c.isStateOwned = true; c.stateOwnershipPct = 0.6; const d = makeCompany('NED', { sector: ['Żywność'] }); resetWorld([c, d]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); playerCash = 1e8; macro.election.favor = null; skills.nepotism.unlockedLevel = 4; society.ministries = null; ensureMinistries(); society.pendingLaw = null; fn(c, d); } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; governmentTreasury = t; skills.nepotism.unlockedLevel = nep; macro.quarter = q; ensureParties(); } };
+    test('poziom 2: do 3% akcji po kursie −2%, raz na rok, zgoda 60 / 30 / 10%, skarb dostaje gotówkę', worldN((c) => {
+        assertEq(getNepotismConsent(), 0.3); macro.election.favor = { sign: 1, quartersLeft: 4 }; assertEq(getNepotismConsent(), 0.6); macro.election.favor = { sign: -1, quartersLeft: 4 }; assertEq(getNepotismConsent(), 0.1); macro.election.favor = null;
+        const n = getStateSaleLimit(c); assertEq(n, 300, '3%'); assert(!canSuggestStateSale(c, n + 1).ok, 'ponad limit'); const cash = playerCash, t0 = governmentTreasury;
+        assertEq(rnd(0.1, () => suggestStateSale('NEP', n)), true, 'zgoda'); assertNear(cash - playerCash, 300 * 98, 'kurs −2%', 1e-6); assertNear(governmentTreasury - t0, 300 * 98, 'skarb', 1e-6); assertEq(playerPortfolio.NEP.shares, 300); assertNear(c.stateOwnershipPct, 0.57, 'pakiet państwa', 1e-9);
+        assertEq(suggestStateSale('NEP', 10), null, 'raz na rok'); macro.quarter += 4; assertEq(rnd(0.5, () => suggestStateSale('NEP', 10)), false, 'odmowa'); skills.nepotism.unlockedLevel = 1; macro.quarter += 4; assert(!canSuggestStateSale(c, 1).ok, 'poziom 1'); delete playerPortfolio.NEP;
+    }));
+    test('afera: podejrzenia +20, zaufanie −5, utrata najwyższego poziomu; przychylność ×0,7', worldN(() => {
+        const s = getRecord('player').suspicion, tr = playerFund.trust; assertEq(triggerNepotismScandal('test'), 4); assertEq(getSkillLevel('nepotism'), 3); assertNear(getRecord('player').suspicion - s, 20, 'podejrzenia', 1e-9); assertNear(tr - playerFund.trust, 5, 'zaufanie', 1e-9); assertEq(getNepotismState().lost.level, 4);
+        assertNear(getNepotismRisk(0.04), 0.04, 'bez przychylności', 1e-9); macro.election.favor = { sign: 1, quartersLeft: 4 }; assertNear(getNepotismRisk(0.04), 0.028, 'z przychylnością', 1e-9);
+    }));
+});

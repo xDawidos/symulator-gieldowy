@@ -204,7 +204,8 @@ const skills = {
         name: 'Nepotyzm 🤝',
         unlockedLevel: 0,
         levels: [
-            { level: 1, cost: 1200, description: 'Pozwala Ci inwestować w strategiczne Spółki Skarbu Państwa.' }
+            { level: 1, name: 'Znajomości', cost: 1200, description: 'Dostęp do akcji spółek Skarbu Państwa.' },
+            { level: 2, name: 'Sugestia sprzedaży', cost: 3500, risk: 4, description: 'Raz na rok prosisz spółkę państwową o sprzedaż do 3% akcji z pakietu Skarbu Państwa. Druga kampania lobbingu naraz.' }
         ]
     },
     'startupInvestor': {
