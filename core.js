@@ -5598,8 +5598,24 @@ const SECTOR_POLICIES = {
     evSubsidy:     { name: 'Dopłaty do aut elektrycznych', uiIcon: 'prad', effects: { 'Motoryzacja': 0.6 } },
     housingRelief: { name: 'Ulga mieszkaniowa', uiIcon: 'dom', effects: { 'Budowlany': 0.6, 'Nieruchomości': 0.6 } }
 };
+// 0.19.1a A4 (makieta 31): grupa, ikona SVG, skutki poziomów; nominal = warianty bez kierunku
+const LAW_VIEW = {
+    minWage: { group: 'labour', uiIcon: 'moneta', effects: ['najtańsza praca, większa szara strefa', 'nieco wyższy koszt pracy', 'wyższy koszt pracy, mniej biednych', 'najwyższy koszt pracy, bezrobocie rośnie'] },
+    benefits: { group: 'labour', uiIcon: 'serce', effects: ['bez wydatków', 'mały koszt dla budżetu', 'średni koszt, wyższy popyt', 'wysoki koszt, popyt podstawowy'] },
+    housing: { group: 'labour', uiIcon: 'blok', effects: ['bez przetargów', 'przetargi dla budowlanki', 'dużo przetargów, koszt dla budżetu'] },
+    rights: { group: 'labour', uiIcon: 'waga', effects: ['mniej strajków, łatwe zwolnienia', 'stan wyjściowy', 'więcej związków, droższe zwolnienia'] },
+    tenderThreshold: { group: 'market', uiIcon: 'megafon', effects: ['wezwanie do 66%', 'wezwanie do 75%', 'wezwanie do 90%', 'wezwanie do 99%'] },
+    corpTaxBrackets: { group: 'market', uiIcon: 'raport', nominal: true, effects: ['jedna stawka', 'małe spółki niżej', 'stawka rośnie z wielkością'] },
+    antitrust: { group: 'market', uiIcon: 'waga', effects: ['rzadkie kary', 'stan wyjściowy', 'częste analizy i kary'] },
+    energyPolicy: { group: 'energy', uiIcon: 'prad', nominal: true, effects: ['bez premii', 'premia dla węgla', 'premia dla gazu', 'premia dla atomu', 'premia dla OZE'] },
+    energySuppliers: { group: 'energy', uiIcon: 'firma', nominal: true, effects: ['ceny rynkowe', 'ceny mieszane', 'ceny regulowane'] },
+    climatePolicy: { group: 'energy', uiIcon: 'emisje', effects: ['bez opłat za emisje', 'niska opłata', 'średnia opłata, więcej OZE', 'wysoka opłata', 'bardzo wysoka, przemysł traci'] },
+    emissionTrading: { group: 'energy', uiIcon: 'emisje', effects: ['bez limitu emisji', 'limit −2% na rok, 30% uprawnień za darmo', 'limit −4% na rok, bez darmowych', 'limit −6% na rok, bez darmowych'] }
+};
+for (const [id, v] of Object.entries(LAW_VIEW)) Object.assign(SOCIAL_LAWS[id], v);
+const LAW_GROUPS = [['labour', 'Praca i socjal'], ['market', 'Rynek i spółki'], ['energy', 'Energia i klimat'], ['ministry', 'Polityki ministerstw'], ['sector', 'Polityki sektorowe']];
 const SECTOR_POLICY_IDS = Object.keys(SECTOR_POLICIES);
-for (const id of SECTOR_POLICY_IDS) SOCIAL_LAWS[id] = { name: SECTOR_POLICIES[id].name, icon: '', uiIcon: SECTOR_POLICIES[id].uiIcon, levels: ['wyłączona', 'włączona'], start: 0, sectorPolicy: true };
+for (const id of SECTOR_POLICY_IDS) SOCIAL_LAWS[id] = { name: SECTOR_POLICIES[id].name, icon: '', uiIcon: SECTOR_POLICIES[id].uiIcon, levels: ['wyłączona', 'włączona'], start: 0, sectorPolicy: true, group: 'sector', effects: ['bez skutku', Object.entries(SECTOR_POLICIES[id].effects).map(([s, pp]) => `${s} ${pp > 0 ? '+' : '−'}${String(Math.abs(pp)).replace('.', ',')} pp marży`).join(', ')] };
 /** Zmiana marży spółki z włączonych polityk (część przychodu), według segmentów. */
 function getSectorPolicyMarginAdj(stock) {
     const laws = society?.laws;
@@ -6203,7 +6219,7 @@ function announceLawChange(law, delta, partyId = getLawMakingParty(), reason = '
     const effects = SECTOR_POLICIES[law] ? getSectorPolicyPriceEffects(law, delta) : LAW_ANNOUNCEMENT_EFFECTS[law]?.[delta > 0 ? 1 : '-1'] || {};
     applyLawPriceEffects(effects, law);
     society.lastAnnouncement = { ...society.pendingLaw, quarter: society.quarter };
-    logSociety(`📜 Zapowiedź ustawy: ${SOCIAL_LAWS[law].icon} ${SOCIAL_LAWS[law].name} — ${describeLawLevel(law, from)} → ${describeLawLevel(law, from + delta)} od przyszłego kwartału (${RULING_PARTIES[partyId]?.name || 'rząd'}${reason ? `, ${reason}` : ''}). Rynek dyskontuje zapowiedź.`);
+    logSociety(`Zapowiedź ustawy: ${SOCIAL_LAWS[law].name} — ${describeLawLevel(law, from)} → ${describeLawLevel(law, from + delta)} od przyszłego kwartału (${RULING_PARTIES[partyId]?.name || 'rząd'}${reason ? `, ${reason}` : ''}). Rynek dyskontuje zapowiedź.`);
     const affected = Object.keys(effects);
     if (typeof unlockAcademyEntry === 'function' && typeof playerPortfolio !== 'undefined' && stocks.some(s => (playerPortfolio[s.symbol]?.shares || 0) > 0 && s.sector?.some(sec => affected.includes(sec)))) unlockAcademyEntry('zapowiedz');
 }
@@ -6213,6 +6229,7 @@ function applyPendingLaw() {
     if (!pending || pending.effectiveQuarter > society.quarter) return null;
     society.pendingLaw = null;
     const law = pending.law;
+    society.lawLast = { ...(society.lawLast || {}), [law]: { q: macro.quarter, from: Number(society.laws[law]) || 0, to: pending.to } }; // 0.19.1a A4
     society.laws[law] = clampValue(pending.to, 0, SOCIAL_LAWS[law].levels.length - 1);
     society.lawChanges[law] = (society.lawChanges[law] || 0) + 1;
     if (law === 'housing' && pending.delta > 0) society.housingProgram = HOUSING_PROGRAM_QUARTERS;

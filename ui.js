@@ -216,6 +216,7 @@ function renderSectorFilters() {
 // 24×24, kreska 1,8, kolor = currentColor. Bez <title> (tekst niesie etykieta / aria-label).
 // =================================================================================
 const UI_ICON_PATHS = {
+    odznaka: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM12 8.5l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z', // 0.19.1a (makieta 42)
     rynek: 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6',
     bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z',
     panstwo: 'M4 21h16M6 21V11M18 21V11M10 21v-6h4v6M3 11h18L12 4z',

@@ -255,6 +255,7 @@ function getLobbyProgramFit(target) {
         const dir = !move ? 0 : move[2] === 'set' ? Math.sign(move[1] - (Number(society.laws[target.law]) || 0)) : Math.sign(move[1]);
         return sum + w * dir * target.dir;
     }, 0));
+    if (target.kind === 'ministry' && target.key === 'police') return Math.sign(getPoliceProgramLevel() - getMinistry('defense').police);
     if (target.kind === 'ministry') return target.ministry === 'infra' ? Math.sign(getProgramParties().reduce((s, [id, w]) => s + w * (MINISTRIES.infra.program[id] || 0), 0)) : Math.sign(getDefenseProgramLevel() - getMinistry('defense').level);
     return 0;
 }
@@ -265,12 +266,13 @@ function getLobbyChance(target) {
 }
 function isLobbyTargetValid(target) {
     if (target.kind === 'law') { const law = SOCIAL_LAWS[target.law], to = (Number(society.laws[target.law]) || 0) + target.dir; return Boolean(law) && Math.abs(target.dir) === 1 && to >= 0 && to < law.levels.length; }
-    if (target.kind === 'ministry') return Boolean(MINISTRIES[target.ministry]) && getMinistry(target.ministry).level < 4;
+    if (target.kind === 'ministry') return Boolean(MINISTRIES[target.ministry]) && getMinistry(target.ministry)[target.key || 'level'] < 4;
     if (target.kind === 'plan') return getMinistry('infra').plan.some(p => p.type === target.type);
     return false;
 }
 function describeLobbyTarget(t) {
     if (t.kind === 'law') return `${SOCIAL_LAWS[t.law].name}: ${SOCIAL_LAWS[t.law].sectorPolicy ? (t.dir > 0 ? 'włączyć' : 'wyłączyć') : t.dir > 0 ? 'wyżej' : 'niżej'}`;
+    if (t.kind === 'ministry' && t.key === 'police') return `${MINISTRIES.defense.name}: policja +1`;
     if (t.kind === 'ministry') return `${MINISTRIES[t.ministry].name}: ${MINISTRIES[t.ministry].policy.toLowerCase()} +1`;
     return `Plan inwestycji: ${INFRA_TYPES[t.type].name} wcześniej`;
 }
@@ -305,7 +307,7 @@ function payLobbyQuarter(c) {
 function stopLobby(id) { const st = getLobbyState(); st.campaigns = st.campaigns.filter(c => c.id !== id); }
 function applyLobbySuccess(target, by) {
     if (target.kind === 'law') society.lobbyBoosts = [...(society.lobbyBoosts || []), { law: target.law, dir: target.dir, by }];
-    else if (target.kind === 'ministry') setMinistryLevel(target.ministry, 1, 'lobbing');
+    else if (target.kind === 'ministry') setMinistryLevel(target.ministry, 1, 'lobbing', target.key || 'level');
     else { const plan = getMinistry('infra').plan, item = plan.find(p => p.type === target.type); if (item) { plan.splice(plan.indexOf(item), 1); item.q = macro.quarter + 1; plan.unshift(item); } }
 }
 function processLobbyQuarterly() {
