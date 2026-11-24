@@ -2052,7 +2052,7 @@ const SUBSECTOR_START_ASSIGNMENTS = {
     SLS: ['Żywność', 'Rolnictwo'],                 // Słodki Spichlerz
     GRT: ['Transport i logistyka', 'Morski'],      // 0.17 S4: GrubyTransport
     CFL: ['Transport i logistyka', 'Lotnictwo'],   // CargoFLY
-    PKC: ['Transport i logistyka', 'Lądowy'],      // PKP Cargo
+    PKC: ['Transport i logistyka', 'Lądowy'],      // PolKolej Cargo
     TIR: ['Transport i logistyka', 'Lądowy'],      // Tir-Pol Spedycja
     KWM: ['Przemysł', 'Wydobycie'],                // 0.17.3: Kopalnie Węgla
     STM: ['Przemysł', 'Stocznie'],                 // Stocznia Morska (0.18.1 P1: dawniej Przemysł ciężki)

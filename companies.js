@@ -1695,7 +1695,7 @@ const initialStocks = [
     },
     
     {
-        name: 'Uniwersytet Gdański', price: 110.00, volatilityFactor: 0.6, symbol: 'UnG', exchange: 'SILVER',
+        name: 'Uniwersytet Nadmorski', price: 110.00, volatilityFactor: 0.6, symbol: 'UnG', exchange: 'SILVER',
         totalShares: 35000, maxShares: 35000, sharesHeld: 0, sector: ['Badania'],
         financialHealth: 1, lastReport: 'neutral', isStateOwned: false, stateOwnershipPct: 0,
         assetType: 'ResearchInstitute',
@@ -1974,7 +1974,7 @@ const initialStocks = [
         // --- KONIEC POPRAWEK ---
     },
     {
-    name: 'Energa', price: 90.00, volatilityFactor: 0.6, symbol: 'ENG', exchange: 'SILVER', totalShares: 55000, maxShares: 65000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
+    name: 'Energix Pomorze', price: 90.00, volatilityFactor: 0.6, symbol: 'ENG', exchange: 'SILVER', totalShares: 55000, maxShares: 65000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
         assets: 0,          // Aktywa (majątek firmy)
         liabilities: 0,     // Pasywa (głównie zadłużenie)
         shareCapital: 0,    // Kapitał zakładowy (wartość nominalna akcji)
@@ -1987,7 +1987,7 @@ const initialStocks = [
     cash: 0 
     },
     {
-    name: 'Tauron', price: 85.00, volatilityFactor: 0.7, symbol: 'TRN', exchange: 'SILVER', totalShares: 60000, maxShares: 70000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
+    name: 'Taurus Energia', price: 85.00, volatilityFactor: 0.7, symbol: 'TRN', exchange: 'SILVER', totalShares: 60000, maxShares: 70000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
         assets: 0,          // Aktywa (majątek firmy)
         liabilities: 0,     // Pasywa (głównie zadłużenie)
         shareCapital: 0,    // Kapitał zakładowy (wartość nominalna akcji)
@@ -2242,7 +2242,7 @@ const initialStocks = [
     cash: 0
     },
     {
-    name: 'PKP Cargo', price: 18.00, volatilityFactor: 1.0, symbol: 'PKC', exchange: 'JUNK', totalShares: 50000, maxShares: 50000, sharesHeld: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
+    name: 'PolKolej Cargo', price: 18.00, volatilityFactor: 1.0, symbol: 'PKC', exchange: 'JUNK', totalShares: 50000, maxShares: 50000, sharesHeld: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
         assets: 0, liabilities: 0, shareCapital: 0, retainedEarnings: 0
     },
     quarterlyEarnings: 0,
@@ -6528,7 +6528,7 @@ const INSTITUTE_COMPETITION_QUARTER_CHANCE = 1 / 6; // średnio raz na 1,5 roku 
 const INSTITUTE_DESCRIPTIONS = {
     GUM: 'GUM Med Research to instytut badań medycznych przy uczelni medycznej w Gdańsku. Prowadzi badania kliniczne na zlecenie spółek farmaceutycznych i biotechnologicznych, a z patentów sprzedaje licencje. Zarabia na grantach oraz na opłatach licencyjnych od technologii wdrażanych na rynku, więc rośnie razem z innowacyjnością całej gospodarki.',
     IBS: 'Instytut Badań Stosowanych przenosi wyniki nauki do przemysłu: projektuje prototypy, testuje materiały i certyfikuje rozwiązania dla spółek produkcyjnych i energetycznych. Przychody to zlecenia badawcze, granty i licencje od technologii, które spółki odblokowują na rynku. Spokojny, mało zmienny walor dla cierpliwych inwestorów.',
-    UnG: 'Uniwersytet Gdański — spółka celowa uczelni, która komercjalizuje badania wydziałów: od chemii i biologii po informatykę. Utrzymuje się z grantów, programów badawczych i licencji na technologie wykorzystywane przez spółki giełdowe. Wycena zależy od tego, jak dużo nowych technologii pojawia się na rynku.'
+    UnG: 'Uniwersytet Nadmorski — spółka celowa uczelni, która komercjalizuje badania wydziałów: od chemii i biologii po informatykę. Utrzymuje się z grantów, programów badawczych i licencji na technologie wykorzystywane przez spółki giełdowe. Wycena zależy od tego, jak dużo nowych technologii pojawia się na rynku.'
 };
 
 /** Liczba technologii odblokowanych na całym rynku (podstawa licencji instytutów). */
