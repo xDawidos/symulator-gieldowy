@@ -1286,6 +1286,8 @@ function runStockTick(skipUi, speedMultiplier, tickSteps) {
         displayEtfs();
         displayPortfolio();
         displayFundPanel();
+        updateTopbarKPIs(); // 0.19.1a E7: NAV w nagłówku po każdym ticku ceny (rysowanie i tak najwyżej raz na klatkę)
+        if (openStockDrawerSymbol) updateDrawerImpact(openStockDrawerSymbol); // E7: „Wartość ~…” w otwartej szufladzie z bieżącym kursem
         displayMarketIndexes();
         displayInvestmentPool();
         updateCityModalContent(); // Aktualizacja okna miasta (tylko gdy otwarte)
