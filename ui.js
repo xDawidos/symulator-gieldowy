@@ -4162,7 +4162,7 @@ function pushNews(text, symbol = null) {
 function makeNewsElement(entry) {
     const el = document.createElement('span');
     el.className = 'news-entry';
-    el.innerHTML = `<span class="news-item${entry.symbol ? ' clickable' : ''}"${entry.symbol ? ` onclick="openDescriptionModal('${entry.symbol}')"` : ''}>${escapeHtml(entry.text)}</span><span class="news-sep">•</span>`;
+    el.innerHTML = `<span class="news-item${entry.symbol ? ' clickable' : ''}"${entry.symbol ? ` onclick="openDescriptionModal('${entry.symbol}')"` : ''}>${iconText(entry.text)}</span><span class="news-sep">•</span>`;
     return el;
 }
 
@@ -5785,7 +5785,7 @@ function closeInteractionModal() {
 }
 
 function openBankIPOOfferModal(message) {
-    pushNotification('🏦 Oferta IPO banku dla funduszu', () => showBankIPOOfferModal(message), () => Boolean(currentBankIPOOffer));
+    pushNotification('Oferta IPO banku dla funduszu', () => showBankIPOOfferModal(message), () => Boolean(currentBankIPOOffer));
 }
 
 function showBankIPOOfferModal(message) {
@@ -7489,7 +7489,7 @@ function renderCvPanel() {
     const CV_TYPE_LABELS = { promotion: 'awanse', demotion: 'degradacje', training: 'szkolenia', milestone: 'kamienie milowe', compliance: 'kontrole' };
     const older = Object.entries(playerProfile?.cvCounts || {}).filter(([, n]) => n > 0); // 0.18.8 D1: starsze wpisy CV jako liczniki
     const history = (playerProfile?.cv || []).slice(-8).reverse()
-        .map(entry => `<li class="cv-entry-${entry.type}">${escapeHtml(entry.text)}</li>`).join('')
+        .map(entry => `<li class="cv-entry-${entry.type}">${iconText(entry.text)}</li>`).join('')
         + (older.length ? `<li class="fund-muted">Starsze wpisy: ${older.map(([t, n]) => `${CV_TYPE_LABELS[t] || t} ${n}`).join(', ')}. Podsumowania dekad: Ranking → Historia.</li>` : '');
 
     const cards = trainings.map(id => {
@@ -7975,7 +7975,7 @@ function renderTeamedUp() {
             <span class="net-avatar" aria-hidden="true">${escapeHtml(initials(name.replace(/^\P{L}+/u, '')))}</span>
             <span class="te-contact-main"><span class="te-contact-top"><strong>${escapeHtml(name)}</strong><span class="te-time">${formatMailTime(m.at)}</span></span>
             <span class="te-role">${coworker ? 'Współpracownik' : m.action?.type === 'decade' ? 'Firma informacyjna' : 'Zarząd'}</span>
-            <span class="te-snippet">${escapeHtml(m.subject)} — ${escapeHtml(m.body.slice(0, 70))}</span></span>${m.read ? '' : '<span class="te-dot" role="img" aria-label="Nieprzeczytana"></span>'}</div>`; }).join('') : '<p class="fund-muted mail-empty">Brak wiadomości od szefostwa i współpracowników.</p>'}</div>
+            <span class="te-snippet">${iconText(m.subject)} — ${escapeHtml(stripEmoji(m.body.slice(0, 70)))}</span></span>${m.read ? '' : '<span class="te-dot" role="img" aria-label="Nieprzeczytana"></span>'}</div>`; }).join('') : '<p class="fund-muted mail-empty">Brak wiadomości od szefostwa i współpracowników.</p>'}</div>
         ${selected ? `<div class="te-chat">${renderMailPreview(selected)}</div>` : '<div class="te-chat te-chat-empty"><p class="fund-muted">Wybierz rozmowę z listy.</p></div>'}`;
 }
 
@@ -8042,7 +8042,7 @@ function renderMailbox() {
             <div class="mail-row ${message.read ? '' : 'unread'} ${message.id === mailView.selectedId ? 'selected' : ''}" role="button" tabindex="0" aria-current="${message.id === mailView.selectedId ? 'true' : 'false'}" onclick="selectMail(${message.id})">
                 <button class="mail-star ${message.starred ? 'on' : ''}" onclick="event.stopPropagation(); mailAction(toggleMailStar, ${message.id})" aria-label="Gwiazdka">${message.starred ? '★' : '☆'}</button>
                 <span class="mail-from">${escapeHtml(getMailSenderName(message.sender))}</span>
-                <span class="mail-subject">${message.importance >= 3 ? `${uiIcon('alert', 14)} ` : ''}${message.isSpam ? '<span class="mail-tag">Reklama</span> ' : ''}${escapeHtml(message.subject)}
+                <span class="mail-subject">${message.importance >= 3 ? `${uiIcon('alert', 14)} ` : ''}${message.isSpam ? '<span class="mail-tag">Reklama</span> ' : ''}${iconText(message.subject)}
                     <span class="mail-snippet"> — ${escapeHtml(message.body.slice(0, 80))}</span></span>
                 <span class="mail-time">${formatMailTime(message.at)}</span>
             </div>`).join('') : renderEmptyState({ icon: 'poczta', title: 'Brak wiadomości w tym folderze.', text: 'Wiadomości od zarządu, klientów i z prenumerat przychodzą w czasie gry.' })}`; // 0.18.6 O2
@@ -8095,9 +8095,9 @@ function renderMailBody(body) {
     if (typeof body === 'string' && body.trim().startsWith('• ')) {
         const raw = body.trim();
         const items = raw.split(/\s{2,}•\s+|\n•\s+/).map(it => it.replace(/^•\s*/, '').trim()).filter(Boolean);
-        return `<ul class="list-plain mail-digest">${items.map(item => `<li><span class="mail-bullet">•</span> ${escapeHtml(item)}</li>`).join('')}</ul>`;
+        return `<ul class="list-plain mail-digest">${items.map(item => `<li><span class="mail-bullet">•</span> ${iconText(item)}</li>`).join('')}</ul>`;
     }
-    return `<p>${escapeHtml(body)}</p>`;
+    return `<p>${iconText(body)}</p>`;
 }
 
 function renderMailPreview(message) {
@@ -8180,7 +8180,7 @@ function renderMailPreview(message) {
     if (message.action?.type === 'decade' && typeof getDecadeReport === 'function' && getDecadeReport(message.action.n)) return renderDecadeArticle(getDecadeReport(message.action.n)); // 0.18.8 D6 (makieta 23 §3)
     return `
         <article class="mail-message">
-            <h3>${escapeHtml(message.subject)}</h3>
+            <h3>${iconText(message.subject)}</h3>
             <p class="fund-muted">Od: ${escapeHtml(getMailSenderName(message.sender))} · ${formatMailTime(message.at)}${message.isSpam ? ' · reklama' : ''}</p>
             ${renderMailBody(message.body)}
             ${action}
@@ -8750,7 +8750,7 @@ function updateStateModalContent() {
     } else {
         const entries = eventLog.filter(entry => entry.category === 'state').slice(0, 15);
         body.innerHTML = `<p class="bank-lead">Rzeczywiste działania państwa w tej grze (z dziennika zdarzeń).</p>
-            <ul class="ju-tape list-plain">${entries.map(entry => `<li>${escapeHtml(entry.text)}</li>`).join('') || '<li class="text-muted">Brak działań państwa.</li>'}</ul>`;
+            <ul class="ju-tape list-plain">${entries.map(entry => `<li>${iconText(entry.text)}</li>`).join('') || '<li class="text-muted">Brak działań państwa.</li>'}</ul>`;
     }
 }
 

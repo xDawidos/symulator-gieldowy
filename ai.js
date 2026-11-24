@@ -2440,14 +2440,16 @@ function getRelation(id) {
     return Number(botRelations.values?.[id]) || 0;
 }
 
-function getRelationMood(value) {
-    if (value <= -70) return { label: 'wróg', icon: '😡', cls: 'text-down' };
-    if (value <= RELATION_HOSTILE) return { label: 'nieprzychylny', icon: '😠', cls: 'text-down' };
-    if (value < -10) return { label: 'chłodny', icon: '😒', cls: 'text-muted' };
-    if (value <= 10) return { label: 'neutralny', icon: '😐', cls: 'text-muted' };
-    if (value < RELATION_FRIENDLY) return { label: 'życzliwy', icon: '🙂', cls: 'text-info' };
-    if (value < 70) return { label: 'przyjazny', icon: '😊', cls: 'text-up' };
-    return { label: 'sojusznik', icon: '🤝', cls: 'text-up' };
+function getRelationMood(value) { // 0.19.1a E4: ikona SVG i słowo zamiast buźki
+    const m = value <= -70 ? { label: 'wróg', icon: 'blokada', cls: 'text-down' }
+        : value <= RELATION_HOSTILE ? { label: 'nieprzychylny', icon: 'alert', cls: 'text-down' }
+        : value < -10 ? { label: 'chłodny', icon: 'spadek', cls: 'text-muted' }
+        : value <= 10 ? { label: 'neutralny', icon: 'info', cls: 'text-muted' }
+        : value < RELATION_FRIENDLY ? { label: 'życzliwy', icon: 'wzrost', cls: 'text-info' }
+        : value < 70 ? { label: 'przyjazny', icon: 'serce', cls: 'text-up' }
+        : { label: 'sojusznik', icon: 'umowa', cls: 'text-up' };
+    m.icon = typeof uiIcon === 'function' ? uiIcon(m.icon, 14) : '';
+    return m;
 }
 
 /** Zmiana relacji z wpisem do historii. */
@@ -2749,7 +2751,7 @@ function renderCorporationFirm() {
     const hierarchy = positions.map(position => {
         const people = [
             ...(playerProfile.positionId === position.id ? [`<strong>${escapeHtml(playerProfile.name)} (Ty)</strong>`] : []),
-            ...corporation.managers.filter(m => m.positionId === position.id).map(m => `${getRelationMood(getRelation(m.id)).icon} ${escapeHtml(m.name)}`)
+            ...corporation.managers.filter(m => m.positionId === position.id).map(m => { const md = getRelationMood(getRelation(m.id)); return `<span title="${md.label}">${md.icon}<span class="sr-only">${md.label}: </span>${escapeHtml(m.name)}</span>`; })
         ];
         return `<div class="firm-level ${playerProfile.positionId === position.id ? 'mine' : ''}"><span class="firm-level-name">${escapeHtml(position.name)}</span><span>${people.join(' · ') || '<span class="text-muted">—</span>'}</span></div>`;
     }).join('');
