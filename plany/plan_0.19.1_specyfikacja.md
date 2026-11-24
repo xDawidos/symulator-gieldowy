@@ -14,6 +14,13 @@ Uzupełnia `plan_0.19.md` (sekcja 0.19.1: P0–P6, S1–S3, P5a, P5b, decyzje z 
 | U4 | Handel emisjami (odłożony z 0.18.8 H1) wchodzi do 0.19.1a jako **krajowy ETS w postaci ustawy**. Limit emisji maleje co rok, cena uprawnień rośnie przy przekroczeniu, stare bloki węglowe przechodzą na gaz albo OZE. Handel uprawnieniami między krajami trafia do 0.19.4 | A3 |
 | U5 | Nowe urzędy (P5): **trzy, czyli Zdrowia, Nauki i Obrony** (oprócz Infrastruktury z P5a) | A2, B3 |
 | U6 | Błędy z gry zgłoszone 2026-11-24 (10 pozycji) poprawić w tej wersji | AP |
+| U7 | Bezpieczeństwo liczy też policję: **Ministerstwo Obrony i Bezpieczeństwa** (obrona i policja; w 0.19.2 policja w miastach) | A2 |
+| U8 | Ministerstwa mają **własne budżety**, mogą proponować **upaństwowienie** strategicznych spółek i tworzyć **programy finansowania** nowych spółek sektora (z regulacją) | A10 |
+| U9 | **Czarny rynek uprawnień do emisji:** lewe prawa zwiększają ich łączną ilość w obiegu | A11 |
+| U10 | **Szara strefa na walnym:** ukrywanie wydatków, lewe uprawnienia, przekupstwo audytora, zatajanie pracowników na czarno w ESG, ukrywanie danych; robią to spółki same albo gracz; planowanie może dodać kilka mechanik | A12 |
+| U11 | Przyjęte propozycje: **prezesi z nadania partii**, **lobbing botów obniża G** | A13, A14 |
+| U12 | Przyjęte do 0.19.1b: **nierówności (Gini)** i **nauka zasila startupy**; do 0.19.2: **wybory samorządowe** | B1, B2, notatka 0.19.2 |
+| U13 | Nowa wersja **Nauka 2** (system badań, łańcuchy i dobra kat. 3–4, nowe sektory po eurece, linie fabularne, superprojekty) — szkic w `plan_nauka_2.md` | osobna wersja |
 
 ## AP. Poprawki z gry (zgłoszenie użytkownika 2026-11-24)
 
@@ -86,16 +93,53 @@ Pierwsza część 0.19.1a, przed A0: baza A0 mierzy już grę po poprawkach. Ka�
 - **Program ekonomiczny** (`RULING_PARTIES[id].econ`): `sectors` (± premia wyceny 1–2% dla sektorów lubianych i nielubianych, liczona względem średniej, więc **średnia zero** dla rynku), `bank` (−1, 0, +1: przesunięcie celu stopy banku centralnego o ±0,25 pp w decyzji banku), `trade` (`free`, `mixed`, `protect`, `autarky`). W 0.19.1a ten ostatni parametr jest tylko zapisywany i pokazywany. Doktryny handlowe czyta 0.19.4.
 - **Dzisiejsze ruchy partii** w `PARTY_PROGRAMS` zostają (nowe typy dostają własne listy). Ruchy `infrastructure` i obrona przechodzą na ministrów (A2).
 
-### Urzędy: Ministerstwo Infrastruktury (P5a) i Ministerstwo Obrony (A2, U5)
+### Urzędy: Ministerstwo Infrastruktury (P5a) i Ministerstwo Obrony i Bezpieczeństwa (A2, U5, U7)
 
 Wspólny wzór `MINISTRIES` (`ministries.js`, nowy plik bez DOM). Ministerstwo ma `level` 0–4, `minister` (nazwisko z generatora, partia rządząca albo koalicjant), `lastChange`, `plan[]` i `lobby`. Co kwartał minister może zmienić poziom o 1 według programu partii. Reguła stanu działa najwyżej raz na rok. Ustawa znika z listy ustaw i staje się „polityką ministerstwa” (grupa „Polityki ministerstw” w makiecie 31).
 
 | Ministerstwo | Poziomy | Program | Reguła stanu | Budżet i skutki |
 |---|---|---|---|---|
 | **Infrastruktury** | `INFRA_LEVELS` bez zmian (start 2) | ruchy `infrastructure` z dzisiejszych programów (centrum i populiści +1, liberałowie −1, technokraci +1) | przepustowość któregoś trybu < 0,85 → +1 | jak `plan_0.19.md` P5a: udział wpływów + raty; **plan inwestycji na 4 kw.** (z `pickInfraType`, ogłoszenia z planu); deficyt skarbu 2 kw. → minus jedna pozycja planu |
-| **Obrony** (MON) | udział wpływów 1,5 / 2,0 / 2,5 / 3,0 / 3,5% (start według partii rządzącej: dzisiejsze `defenseShare` 0,015–0,035 to poziomy 0–4) | liberałowie 1, centrum 3, populiści 1, socjaldemokraci 0, technokraci 2, Zieloni 0, libertarianie 1, komuniści 3, anarchiści 0 | szok geopolityczny (`noteGeopoliticalShock`) → +1 na 4–8 kw. zamiast dzisiejszego ×1,5 | `settleDefenseBudget` czyta poziom ministerstwa zamiast `defenseShare` partii; **plan zamówień** (3 największe zamówienia kwartału ze spółką i kwotą); kontrakty MON z przychylności (`settlePoliticalFavor`) bez zmian |
+| **Obrony i Bezpieczeństwa** (MOiB, zmiana użytkownika U7) | udział wpływów na obronę 1,5 / 2,0 / 2,5 / 3,0 / 3,5% (start według partii rządzącej: dzisiejsze `defenseShare` 0,015–0,035 to poziomy 0–4) oraz **finansowanie policji** (dziś Policja dostaje budżet w pętli instytucji, `state.js:1821–1824`) | liberałowie 1, centrum 3, populiści 1, socjaldemokraci 0, technokraci 2, Zieloni 0, libertarianie 1, komuniści 3, anarchiści 0; policja: centrum, populiści i komuniści +1, libertarianie i anarchiści −1 | szok geopolityczny (`noteGeopoliticalShock`) → obrona +1 na 4–8 kw. zamiast dzisiejszego ×1,5; korupcja ≥ 60 albo mafia aktywna → policja +1 | `settleDefenseBudget` czyta poziom ministerstwa zamiast `defenseShare` partii; budżet policji płynie z ministerstwa (te same kwoty co dziś przy poziomie startowym); **plan zamówień** (3 największe zamówienia kwartału ze spółką i kwotą); bezpieczeństwo (`getHomeSecurityLevel`) dalej z obrony i policji; kontrakty MON z przychylności (`settlePoliticalFavor`) bez zmian. W 0.19.2 policja dzieli budżet na miasta |
 
 Minister podnosi poziom przy lobbingu (A5) z szansą lobbingu. Nepotyzm 3 (A6) pokazuje plan obu ministerstw kwartał wcześniej.
+
+### Ministerstwa: własne budżety, upaństwowienie i programy sektorowe (A10, U8)
+
+- **Własny budżet:** ministerstwo dostaje co kwartał przydział (udział wpływów według poziomu). Niewydana część przechodzi na następny kwartał, najwyżej do 4 przydziałów, a nadwyżka wraca do skarbu. Przy deficycie skarbu przez 2 kw. przydział spada o 10% (wtedy MI tnie plan jak w P5a). Saldo widać w karcie ministerstwa, a w Budżecie państwa jest jedna linia na ministerstwo.
+- **Upaństwowienie spółki strategicznej** (pomysł użytkownika): ministerstwo może zaproponować wezwanie Skarbu Państwa na spółkę ze swojej dziedziny (MOiB: Obronność; MI: Budowlany, Transport i logistyka; w 0.19.1b Zdrowie: Medycyna). Warunki: partia rządząca ma `nationalization ≥ 1,3`, a spółka jest strategiczna, czyli jest największa w podsektorze albo grozi jej przejęcie przez kapitał zagraniczny (Gigant, wezwanie obcego) albo upadłość (`financialHealth ≤ −3`). Wezwanie do 51% z premią 10–20% płaci budżet ministerstwa plus skarb. Akcjonariusze, w tym gracz, mogą odpowiedzieć na wezwanie. Limit: 1 na ministerstwo na 8 kw. Wezwanie blokuje ustawa antymonopolowa „surowa”, gdy po nim państwo miałoby > 50% sektora. Liberałowie i libertarianie w rządzie robią odwrotnie: prywatyzacja z `PARTY_EVENTS`.
+- **Program finansowania nowych spółek sektora** (pomysł użytkownika, ocena planowania: ma sens, jeśli są limity): ministerstwo ogłasza program na 8 kw. dla sektora ze swojej dziedziny (MOiB: Obronność i cyberbezpieczeństwo; MI: Budowlany i Transport; Zdrowie i Nauka w 0.19.1b). Skutek: startupy tego sektora w Inkubatorze mają szansę sukcesu +10 pp i dotację 10–20% rundy, a debiut z sektora jest 1,5 × częstszy. **Regulacja:** najwyżej 1 program na ministerstwo, koszt ≤ 15% budżetu ministerstwa, istniejący limit udziału sektora na giełdzie 40% (`sectorShareCap`) obowiązuje, a startup z dotacją nie może przez 4 kw. po debiucie przejść do spółki gracza (antynadużycie).
+
+### Czarny rynek uprawnień do emisji (A11, U9)
+
+- Przy ETS ≥ 1 spółka emitująca może kupić **lewe uprawnienia** za 40% ceny rynkowej. Pokrywają one jej koszt, ale nie zmniejszają emisji, więc **łączna liczba uprawnień w obiegu rośnie** (`society.ets.fake`). Zanieczyszczenie liczy się z prawdziwych emisji, a cena uprawnień z emisji względem limitu powiększonego o lewe uprawnienia (rynek „widzi” więcej uprawnień, więc cena spada dla wszystkich).
+- **Kto kupuje:** boty z cechą `ignorant` albo polityką `exploit`, przy cenie uprawnień > 1% przychodu i słabej kontroli UEiE (poziom ≤ 2), z szansą 5–15% na kwartał. Gracz robi to uchwałą „szarej strefy” na walnym (A12).
+- **Wykrycie:** co kwartał UEiE sprawdza spółki z szansą `checks` (`ENERGY_OFFICE_RULES.checks`, `energy.js:445`) × 1,5. Przy wykryciu kara 3 × wartość lewych uprawnień, ich unieważnienie, ESG G −30 na 8 kw., kurs −8–15% i wpis w Gazecie. Przy UEiE ≥ 4 raz w roku audyt obiegu: lewe uprawnienia powyżej 5% obiegu dają ogólną kontrolę (szansa wykrycia ×2 przez 4 kw.).
+
+### Szara strefa na walnym zgromadzeniu (A12, U10)
+
+Nowa grupa uchwał „Szara strefa” w walnym (tajna: nie trafia do dziennika ani newsów, dopóki jej nie ujawnią). Gracz ma do niej dostęp w spółce, którą kontroluje (większość albo kontrola WZA). Boty podejmują te decyzje same (szansa według cech CEO z 0.18.9: `ignorant` × 2, `etyk` × 0; polityki `exploit`; presji gotówki; spadków kursu). Każda spółka ma **licznik ryzyka** `stock.shady` (0–100), który rośnie z każdą decyzją, a co kwartał spada o 5. Szansa wykrycia na kwartał = `shady` / 400 × skuteczność instytucji (KNF, Policja, UEiE, audytor) + dziennikarze FLESZ 2%.
+
+| Decyzja | Skutek | Kto wykrywa | Kara po ujawnieniu | `shady` |
+|---|---|---|---|---|
+| **Ukrywanie wydatków** | raportowany zysk +5–15% przez 1–4 kw. (koszty przesunięte poza bilans) | audytor przy audycie, KNF | korekta wyniku, kurs −15–30%, kara KNF 1–2% przychodu | +20 |
+| **Lewe uprawnienia do emisji** | jak A11 | UEiE | jak A11 | +15 |
+| **Przekupstwo audytora** | ocena kredytowa +2 stopnie (dziś boty robią to losowo, `listings.js:635`; gracz zleca świadomie u małego audytora) | ujawnienie jak dziś (`listings.js:664`), Policja | jak dziś: kurs, kara, audytor traci licencję; G −30 | +25 |
+| **Zatajanie pracowników na czarno** | szara strefa (`getGreyShare`) nie wchodzi do filaru S w ocenie publicznej ESG | inspekcja pracy (dzisiejsze kontrole szarej strefy), audytor ESG | S −25 i G −20 na 8 kw., kurs −5–10%, kara za szarą strefę jak dziś | +15 |
+| **Ukrywanie złych danych** | zły raport kwartalny ogłoszony 1 kw. później (kurs nie spada od razu) | KNF | kurs −10–20% przy ujawnieniu, a jeśli ktoś sprzedał w tym czasie akcje: podejrzenie insider tradingu (gracz: podejrzliwość +30) | +20 |
+| *propozycja planowania:* **Zmowa przetargowa** | spółka budowlana umawia się z inną na wyższą cenę oferty w przetargu państwa (+10% marży kontraktu) | urząd przez ustawę antymonopolową (szansa ×1,5 przy „surowej”) | kara 3% przychodu, zakaz przetargów państwa na 8 kw. | +20 |
+| *propozycja planowania:* **Transfer zysków za granicę** | CIT spółki −3 pp przez spółkę zależną za granicą (gdy ją ma) | skarbówka (KNF + Policja), rząd liberałów mniej uważny | zaległy podatek × 2, G −15 | +10 |
+
+- **Gracz:** każda jego decyzja dodaje też podejrzliwość (`getRecord('player').suspicion`, +5–15) i przy wykryciu kosztuje zaufanie funduszu (−3–8). Spółka z ujawnioną aferą dostaje w karcie wpis „afera: …” na 8 kw.
+- **Limity:** ≤ 2 decyzje szarej strefy na spółkę na rok. W serii afery w 3–8% spółek na rok.
+
+### Prezesi z nadania partii (A13, U11)
+
+Po zmianie władzy każda spółka państwowa z szansą 50% dostaje nowego prezesa (wpis „karuzela kadrowa”, jak dziś zdarzenie `st_politics`). Cecha nowego CEO zależy od partii: Zieloni → `ekolog`, centrum i komuniści → `konserwatysta`, populiści → `ignorant` (50%), technokraci → `etyk` i +10% tempa badań, liberałowie i libertarianie → bez cechy, ale +20% szansy prywatyzacji. Cechy działają jak w 0.18.9 G3. Zmiana prezesa daje kurs ±2% (rynek ocenia cechę).
+
+### Lobbing botów obniża G (A14, U11)
+
+Duże spółki (top 10% kapitalizacji) prowadzą kampanie lobbingu za swoimi politykami sektorowymi (propozycja PP1 przyjęta): 1 kampania na sektor naraz. Gracz widzi je w karcie ustawy („Chcą zmiany: …”). Aktywna kampania obniża filar G spółki o 5, a sponsoring partii o 10. Dziennikarze ujawniają kampanię z szansą 10% na kwartał: kurs −3–6% i G −15 na 4 kw.
 
 ### Handel emisjami (A3, U4)
 
@@ -141,7 +185,7 @@ Minister podnosi poziom przy lobbingu (A5) z szansą lobbingu. Nepotyzm 3 (A6) p
 
 | Część | Plan | Zakres | Test i bramka |
 |---|---|---|---|
-| **A0** | P0 | **Baza:** seria 24 × 6,5 roku i 10 × 20 lat na `zmiany-AI` (882467f). GIG, marże, czas kroku, zanieczyszczenie, wybory (udział kwartałów u władzy według partii, reelekcja, koalicje), `defenseShare`, poziom infrastruktury. Sonda `politics` w `tests/przebiegi.html` | raport `raporty/diagnoza_polityka_0.19.1a.md`; liczby bazowe do bramek A10 |
+| **A0** | P0 | **Baza:** seria 24 × 6,5 roku i 10 × 20 lat na `zmiany-AI` (882467f). GIG, marże, czas kroku, zanieczyszczenie, wybory (udział kwartałów u władzy według partii, reelekcja, koalicje), `defenseShare`, poziom infrastruktury. Sonda `politics` w `tests/przebiegi.html` | raport `raporty/diagnoza_polityka_0.19.1a.md`; liczby bazowe do bramek AK |
 | **A1** | P2 | Partie: 6 miejsc, pula 9 typów, `macro.election.parties`, `CLASS_VOTE` jako obiekt, wejście i wyjście, program ekonomiczny (`econ`: sektory ze średnią zero, bank, handel). Migracja: 4 miejsca → 6 (dodaje `tech` i `green` albo `libert`), darowizny według `id` | testy: start ma 6 partii; wyjście po 2 wyborach < 5% (nie z rządu, nie rdzeń); wejście komunistów przy bezrobociu ≥ 10%; średni wpływ `econ.sectors` na rynek 0 ± 0,1%; seria: udział kwartałów u władzy liberałów, centrum i populistów ±8 pp od A0, reelekcja ±5 pp |
 | **A2** | P5, P5a | `ministries.js`: Ministerstwo Infrastruktury (P5a z planu: poziom, plan na 4 kw., reguła 0,85, cięcie przy deficycie) i Obrony (poziomy udziału, reguła szoku, plan zamówień). `infrastructure` i obrona wypadają z ruchów partii i przechodzą do ministrów. Migracja: `society.laws.infrastructure` → `society.ministries.infra.level`, `defenseShare` partii → `ministries.defense.level` | testy: bez zmiany partii poziom infrastruktury w serii ±0,3 od A0 i udział obronny ±0,002; reguła 0,85 najwyżej raz na rok; plan ≤ 4 pozycje i zgodny z ogłoszonymi projektami; szok → MON +1 na 4–8 kw.; GIG i marże ±0,3 pp |
 | **A3** | (0.18.8 H1) | ETS: ustawa, limit, cena, koszt w pętli opłaty klimatycznej, fundusz, konwersja bloków, ruchy partii, reakcja na presję | testy: cena rośnie przy emisjach > limitu; koszt 0 przy emisjach ≤ części darmowej; konwersja po 4 kw. > 1,5%; saldo budżetu bez zmian; seria 20 lat: zanieczyszczenie 55–65 w grach z ETS ≥ 1 przez ≥ 8 lat, średnia ≤ 66; marże 0 ± 0,3 pp |
@@ -151,17 +195,24 @@ Minister podnosi poziom przy lobbingu (A5) z szansą lobbingu. Nepotyzm 3 (A6) p
 | **A7** | P2 | `PARTY_EVENTS` (54) i wspólny limit 3 maili na kwartał | testy: każdy typ ma 6 wydarzeń (4 + 2); w serii ≤ 3 maile polityczne na kwartał w 100% kwartałów; GIG ±0,3 pp |
 | **A8** | decyzja 4, U2 | Kraje obce: `pol` (econ, budget, 3 partie, kadencja, stance), `COUNTRY_POLITICS`, skutki dla premii, stopy, obronności i biletów | testy: CN bez wyborów; wymiana rządu częstsza przy `econ` < 0; średni wpływ programów na premię krajów 0 ± 0,2 pp; czas ≤ 3 ms/kw. przy 10 krajach |
 | **A9** | P1 | `FOREIGN_POLITICAL_EVENTS` (12) z limitami | testy: ≤ 1 na kraj na rok, ≤ 2 na kwartał; mail tylko posiadaczowi; nacjonalizacja wypłaca posiadaczom gotówkę; GIG ±0,3 pp |
-| **A10** | P6 | Reszta UI według makiet 37–42, Akademia (hasła: partie, lobbing, nepotyzm, ETS, ministerstwa, polityka krajów), zapis v27, kontrola i raport `raporty/kontrola_0.19.1a.md`, wiersz w mapie | bramki niżej |
+| **A10** | P5, U8 | Budżety ministerstw (przydział, przeniesienie, linie budżetu), upaństwowienie spółek strategicznych, programy finansowania sektora | testy: przeniesienie ≤ 4 przydziały; wezwanie tylko przy warunkach i ≤ 1 na 8 kw.; blokada antymonopolowa; program podnosi szansę startupów o 10 pp i nie łamie limitu 40%; seria: 0–3 upaństwowienia na 20 lat, GIG ±0,3 pp |
+| **A11** | U9 | Czarny rynek uprawnień: zakup, wpływ na cenę i obieg, wykrycie przez UEiE, kary | testy: lewe uprawnienia zwiększają obieg i obniżają cenę; zanieczyszczenie z prawdziwych emisji; wykrycie z karą 3 ×; seria: lewe ≤ 10% obiegu przy UEiE ≥ 3, zanieczyszczenie dalej w bramce A3 |
+| **A12** | U10 | Szara strefa na walnym: 5 decyzji użytkownika + 2 propozycje planowania, licznik `shady`, wykrycie, kary, decyzje botów | testy: każda decyzja daje opisany skutek i `shady`; tajność (brak wpisu do ujawnienia); wykrycie rośnie z `shady` i instytucjami; `etyk` nigdy nie decyduje; seria: afery w 3–8% spółek na rok, marże 0 ± 0,3 pp |
+| **A13** | U11 | Prezesi z nadania partii | test: po zmianie władzy ≈ 50% spółek państwowych ma nowego CEO z cechą partii; seria: rozkład cech CEO ogółem ±2 pp od 0.18.9 |
+| **A14** | U11, PP1 | Lobbing botów i jego wpływ na G | testy: ≤ 1 kampania na sektor; kampania −5 G, ujawnienie −15 G i kurs; seria: rozkład ocen ESG w widełkach 0.18.9 G11 |
+| **AK** | P6 | Reszta UI według makiet 37–42 i 45–46, Akademia (hasła: partie, lobbing, nepotyzm, ETS, ministerstwa, polityka krajów), zapis v27, kontrola i raport `raporty/kontrola_0.19.1a.md`, wiersz w mapie | bramki niżej |
 
-**Kolejność:** AP (E1–E10) → A0 → A1 → A2 → A3 → A4 → A5 → A6 → A7 → A8 → A9 → A10. Partie idą pierwsze, bo ich programy czytają ministrowie, ETS, lobbing i wydarzenia. A4 idzie po A2–A3, bo karta pokazuje ETS i polityki ministerstw. Commit po każdej części, a w A6 po każdym poziomie.
+**Kolejność:** AP (E1–E10) → A0 → A1 → A2 → A10 → A3 → A11 → A4 → A5 → A14 → A6 → A7 → A13 → A12 → A8 → A9 → AK. Partie idą pierwsze, bo ich programy czytają ministrowie, ETS, lobbing i wydarzenia. Budżety ministerstw (A10) zaraz po A2, a czarny rynek (A11) zaraz po ETS. A4 idzie po A2, A10, A3 i A11, bo karta pokazuje ETS i polityki ministerstw. Szara strefa (A12) po prezesach (A13), bo decyzje botów zależą od cech CEO. Commit po każdej części, a w A6 po każdym poziomie.
 
 **Pliki:** `core.js` (partie, `CLASS_VOTE`, programy, ustawy `emissionTrading`, `SECTOR_POLICIES`, sponsoring, wydarzenia partii, limit maili), `ministries.js` (nowy: ministerstwa, plan, lobbing), `infrastructure.js` (poziom z ministerstwa, plan inwestycji), `security.js` (udział z MON, kraje obce od partii), `energy.js` (ETS, konwersja bloków), `countries.js` i `countries_data.js` (`pol`, `COUNTRY_POLITICS`, wydarzenia), `player.js` (nepotyzm 2–4), `ui.js`, `countries_ui.js`, `energy_ui.js`, `style.css` (karty, panel polityczny), `learning.js` (Akademia), `main.js` (zapis v27, migracje), `index.html` (skrypt `ministries.js`), `img/` (ikony), `tests/tests.js`, `tests/przebiegi.html` (sondy `politics`, `ets`, `foreign`).
 
-**Zapis v27** (`SAVE_FORMAT_VERSION` 26 → 27): `macro.election.parties`, `dropWatch` (liczniki < 5%), `donations` według `id`, `society.ministries.{infra, defense}`, `society.laws.emissionTrading`, `society.ets = { cap, cap0, price, free }`, `society.sectorPolicies`, `stock.power.conversion`, `playerProfile.lobby`, `playerProfile.nepotism = { lastSale, lastSuggest }`, `countryState[id].pol`. **Migracja:** 4 miejsca → 6, `laws.infrastructure` → ministerstwo (pole usunięte), `defenseShare` partii rządzącej → poziom MON, brak `pol` w kraju → stan z profilu przy pierwszym kwartale. Test wczytania zapisu v26 z każdą z 5 dzisiejszych partii u władzy.
+**Zapis v27** (`SAVE_FORMAT_VERSION` 26 → 27): `macro.election.parties`, `dropWatch` (liczniki < 5%), `donations` według `id`, `society.ministries.{infra, defense}` (z `budget`, `program`, `lastNationalization`), `society.laws.emissionTrading`, `society.ets = { cap, cap0, price, free, fake }`, `stock.shady`, `stock.shadyActs[]`, `stock.fakePermits`, `stock.lobby`, `society.sectorPolicies`, `stock.power.conversion`, `playerProfile.lobby`, `playerProfile.nepotism = { lastSale, lastSuggest }`, `countryState[id].pol`. **Migracja:** 4 miejsca → 6, `laws.infrastructure` → ministerstwo (pole usunięte), `defenseShare` partii rządzącej → poziom MON, brak `pol` w kraju → stan z profilu przy pierwszym kwartale. Test wczytania zapisu v26 z każdą z 5 dzisiejszych partii u władzy.
 
-**Czas kroku (szacunek):** A1 ≈ 0 (wybory co kilka lat), A2 < 1 ms, A3 1–2 ms (ta sama pętla co opłata klimatyczna), A5 < 1 ms, A7 < 1 ms, A8 + A9 1–3 ms. Razem ≤ 8 ms/kw.
+**Czas kroku (szacunek):** A1 ≈ 0 (wybory co kilka lat), A2 < 1 ms, A3 1–2 ms (ta sama pętla co opłata klimatyczna), A5 < 1 ms, A7 < 1 ms, A8 + A9 1–3 ms, A10 < 1 ms, A11 i A12 1–2 ms (jedna pętla po spółkach na kwartał dla wykrycia), A13–A14 < 1 ms. Razem ≤ 12 ms/kw.
 
-## Bramki kontroli 0.19.1a (A10)
+**Wielkość:** z dodatkami A10–A14 wersja 0.19.1a jest duża (L–XL). Jeśli kod po A9 przekroczy budżet czasu albo bramki, A12 (szara strefa) można wydzielić jako 0.19.1c przed 0.19.1b. To decyzja dyrygenta z użytkownikiem po kontroli częściowej.
+
+## Bramki kontroli 0.19.1a (AK)
 
 | Kryterium | Widełki |
 |---|---|
@@ -175,6 +226,9 @@ Minister podnosi poziom przy lobbingu (A5) z szansą lobbingu. Nepotyzm 3 (A6) p
 | Zapis | v26 → v27 bez błędów; rozmiar +≤ 3% |
 | Błędy | 0 w 34 grach |
 | Poprawki z gry | E1–E10 z testem, 0 emoji w poczcie, wiadomościach, powiadomieniach i oknie Firma |
+| Szara strefa | afery w 3–8% spółek na rok; lewe uprawnienia ≤ 10% obiegu przy UEiE ≥ 3 |
+| Upaństwowienia | 0–3 na grę 20-letnią |
+| ESG po A12–A14 | rozkład ocen publicznych w widełkach 0.18.9 (A 10–25%, B 30–45%, C 25–40%, D 5–15%) |
 
 ---
 
@@ -189,6 +243,8 @@ Startuje po kontroli 0.19.1a i scaleniu jej do `zmiany-AI`.
   - **zdrowie:** finansowanie Ministerstwa Zdrowia, konsumpcja leków i sprzętu medycznego z łańcucha `health` (bilans z 0.18), liczba szpitali (megaprojekt i spółka SZK, w 0.19.2 szpitale miast), zanieczyszczenie. Skutki: przyrost populacji, wydajność pracy (płace −/+ 1%), popyt Medycyny, czynnik „zdrowie” poziomu życia;
   - **nauka:** finansowanie Ministerstwa Nauki, uczelnie (kampus, spółki Badania), edukacja, technologie spółek. Skutki: podaż specjalistów (`society.shortage`), tempo badań spółek (±10%), czynnik „edukacja i nauka” poziomu życia. W 0.19.2 indeks nauki staje się warunkiem produkcji zaawansowanej kat. 4.
 - **Ministerstwa Zdrowia i Nauki (B3, U5):** ten sam wzór co A2. Poziomy finansowania 0–4 jako udział wpływów, ruchy z programów partii. Reguła stanu: zdrowie < 40 → +1, niedobór specjalistów > 1,1 → +1, najwyżej raz na rok. **Przejmują** udziały „Ochrona zdrowia” i „Oświata” z `SOCIAL_PROGRAMS`. „Wsparcie rodzin” zostaje programem z nadwyżki skarbu. Budżet: wydatek z wpływów (nowe linie w Budżecie państwa), więc państwo ma na co wydawać (zgłoszenie z gry 9.1 pkt 16). Lobbing i nepotyzm 3 działają jak w A2.
+- **Nierówności (B1, U12):** wskaźnik Giniego 0–1 liczony z udziałów 6 klas i ich wag dochodu (`SOCIETY_CLASSES.weight`), start ok. 0,30. Wysoki (> 0,38) podnosi poparcie populistów i komunistów (+0,5 pp na każde 0,01 ponad próg), szansę strajków (`union` ×1,2) i warunek wejścia komunistów. Niski (< 0,28) daje rządowi +1 pp. Widać go w oknie Państwa słowem i liczbą.
+- **Nauka zasila startupy (B2, U12):** indeks nauki ≥ 60 podnosi szansę sukcesu startupów w Inkubatorze (+0,1 pp na punkt ponad 60, najwyżej +4 pp) i liczbę ofert z sektorów Badania, Technologia i Medycyna. Uczelnie (kampus, spółki Badań) mają raz w roku szansę 10% na **spin-off**: nowy startup z ich sektora z dopiskiem „z uczelni”. Program finansowania Ministerstwa Nauki (wzór A10) to główne narzędzie gracza i lobbingu.
 - **S3 poziom życia (B4):** `getLifeFactors` bierze zdrowie i edukację z indeksów S2, konsumpcję ze struktury klas S1 (udział klas średnich i wyższych), bezpieczeństwo z MON (już dziś przez `getHomeSecurityLevel`) i karę za zużycie infrastruktury (poziom 0–1 ministerstwa przez ≥ 4 kw.: −3). Skutki jak dziś (migracja, populacja, głosy). W 0.19.2 poziom życia przechodzi na miasta.
 
 ## Części 0.19.1b
@@ -196,8 +252,8 @@ Startuje po kontroli 0.19.1a i scaleniu jej do `zmiany-AI`.
 | Część | Zakres | Test i bramka |
 |---|---|---|
 | **B0** | **Diagnoza:** seria 10 × 20 lat po 0.19.1a: udziały klas co rok, PKB, płace realne, `demandIndex`, edukacja; sprawdzenie, czemu realna gospodarka nie rośnie, i rozbicie wpływu `CLASS_REVERSION` | raport `raporty/diagnoza_spoleczenstwo_0.19.1b.md` |
-| **B1** | S1: `classTarget`, powrót do celu, ruch z edukacji i programów; ponowne strojenie `CLASS_VOTE` na ruchomej strukturze | seria 20 lat przy średnim PKB ≥ 2,5%: klasy średnia, wyższa średnia i zamożna razem +3–8 pp; przy recesji ≥ 2 lata spadek; wybory: bramki A10 ±3 pp od wyniku 0.19.1a |
-| **B2** | S2: indeksy zdrowia i nauki, skutki | testy: indeks rośnie z finansowaniem i spada z zanieczyszczeniem; nauka obniża niedobór specjalistów; marże Medycyny i Badań ±1 pp |
+| **B1** | S1: `classTarget`, powrót do celu, ruch z edukacji i programów; ponowne strojenie `CLASS_VOTE` na ruchomej strukturze; wskaźnik Giniego i jego skutki | seria 20 lat przy średnim PKB ≥ 2,5%: klasy średnia, wyższa średnia i zamożna razem +3–8 pp; przy recesji ≥ 2 lata spadek; wybory: bramki AK ±3 pp od wyniku 0.19.1a |
+| **B2** | S2: indeksy zdrowia i nauki, skutki; nauka → startupy i spin-offy | testy: indeks rośnie z finansowaniem i spada z zanieczyszczeniem; nauka obniża niedobór specjalistów; nauka 80 daje +2 pp sukcesu startupu; spin-off ≤ 1 na uczelnię na rok; marże Medycyny i Badań ±1 pp |
 | **B3** | Ministerstwa Zdrowia i Nauki, przejęcie programów oświaty i zdrowia, linie budżetu | testy: suma wydatków ministerstw + rodzin w serii = dzisiejsze programy ±10% na starcie; reguły stanu raz na rok; budżet bez ujemnego skarbu z powodu ministerstw |
 | **B4** | S3: poziom życia z S1–S2 i infrastruktury | testy: czynniki z nowych źródeł; głosy z poziomu życia w limicie `voteMax` |
 | **B5** | UI (makiety 43–44), Akademia (hasła: klasy, zdrowie, nauka, ministerstwa), zapis v28, kontrola `raporty/kontrola_0.19.1b.md`, wiersz w mapie | bramki niżej |
@@ -208,7 +264,7 @@ Startuje po kontroli 0.19.1a i scaleniu jej do `zmiany-AI`.
 
 **Czas kroku:** B1 ≈ 0, B2 1–2 ms (liczniki sektorów z pamięcią na kwartał), B3 < 1 ms. Razem ≤ 4 ms/kw.
 
-**Bramki 0.19.1b:** GIG 20 lat 10–13% i ±0,3 pp od 0.19.1a; marże 0 ± 0,3 pp; ruch klas jak B1; wybory ±3 pp od 0.19.1a; poziom życia w 20 latach rośnie w 60–85% gier; czas kroku jak H2; 0 błędów.
+**Bramki 0.19.1b:** Gini w 20 latach 0,25–0,40 w 95% kwartałów; GIG 20 lat 10–13% i ±0,3 pp od 0.19.1a; marże 0 ± 0,3 pp; ruch klas jak B1; wybory ±3 pp od 0.19.1a; poziom życia w 20 latach rośnie w 60–85% gier; czas kroku jak H2; 0 błędów.
 
 ---
 
@@ -232,10 +288,16 @@ Startuje po kontroli 0.19.1a i scaleniu jej do `zmiany-AI`.
 
 ## Propozycje planowania (dodatki, poza listą użytkownika)
 
-- **Propozycja planowania PP1:** duże spółki (top 10% kapitalizacji) też lobbują za swoimi polityk sektorowymi (1 kampania na sektor naraz), więc gracz widzi „kto chce zmiany” w karcie ustawy (makieta 31 ma już to pole).
+- **Propozycja planowania PP1 (przyjęta 2026-11-24 jako A14):** duże spółki (top 10% kapitalizacji) też lobbują za swoimi polityk sektorowymi (1 kampania na sektor naraz), więc gracz widzi „kto chce zmiany” w karcie ustawy (makieta 31 ma już to pole).
 - **Propozycja planowania PP2:** Gazeta przed wyborami publikuje sondaż 6 partii (z błędem ±2 pp), a po wyborach pokazuje skład koalicji. Na stronie Internetu bez nowej strony, w istniejącym OBSER.
 - **Propozycja planowania PP3:** zadania w `tasks.js`: „Przeprowadź pierwszą kampanię lobbingu”, „Wesprzyj zwycięską partię” (premie w limicie E2).
 - **Propozycja planowania PP4:** `stance` kraju obcego widać na mapie szlaków (makieta 16) jako słowo („przychylny”, „neutralny”, „chłodny”). Bez koloru jako jedynego nośnika.
+
+## Do kolejnych wersji (notatki dla planowania 0.19.2 i dalej)
+
+- **0.19.2 Mapa kraju: wybory samorządowe (U12).** Burmistrzowie i rady pochodzą z tych samych 6 partii. Wybory lokalne odbywają się w połowie kadencji Sejmu, a zwycięska partia wybiera 1–2 polityki miejskie ze swojego programu. Do tego policja MOiB dzieli budżet na miasta (bezpieczeństwo miasta), a programy sektorowe ministerstw mogą mieć miasto docelowe.
+- **0.19.4 Handel światowy:** `stance` krajów i `econ.trade` partii (A1, A8) są wejściem dla doktryn, umów i sankcji; ETS dostaje handel uprawnieniami między krajami (U4).
+- **Nauka 2 (U13):** szkic w `plan_nauka_2.md`; korzysta z indeksu nauki (B2), miast (0.19.2) i powtarzalnych superprojektów (0.19.3 PR6).
 
 ## Ryzyka
 
@@ -243,6 +305,7 @@ Startuje po kontroli 0.19.1a i scaleniu jej do `zmiany-AI`.
 - **ETS a marże energetyki:** koszt uprawnień uderza w węgiel. Średnia odchyłek całego rynku musi zostać 0 ± 0,3 pp, a fundusz energii oddaje pieniądze OZE (dziś tak samo).
 - **Ministerstwa a kalibracja z 0.17:** poziomy i budżety zostają te same, zmienia się tylko decydent. Bramka „bez zmiany partii jak dziś ±0,3”.
 - **Treść:** 54 wydarzenia partii i 12 państw obcych to dużo tekstu. Teksty bez emoji, z ikoną SVG kategorii, i sprawdzenie limitu maili.
+- **Szara strefa:** nowe drogi do zysku dla gracza mogą rozjechać balans (ukrywanie wydatków podbija kurs). Dlatego limit 2 decyzji na spółkę na rok, licznik ryzyka i kary większe od średniego zysku; bramka aferami 3–8%.
 - **Zapis:** migracja partii i ministerstw dotyka `macro.election` i `society.laws`. Test wczytania v26 z każdą partią u władzy i z trwającą kampanią.
 
 ## Zlecenie dla designu
@@ -256,23 +319,25 @@ Ciemny motyw, ikony SVG, PLN, „udział”, kolor nigdy jedynym nośnikiem, bez
 | **39 Nepotyzm 2–4** | a / A6 | poziomy w drzewku umiejętności (koszt, działanie, ryzyko afery); akcja „Sugestia sprzedaży” w karcie spółki państwowej (do 3%, kurs −2%, szansa zgody); poufna informacja w poczcie (mail „Szwagier w ministerstwie”); stan po aferze |
 | **40 Polityka kraju obcego** | a / A8, A9 | karta kraju (`countries_ui.js`): rząd i 3 partie, kadencja, koniunktura i saldo budżetu słowem i liczbą, nastawienie do Polski, wpływ programu na rynek i stopę, ostatnie wydarzenia; CN jako „bez wyborów” |
 | **41 Handel emisjami** | a / A3 | rozwinięcie karty ustawy ETS: limit i emisje (pasek z kreską limitu), cena uprawnienia i trend, część darmowa, wpływy do funduszu; w zakładce Energia lista konwersji bloków (spółka, z → na, termin) |
-| **42 Ministerstwo Obrony** | a / A2 | karta w Gospodarka → Przegląd według wzoru 32: minister i partia, poziom udziału ze skalą, budżet kwartału, reguła szoku geopolitycznego, plan zamówień (3 największe), bezpieczeństwo słowem i liczbą, przycisk Lobbing |
-| **43 Klasy, zdrowie i nauka** | b / B1, B2, B4 | w oknie Państwa: struktura 6 klas z trendem (start, dziś, cel), indeksy zdrowia i nauki z rozbiciem źródeł, poziom życia z 5 czynnikami i źródłami |
+| **42 Ministerstwo Obrony i Bezpieczeństwa** | a / A2 | karta w Gospodarka → Przegląd według wzoru 32: minister i partia, dwie polityki (obrona: udział ze skalą; policja: poziom finansowania), budżet kwartału, reguły (szok geopolityczny, korupcja), plan zamówień (3 największe), bezpieczeństwo słowem i liczbą z rozbiciem obrona/policja, przycisk Lobbing |
+| **43 Klasy, zdrowie i nauka** | b / B1, B2, B4 | w oknie Państwa: struktura 6 klas z trendem (start, dziś, cel), wskaźnik Giniego słowem i liczbą, spin-offy uczelni, indeksy zdrowia i nauki z rozbiciem źródeł, poziom życia z 5 czynnikami i źródłami |
+| **45 Szara strefa na walnym** | a / A12, A11 | grupa uchwał „Szara strefa” w walnym (każda decyzja: skutek, wzrost ryzyka, kto może wykryć, kara), licznik ryzyka spółki słowem i paskiem, ostrzeżenie o podejrzliwości gracza; wpis „afera: …” w karcie spółki po ujawnieniu; lewe uprawnienia w karcie ETS (obieg prawdziwy i lewy, tylko po audycie UEiE) |
+| **46 Budżet ministerstwa, upaństwowienie, program sektora** | a / A10, A13 | dopisek do kart 32 i 42: saldo budżetu ministerstwa z przeniesieniem; propozycja upaństwowienia (spółka, powód strategiczny, premia, termin wezwania, przycisk „Odpowiedz na wezwanie”); aktywny program finansowania sektora (sektor, budżet, czas, skutek dla startupów); zmiana prezesa spółki państwowej z cechą |
 | **44 Ministerstwa Zdrowia i Nauki** | b / B3 | dwie karty według wzoru 32: poziom finansowania, budżet, reguła stanu, skutki dla indeksów, odbiorcy (szpitale, uczelnie), przycisk Lobbing; linie w Budżecie państwa |
 
-Kolejność dla designu: 37, 38, 41, 42 przed A4–A5 (kod potrzebuje ich do UI w A4–A10), 39–40 przed A6–A8, a 43–44 równolegle z kodem 0.19.1a.
+Kolejność dla designu: 37, 38, 41, 42, 46 przed A4–A5 (kod potrzebuje ich do UI w A4–AK), 39–40 i 45 przed A6–A12, a 43–44 równolegle z kodem 0.19.1a.
 
 ## Polecenie dla chatu kodu
 
 > Jesteś czatem KODU wersji **0.19.1a „Polityka”** gry Capital Quest (JS bez bundlera). Odpowiadaj po polsku. Pracujesz w osobnym worktree na gałęzi `claude/impl-0191a-polityka` od `zmiany-AI`. Nie scalaj do `zmiany-AI` (robi to dyrygent po kontroli i zgodzie użytkownika). Pliki w `plany/` czytasz, a zmieniasz tylko raport kontroli i wiersz w mapie.
 >
-> **Warunki wstępne:** przeczytaj `plany/plan_0.19.1_specyfikacja.md` (część 0.19.1a, decyzje U1–U5 i H1–H13), `plany/plan_0.19.md` (P5a, P5b), makiety `plany/design/31_ustawy.md` i `32_ministerstwo_infrastruktury.md` z HTML w `plany/design/makiety/`, a do UI w A4–A10 makiety 37–42, gdy będą zaakceptowane. Jeśli którejś brak, rób logikę bez DOM i zostaw UI na koniec.
+> **Warunki wstępne:** przeczytaj `plany/plan_0.19.1_specyfikacja.md` (część 0.19.1a, decyzje U1–U13 i H1–H13), `plany/plan_0.19.md` (P5a, P5b), makiety `plany/design/31_ustawy.md` i `32_ministerstwo_infrastruktury.md` z HTML w `plany/design/makiety/`, a do UI w A4–AK makiety 37–42 i 45–46, gdy będą zaakceptowane. Jeśli którejś brak, rób logikę bez DOM i zostaw UI na koniec.
 >
-> **Kolejność:** AP (błędy E1–E10, osobny commit na błąd) → A0 → A1 → A2 → A3 → A4 → A5 → A6 (poziomy 2, 3, 4 osobno) → A7 → A8 → A9 → A10. **Commit po każdej części** (opis z numerem części i wynikiem bramki).
+> **Kolejność:** AP (błędy E1–E10, osobny commit na błąd) → A0 → A1 → A2 → A10 → A3 → A11 → A4 → A5 → A14 → A6 (poziomy 2, 3, 4 osobno) → A7 → A13 → A12 → A8 → A9 → AK. Po A9 krótka kontrola częściowa (seria 24 × 6,5 roku): jeśli czas albo bramki się sypią, zgłoś dyrygentowi możliwość wydzielenia A12 do 0.19.1c. **Commit po każdej części** (opis z numerem części i wynikiem bramki).
 >
 > **Zasady:** logika bez DOM w nowym `ministries.js` i w istniejących plikach według listy plików; ikony SVG zamiast emoji w nowych tekstach i kartach; PLN, „udział”, „konto prywatne”; bez nowych okien modalnych; kolor nie jest jedynym nośnikiem; nowe pola zapisu z migracją w `main.js` i `SAVE_FORMAT_VERSION` 26 → 27 (raz, w A1, z dopiskiem w komentarzu, co dochodzi w kolejnych częściach); zasada średniej zero dla programów ekonomicznych partii i krajów; liczby ze specyfikacji są startowe, a każdą zmianę wpisujesz do raportu. Drobne decyzje podejmujesz sam i zapisujesz w raporcie. Duże (zmiana zakresu, nowa mechanika, odrzucenie części) zgłaszasz dyrygentowi jednym pytaniem.
 >
-> **Weryfikacja:** po każdej części `tests/tests.html` (0 błędów, nowe testy z kolumny „Test i bramka”). Po A1, A2, A3, A5, A7 i A9 seria w `tests/przebiegi.html` (24 × 6,5 roku; po A3 także 10 × 20 lat dla zanieczyszczenia). Bazę A0 i nową wersję mierzysz po kolei, w tych samych warunkach. Czas kroku: 6,5 roku ≤ 900 ms/kw., wzrost ≤ 20 ms w obu seriach. Mało zrzutów: jeden zrzut na nową kartę UI. Na końcu (A10) seria 24 × 6,5 roku i 10 × 20 lat, raport `plany/raporty/kontrola_0.19.1a.md` z tabelą bramek ze specyfikacji i wiersz w `plany/plan_0.13-0.16_mapa.md`.
+> **Weryfikacja:** po każdej części `tests/tests.html` (0 błędów, nowe testy z kolumny „Test i bramka”). Po A1, A2, A3, A5, A7 i A9 seria w `tests/przebiegi.html` (24 × 6,5 roku; po A3 także 10 × 20 lat dla zanieczyszczenia). Bazę A0 i nową wersję mierzysz po kolei, w tych samych warunkach. Czas kroku: 6,5 roku ≤ 900 ms/kw., wzrost ≤ 20 ms w obu seriach. Mało zrzutów: jeden zrzut na nową kartę UI. Na końcu (AK) seria 24 × 6,5 roku i 10 × 20 lat, raport `plany/raporty/kontrola_0.19.1a.md` z tabelą bramek ze specyfikacji i wiersz w `plany/plan_0.13-0.16_mapa.md`.
 >
 > **Gotowe:** wszystkie bramki 0.19.1a spełnione albo opisane w raporcie z powodem, testy zielone, commity na gałęzi. W raporcie końcowym podaj gałąź, hash ostatniego commitu i listę odchyleń.
 
