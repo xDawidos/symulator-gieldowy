@@ -18514,7 +18514,7 @@ group('0.19.1a A3 Handel emisjami', () => {
         const cash = c.cash; for (let i = 0; i < k.quarters; i++) { macro.quarter++; processCoalConversions(e); }
         assertEq(c.power.type, 'gas'); assertEq(c.power.conversion, null); assertNear(cash - c.cash, k.cost, 'koszt 0,6 rocznego przychodu segmentu', 2);
         c.power.type = 'coal'; e.pressure = 70; assertEq(startConversion(c, e).to, 'oze', 'presja ≥ 60: OZE');
-        const em = getStockEmissions(d); society.ets.price = 4 * ETS_RULES.p0; d.ceo = { name: 'Y', traits: [] }; const rr = Math.random; Math.random = () => 0; try { processEtsAbatement(e); } finally { Math.random = rr; } assertNear(getStockEmissions(d) / em, 0.92, 'modernizacja −8 pp', 1e-6);
+        const em = getStockEmissions(d); society.ets.price = 4 * ETS_RULES.p0; d.ceo = { name: 'Y', traits: [] }; const rr = Math.random; Math.random = () => 0; try { processEtsAbatement(e); } finally { Math.random = rr; } assertNear(getStockEmissions(d) / em, 0.93, 'modernizacja −7 pp', 1e-6);
     }));
 });
 

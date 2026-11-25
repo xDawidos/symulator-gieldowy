@@ -2066,7 +2066,7 @@ const SHADY_ACTS = {
     profitShift: { name: 'Transfer zysków za granicę', icon: 'kraj', shady: 10, quarters: [8, 8], by: ['skarbówka'], inst: ['knf', 'police'], drop: [0.03, 0.06], tax: 0.03,
         effect: 'CIT −3 pp przez 8 kw.', penalty: 'zaległy podatek × 2, ład −15 na 8 kw.' }
 };
-const SHADY_RULES = { perYear: 2, decay: 5, detect: 250, press: 0.02, affairQ: 8, botChance: 0.05, ignorant: 2, exploit: 1.5, cash: 1.5, fall: 1.5, suspicion: [5, 15], trust: [3, 8], insider: 30, strictAntitrust: 1.5 };
+const SHADY_RULES = { perYear: 2, decay: 5, detect: 250, press: 0.02, affairQ: 8, botChance: 0.045, ignorant: 2, exploit: 1.5, cash: 1.5, fall: 1.5, suspicion: [5, 15], trust: [3, 8], insider: 30, strictAntitrust: 1.5 };
 const isShadyActActive = (stock, id) => Boolean(stock?.shadyActs?.some(a => a.id === id && a.until > macro.quarter && !a.done));
 const getShadyActsThisYear = stock => (stock?.shadyActs || []).filter(a => macro.quarter - a.q < 4).length;
 const hasForeignUnit = stock => (stock.absorbedCompanies || []).some(a => /\.[A-Z]{2}$/.test(a.symbol || '')) || (stock.operatingInvestments || []).some(o => /expansion/.test(`${o.id || ''}${o.kind || ''}${o.catalogId || ''}`));

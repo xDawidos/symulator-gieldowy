@@ -332,7 +332,7 @@ function processLobbyQuarterly() {
 // ---------------------------------------------------------------------------------
 // A14: lobbing botów — duże spółki (górne 10% kapitalizacji), 1 kampania na sektor; obniża filar G
 // ---------------------------------------------------------------------------------
-const BOT_LOBBY_RULES = { top: 0.10, start: 0.06, quarters: 4, win: 0.15, sponsor: 0.25, g: 5, sponsorG: 10, reveal: 0.10, revealG: 15, revealQ: 4, drop: [0.03, 0.06] };
+const BOT_LOBBY_RULES = { top: 0.10, start: 0.04, quarters: 4, win: 0.15, sponsor: 0.25, g: 5, sponsorG: 10, reveal: 0.10, revealG: 15, revealQ: 4, drop: [0.03, 0.06] };
 const isBotLobbyActive = stock => Boolean(stock?.lobby && stock.lobby.until > macro.quarter);
 function getLobbyGCut(stock) { return isBotLobbyActive(stock) ? BOT_LOBBY_RULES.g + (stock.lobby.sponsor ? BOT_LOBBY_RULES.sponsorG : 0) : 0; }
 /** Kto z botów lobbuje za ustawą (karta ustawy). */
