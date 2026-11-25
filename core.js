@@ -4940,6 +4940,11 @@ function getSectorValuationFactor(stock) {
     return weightedCycleValue(stock, 'val', 1);
 }
 
+/** Sondaż: błąd do ±2 pp na partię, suma 100. */
+function addPollError(support) {
+    const raw = Object.fromEntries(Object.entries(support).map(([id, v]) => [id, Math.max(0.5, v + getRandomInRange(-2, 2) * Math.min(1, v / 10))])), total = Object.values(raw).reduce((a, b) => a + b, 0);
+    return Object.fromEntries(Object.entries(raw).map(([id, v]) => [id, v / total * 100]));
+}
 /** Partie programu ekonomicznego: rządząca i koalicjant z wagami (suma 1). */
 function getProgramParties(election = macro?.election) {
     const main = RULING_PARTIES[election?.ruling] ? election.ruling : 'market', partner = election?.coalition?.partner;
@@ -5217,7 +5222,7 @@ function advanceElectionCycle() {
     election.quartersLeft--;
     if (election.quartersLeft === 1 && !election.campaign) {
         election.campaign = true;
-        if (typeof computePartySupport === 'function') election.support = computePartySupport(false); // sondaże
+        if (typeof computePartySupport === 'function') election.support = addPollError(computePartySupport(false)); // sondaż z błędem ±2 pp
         logPolitics(`Rusza kampania przed wyborami parlamentarnymi. Rządzi ${getRulingParty().name} — spółki państwowe pod lupą.`);
         return;
     }
