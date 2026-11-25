@@ -243,7 +243,7 @@ function isInStartSet(stock, country) { const o = getCompanyOrigin(stock); retur
 function buildPolandDef(companies) {
     return {
         id: 'PL', name: 'Polska', currency: 'PLN', region: 'EU', rho: 0.75, rateMean: 0.045,
-        operator: { id: 'GPW', name: 'Giełda Papierów Wartościowych (GPW)', commission: 0.006 },
+        operator: { id: 'GPW', name: 'Giełda Papierów Wartościowych (GPW)', commission: 0.006 }, city: 'Warszawa',
         oversight: { name: 'KNF', callThreshold: 0.66, level: 2 },
         labour: { wages: 1, rights: 'standardowe', unionMult: 1, shadow: 1, note: 'rynek macierzysty wersji polskiej' },
         companies
@@ -665,7 +665,7 @@ function applyCountriesSnapshot(snapshot) {
     for (const [id, st] of Object.entries(snapshot.state || {})) {
         const def = COUNTRY_DEFS[id];
         if (!def) continue; // kraj usunięty z kodu: pomijamy
-        countryState[id] = { id, joinedQ: Number(st.joinedQ) || 0, rate: Number(st.rate) || def.rateMean, treasury: Number(st.treasury) || 0, lastDebutQ: Number(st.lastDebutQ) || 0, by: st.by || 'test', link: ['merged', 'intl', 'taken'].includes(st.link) ? st.link : null, ...(st.pol ? { pol: st.pol } : {}) };
+        countryState[id] = { id, joinedQ: Number(st.joinedQ) || 0, rate: Number(st.rate) || def.rateMean, treasury: Number(st.treasury) || 0, lastDebutQ: Number(st.lastDebutQ) || 0, by: st.by || 'test', link: ['merged', 'intl', 'taken'].includes(st.link) ? st.link : null, ...(Number.isFinite(st.linkQ) ? { linkQ: st.linkQ } : {}), ...(st.pol ? { pol: st.pol } : {}) };
         const raw = snapshot.regimes?.[id];
         marketRegimes[id] = raw && typeof raw === 'object' ? { ...createCountryRegime(id), ...raw } : createCountryRegime(id);
         for (const c of def.companies) if (!snapshot.issuers || snapshot.issuers[c.id]) createCountryIssuer(def, c); // 0.17 S0b: spółka zdjęta z giełdy nie wraca po wczytaniu

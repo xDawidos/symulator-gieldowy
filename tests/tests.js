@@ -19160,3 +19160,32 @@ group('0.19.1c Z3 Stop loss i take profit', () => {
         toggleStockDrawer('SLA'); const d = document.getElementById('dorders-SLA') || (displayStocks({}), renderStockDrawer('SLA'), document.getElementById('dorders-SLA')); assertEq(d.querySelectorAll('.sltp input').length, 2, 'szuflada'); assert(!/\p{Extended_Pictographic}/u.test(t.textContent + d.textContent)); q('#p-sl-SLA-b').click(); assert(!h.sl, 'Usuń'); assert(!q('.ord'));
     }));
 });
+
+group('0.19.1c Z5 Giełdy wspólne', () => {
+    const world = fn => () => { const q = macro.quarter; resetWorld([makeCompany('AAA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); resetCountriesState(); initFxState(); resetForeignBots(); macro.quarter = 30; try { fn(); } finally { macro.quarter = q; resetCountriesState(); initFxState(); resetForeignBots(); } };
+    const named = x => SHARED_EXCHANGE_NAMES.regions.flatMap(r => r.cores).concat(SHARED_EXCHANGE_NAMES.community).some(c => x.startsWith(c));
+    test('h2: przy giełdzie międzynarodowej albo wspólnocie nikt nie przejmie naszej; bez nich przejęcie możliwe', world(() => {
+        const kinds = () => { const s = new Set(); withSeededRandom(5, () => { for (let i = 0; i < 400; i++) s.add(pickLinkKind()); }); return s; };
+        assert(kinds().has('taken'), 'bez giełd wspólnych'); exchangeLinks.intl = { members: ['PL'], startedQ: 1, name: 'X', short: 'X' }; assert(!kinds().has('taken') && kinds().has('merged') && kinds().has('intl')); exchangeLinks.intl = null; exchangeLinks.community = true; assert(!kinds().has('taken'));
+    }));
+    test('tekst przejęcia bez „wariant B”, kraju i liczby kwartałów', world(() => {
+        const e = runLinkEvent('taken', 'FR'); assert(/^Giełda Bourse de Paris \(CAC\) przejmuje naszą i dołącza ją na swoich warunkach: wyższe opłaty za notowanie, kurs GPW spada o ok\. \d+%\.$/.test(e.text), e.text);
+        const html = renderLinksCard(); assert(!/wariant B|Kurs operatora|Prowizje łącznie/i.test(html) && /Giełda Bourse de Paris \(CAC\) przejęła naszą\./.test(html), html);
+    }));
+    test('nazwa: z regionu, bez powtórzeń, stała po dołączeniu kraju i po wczytaniu; kwartał połączenia zapisany', world(() => {
+        for (let i = 0; i < 40; i++) { const n = createSharedExchangeName(['JP', 'DE']); assert(SHARED_EXCHANGE_NAMES.regions[0].cores.some(c => n.name.startsWith(c)) && /^[A-ZĄĆĘŁŃÓŚŹŻ]{4}$/.test(n.short), n.name); }
+        stocks[0].name = 'Konkordia Bourse'; const blocked = new Set(Array.from({ length: 200 }, () => createSharedExchangeName([], true).name)); assert(!blocked.has('Konkordia Bourse') && blocked.size > 1);
+        runLinkEvent('intl', 'DE'); const { name, short } = exchangeLinks.intl; assert(named(name), name); const e2 = Object.keys(COUNTRY_DEFS).find(id => !isCountryLinked(id)); macro.quarter = 34; linkCountry(e2, 'intl'); exchangeLinks.intl.members.push(e2); assertEq(exchangeLinks.intl.name, name); assertEq(countryState[e2].linkQ, 34); assertEq(countryState.DE.linkQ, 30);
+        joinCountry('CZ'); joinCountry('SE'); joinCountry('FR'); checkEuropeanCommunity(); assert(exchangeLinks.communityName && exchangeLinks.communityName !== name && exchangeLinks.communityShort !== short);
+        const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())), cn = exchangeLinks.communityName; applyCountriesSnapshot(snap); assertEq(exchangeLinks.intl.name, name); assertEq(exchangeLinks.communityName, cn); assertEq(countryState[e2].linkQ, 34);
+    }));
+    test('stary zapis z giełdą międzynarodową dostaje nazwę raz i kwartały połączeń', world(() => {
+        runLinkEvent('intl', 'DE'); const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())); delete snap.links.intl.name; delete snap.links.intl.short; snap.links.community = true; delete snap.links.communityName; for (const s of Object.values(snap.state)) delete s.linkQ;
+        applyCountriesSnapshot(snap); const n = exchangeLinks.intl.name; assert(named(n) && named(exchangeLinks.communityName), n); assertEq(countryState.DE.linkQ, 30); applyCountriesSnapshot(JSON.parse(JSON.stringify(getCountriesSnapshot()))); assertEq(exchangeLinks.intl.name, n, 'nie losuje drugi raz');
+    }));
+    test('62: grafika, nagłówek i okno mają tę samą nazwę; aria-label wymienia członków; tabela ma wiersz na kraj; karta tylko przy giełdzie wspólnej; bez emoji', world(() => {
+        const host = document.createElement('div'); host.innerHTML = renderSharedExchangeCards() + renderLinksCard(); assert(!host.querySelector('.ux') && /brak połączeń/.test(host.textContent)); const e = runLinkEvent('intl', 'DE'); joinCountry('CZ'); linkCountry('CH', 'merged');
+        host.innerHTML = renderSharedExchangeCards() + renderLinksCard(); const name = exchangeLinks.intl.name; assert(host.querySelector('.ux h3').textContent.startsWith(name)); assert([...host.querySelectorAll('.ux svg text')].some(t => t.textContent === name)); const label = host.querySelector('.ux svg').getAttribute('aria-label'); for (const m of exchangeLinks.intl.members) assert(label.includes(getExchangeCity(m)[0]), label);
+        assertEq(host.querySelectorAll('.lk tbody tr').length, getLinkedCountries().length); for (const tr of host.querySelectorAll('.lk tbody tr')) assert(tr.cells[1].textContent.trim() && tr.cells[2].textContent.trim()); assert(host.querySelector('.lk').textContent.includes(name)); assert(e.text.startsWith(`Powstaje ${name}`)); for (const i of host.querySelectorAll('.live > i')) assert(i.parentElement.textContent.trim(), 'słowo obok kropki'); assert(!/\p{Extended_Pictographic}/u.test(host.textContent));
+    }));
+});

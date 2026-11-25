@@ -3,7 +3,7 @@
 // Raz na jakiś czas (liczone w kwartałach gry) wydarza się jedno z trzech połączeń naszej giełdy z giełdą kraju X:
 //   pozytywne (50%): nasza giełda przejmuje giełdę X          — kraj X dołącza na naszych warunkach (link 'merged')
 //   neutralne (30%): powstaje giełda międzynarodowa           — nasza + X + najwyżej 2 inne, kolejne dołączają powoli (link 'intl')
-//   negatywne (20%): giełda X przejmuje naszą (wariant B)     — kraj X dołącza na swoich warunkach (link 'taken'): wyższe opłaty
+//   negatywne (20%): giełda X przejmuje naszą                 — kraj X dołącza na swoich warunkach (link 'taken'): wyższe opłaty
 //                                                               za notowanie na GPW, kurs GPW spada o 5–15% w 2 kwartały
 // Skutki dołączenia kraju przez połączenie: handel jego spółkami bez biletu i z prowizją krajową, boty kraju, waluta w kantorze,
 // duży malejący bonus Turystyki. Trzy kraje europejskie (DE, CZ, SE, CH, FR) razem tworzą wspólnotę europejską (bot europejski, G14).
@@ -17,19 +17,56 @@ const LINK_RULES = {
     slowJoinChance: 0.12,           // na kwartał: giełda międzynarodowa przyjmuje kolejny kraj
     maxIntlAtStart: 2,              // z nami i krajem X najwyżej 2 inne
     domesticCommission: 0.0025,     // prowizja spółek połączonego kraju (jak na rynku krajowym)
-    listingFeeMult: 1.5,            // wariant B: GPW pobiera wyższe opłaty za notowanie
+    listingFeeMult: 1.5,            // po przejęciu naszej giełdy: GPW pobiera wyższe opłaty za notowanie
     dropRange: [0.05, 0.15], dropQuarters: 2,
     tourismBonus: 0.10,
     communityMin: 3,
     goldenShareGapQ: 12,            // 0.16.6 S1: złota akcja Gutzwillera — weto wobec przejęcia szwajcarskiej giełdy najwyżej raz na 12 kwartałów
     europe: ['DE', 'CZ', 'SE', 'CH', 'FR']
 };
+// 0.19.1c Q4: nazwy giełd wspólnych — rdzeń z regionu założycieli (od najdalszego) i końcówka; rdzenie bez prawdziwych marek (h7)
+const SHARED_EXCHANGE_NAMES = {
+    regions: [
+        { id: 'asia', countries: ['JP', 'TW', 'CN', 'IN'], cores: ['Orienta', 'Pacyfika', 'Jedwabia'] },
+        { id: 'america', countries: ['US'], cores: ['Zaoceania', 'Nowy Ląd'] },
+        { id: 'north', countries: ['SE'], cores: ['Borealia', 'Polaria'] },
+        { id: 'europe', countries: ['DE', 'CZ', 'CH', 'FR'], cores: ['Karpatia', 'Helwia', 'Kontynenta'] }
+    ],
+    community: ['Konkordia', 'Europia'],
+    ends: { Exchange: 'X', Bourse: 'B', Markets: 'M', Parkiet: 'P' }
+};
+/** Losuje nazwę i 4-literowy skrót giełdy wspólnej; bez powtórzeń operatora, giełdy kraju, spółki i drugiej giełdy wspólnej. */
+function createSharedExchangeName(members, community = false) {
+    const N = SHARED_EXCHANGE_NAMES, region = N.regions.find(r => members.some(m => r.countries.includes(m))) || N.regions.at(-1);
+    const all = cores => cores.flatMap(core => Object.entries(N.ends).map(([end, letter]) => ({ name: `${core} ${end}`, short: (core.replace(/[^A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/g, '').slice(0, 3) + letter).toUpperCase() })));
+    const low = v => String(v || '').toLowerCase(), taken = new Set([exchangeLinks.intl?.name, exchangeLinks.intl?.short, exchangeLinks.communityName, exchangeLinks.communityShort,
+        ...Object.entries(MARKET_OPERATOR_DEFS).flatMap(([id, d]) => [id, d.name, d.short]), ...Object.values(COUNTRY_DEFS).flatMap(d => [d.operator?.id, d.operator?.name]),
+        ...stocks.flatMap(s => [s.symbol, s.name]), ...getForeignIssuerList().flatMap(i => [i.id, i.name])].map(low));
+    const free = list => list.filter(x => !taken.has(low(x.name)) && !taken.has(low(x.short)));
+    const pool = [free(all(community ? N.community : region.cores)), free(all([...N.community, ...N.regions.flatMap(r => r.cores)]))].find(l => l.length);
+    return pool ? getRandomElement(pool) : { name: community ? 'Wspólnota giełd' : 'Giełda międzynarodowa', short: community ? 'WSPG' : 'GMIE' };
+}
+/** Stan giełd wspólnych do widoku: nazwa, rodzaj, od kiedy, kraje (bez naszego) i liczby. */
+function getSharedExchanges() {
+    const list = [], home = getStartCountry(), abroad = m => m !== 'PL' && m !== home;
+    if (exchangeLinks.intl) list.push({ id: 'intl', name: exchangeLinks.intl.name, short: exchangeLinks.intl.short, kind: 'giełda międzynarodowa', q: exchangeLinks.intl.startedQ, members: [home, ...exchangeLinks.intl.members.filter(abroad)] });
+    if (exchangeLinks.community) {
+        const members = LINK_RULES.europe.filter(isCountryJoined).sort((a, b) => countryState[a].joinedQ - countryState[b].joinedQ);
+        list.push({ id: 'community', name: exchangeLinks.communityName, short: exchangeLinks.communityShort, kind: 'wspólnota europejska giełd', q: exchangeLinks.communityQ ?? countryState[members[LINK_RULES.communityMin - 1]]?.joinedQ ?? 0, members });
+    }
+    for (const x of list) {
+        const issuers = x.members.flatMap(m => getCountryIssuers(m)), own = x.members.includes(home) ? stocks.filter(s => !s.assetType && !s.isBankrupt) : [];
+        x.companies = issuers.length + own.length;
+        x.cap = issuers.reduce((t, i) => t + toPln(i.price * i.shares, i.currency), 0) + own.reduce((t, s) => t + s.price * s.totalShares, 0);
+    }
+    return list;
+}
 
 let exchangeLinks = createLinksState();
 let linkEventLog = [];                  // do wglądu w oknie giełd (nie zapisujemy; historia wydarzeń jest w exchangeLinks.history)
 
 function createLinksState() {
-    return { chance: LINK_RULES.startChance, lastQ: -99, history: [], intl: null, takenBy: null, community: false, goldenQ: -99 };
+    return { chance: LINK_RULES.startChance, lastQ: -99, history: [], intl: null, takenBy: null, community: false, goldenQ: -99, communityName: null, communityShort: null, communityQ: null };
 }
 
 function resetLinksState() { exchangeLinks = createLinksState(); linkEventLog = []; }
@@ -39,7 +76,6 @@ function getLinkedCountries() { return getJoinedCountries().filter(isCountryLink
 function getLinkCandidates() { return Object.keys(COUNTRY_DEFS).filter(id => !isCountryLinked(id)); }
 function countEuropeanJoined() { return LINK_RULES.europe.filter(id => isCountryJoined(id)).length; }
 function isEuropeanCommunity() { return Boolean(exchangeLinks.community); }
-/** Wariant B: GPW pobiera od notowanych spółek podwyższone opłaty (mnożnik do opłaty z finance.js). */
 /**
  * 0.17 S5 (decyzja 24): mnożnik szansy połączenia z infrastruktury S5 — 1 + 2 (pierwsze lotnisko) + 0,5 (drugie)
  * + 0,2 za port + 0,1 za magistralę (autostrady bez wpływu); najwyżej ×4,5.
@@ -51,6 +87,7 @@ function getLinkInfraMult() {
 }
 function hasLinkInfrastructure() { return getLinkInfraMult() > 1; }
 function getEffectiveLinkChance() { return Math.min(1, exchangeLinks.chance * getLinkInfraMult()); }
+/** Po przejęciu naszej giełdy GPW pobiera od notowanych spółek podwyższone opłaty (mnożnik do opłaty z finance.js). */
 function getListingFeeBoost() { return exchangeLinks.takenBy ? LINK_RULES.listingFeeMult : 1; }
 
 /** Podpina kraj do naszej giełdy (kraj niedołączony najpierw dołącza). Zwraca true, gdy kraj jest teraz połączony. */
@@ -58,12 +95,12 @@ function linkCountry(id, kind) {
     if (!COUNTRY_DEFS[id] || isCountryLinked(id)) return false;
     if (!isCountryJoined(id)) joinCountry(id, `link:${kind}`);
     if (!isCountryJoined(id)) return false;
-    countryState[id].link = kind;
+    countryState[id].link = kind; countryState[id].linkQ = macro.quarter;
     if (typeof applySectorShock === 'function') applySectorShock('Turystyka', LINK_RULES.tourismBonus, 2, { fadeQ: 4 });
     return true;
 }
 
-/** Spadek kursów GPW (wariant B): premia wszystkich sektorów w dół o 5–15%, wygaszana w 2 kwartały. */
+/** Spadek kursów GPW po przejęciu naszej giełdy: premia wszystkich sektorów w dół o 5–15%, wygaszana w 2 kwartały. */
 function applyTakeoverDrop() {
     const drop = getRandomInRange(...LINK_RULES.dropRange);
     if (typeof addSectorShock === 'function') for (const sector of SECTOR_NAMES) addSectorShock(sector, -drop, { holdQ: 1, fadeQ: LINK_RULES.dropQuarters });
@@ -74,8 +111,9 @@ function applyTakeoverDrop() {
 function countryLastLinked() { return getLinkedCountries().sort((a, b) => countryState[a].joinedQ - countryState[b].joinedQ || (a < b ? -1 : 1)).pop(); }
 
 function pickLinkKind() {
-    let roll = Math.random();
-    for (const [kind, weight] of Object.entries(LINK_RULES.weights)) { roll -= weight; if (roll <= 0) return kind; }
+    const weights = { ...LINK_RULES.weights, ...(exchangeLinks.intl || exchangeLinks.community ? { taken: 0 } : {}) }; // 0.19.1c h2: zjednoczonej giełdy nikt nie przejmie
+    let roll = Math.random() * Object.values(weights).reduce((a, b) => a + b, 0);
+    for (const [kind, weight] of Object.entries(weights)) { if (!weight) continue; roll -= weight; if (roll <= 0) return kind; }
     return 'merged';
 }
 
@@ -103,12 +141,14 @@ function runLinkEvent(kind = pickLinkKind(), country = null) {
             const rest = getLinkCandidates();
             if (rest.length && linkCountry(getRandomElement(rest), 'intl')) entry.members.push(countryLastLinked());
         }
-        exchangeLinks.intl = { members: ['PL', ...entry.members], startedQ: macro.quarter };
-        text = `Powstaje giełda międzynarodowa: Polska, ${entry.members.map(m => COUNTRY_DEFS[m].name).join(', ')}. Kolejne kraje mogą dołączać powoli.`;
+        exchangeLinks.intl = { members: ['PL', ...entry.members], startedQ: macro.quarter, ...createSharedExchangeName(entry.members) };
+        entry.name = exchangeLinks.intl.name;
+        text = `Powstaje ${entry.name}, giełda międzynarodowa: Polska, ${entry.members.map(m => COUNTRY_DEFS[m].name).join(', ')}. Kolejne kraje mogą dołączać powoli.`;
     } else {
         entry.drop = applyTakeoverDrop();
         exchangeLinks.takenBy = x;
-        text = `Giełda ${ex} przejmuje naszą (wariant B). Kraj ${name} dołącza na swoich warunkach: wyższe opłaty za notowanie, kurs GPW spada o ok. ${Math.round(entry.drop * 100)}% w ${LINK_RULES.dropQuarters} kwartały.`;
+        entry.name = ex;
+        text = `Giełda ${ex} przejmuje naszą i dołącza ją na swoich warunkach: wyższe opłaty za notowanie, kurs ${getMarketLabel('GPW')} spada o ok. ${Math.round(entry.drop * 100)}%.`;
     }
     entry.text = text;
     exchangeLinks.history.push({ q: entry.q, kind, country: x, members: entry.members, drop: Math.round(entry.drop * 1000) / 1000 });
@@ -125,9 +165,10 @@ function runLinkEvent(kind = pickLinkKind(), country = null) {
 /** Wspólnota europejska: ≥ 3 kraje europejskie na giełdzie → pojawia się bot europejski (G14). */
 function checkEuropeanCommunity() {
     if (exchangeLinks.community || countEuropeanJoined() < LINK_RULES.communityMin) return false;
-    exchangeLinks.community = true;
-    logEvent('🇪🇺 Powstaje wspólnota europejska giełd — na rynek wchodzi europejski hazardzista.', 'market');
-    if (typeof pushNews === 'function') pushNews('🇪🇺 Wspólnota europejska giełd', null);
+    exchangeLinks.community = true; exchangeLinks.communityQ = macro.quarter;
+    { const n = createSharedExchangeName(LINK_RULES.europe, true); exchangeLinks.communityName = n.name; exchangeLinks.communityShort = n.short; }
+    logEvent(`Powstaje ${exchangeLinks.communityName}, wspólnota europejska giełd. Na rynek wchodzi europejski hazardzista.`, 'market');
+    if (typeof pushNews === 'function') pushNews(`Powstaje ${exchangeLinks.communityName}, wspólnota europejska giełd`, null);
     if (typeof spawnEuropeanBot === 'function') spawnEuropeanBot();
     return true;
 }
@@ -142,7 +183,7 @@ function processLinksQuarterly() {
             const id = getRandomElement(candidates);
             if (linkCountry(id, 'intl')) {
                 exchangeLinks.intl.members.push(id);
-                logEvent(`🌍 Giełda międzynarodowa przyjmuje kolejny kraj: ${COUNTRY_DEFS[id].name}.`, 'market');
+                logEvent(`🌍 ${exchangeLinks.intl.name} przyjmuje kolejny kraj: ${COUNTRY_DEFS[id].name}.`, 'market');
                 checkEuropeanCommunity();
             }
         }
@@ -172,8 +213,19 @@ function applyLinksSnapshot(snapshot) {
     exchangeLinks.chance = Math.min(LINK_RULES.maxChance, Math.max(LINK_RULES.startChance, Number(snapshot.chance) || LINK_RULES.startChance));
     exchangeLinks.lastQ = Number.isFinite(Number(snapshot.lastQ)) ? Number(snapshot.lastQ) : -99;
     exchangeLinks.history = Array.isArray(snapshot.history) ? snapshot.history.slice(-12) : [];
-    exchangeLinks.intl = snapshot.intl && Array.isArray(snapshot.intl.members) ? { members: snapshot.intl.members.filter(m => m === 'PL' || COUNTRY_DEFS[m]), startedQ: Number(snapshot.intl.startedQ) || 0 } : null;
+    exchangeLinks.intl = snapshot.intl && Array.isArray(snapshot.intl.members) ? { members: snapshot.intl.members.filter(m => m === 'PL' || COUNTRY_DEFS[m]), startedQ: Number(snapshot.intl.startedQ) || 0, name: snapshot.intl.name || null, short: snapshot.intl.short || null } : null;
     exchangeLinks.takenBy = snapshot.takenBy && COUNTRY_DEFS[snapshot.takenBy] ? snapshot.takenBy : null;
     exchangeLinks.community = Boolean(snapshot.community);
     exchangeLinks.goldenQ = Number.isFinite(Number(snapshot.goldenQ)) ? Number(snapshot.goldenQ) : -99;
+    exchangeLinks.communityName = snapshot.communityName || null; exchangeLinks.communityShort = snapshot.communityShort || null;
+    exchangeLinks.communityQ = Number.isFinite(snapshot.communityQ) ? snapshot.communityQ : null;
+    // zapis sprzed v29: nazwy losowane raz, kwartał połączenia z historii albo ze startu giełdy międzynarodowej
+    if (exchangeLinks.intl && !exchangeLinks.intl.name) Object.assign(exchangeLinks.intl, createSharedExchangeName(exchangeLinks.intl.members));
+    if (exchangeLinks.community && !exchangeLinks.communityName) { const n = createSharedExchangeName(LINK_RULES.europe, true); exchangeLinks.communityName = n.name; exchangeLinks.communityShort = n.short; }
+    for (const id of getLinkedCountries()) {
+        const st = countryState[id];
+        if (Number.isFinite(st.linkQ)) continue;
+        const entry = exchangeLinks.history.find(h => h.country === id || (h.members || []).includes(id));
+        st.linkQ = entry ? entry.q : st.link === 'intl' && exchangeLinks.intl ? Math.max(exchangeLinks.intl.startedQ, st.joinedQ) : st.joinedQ;
+    }
 }
