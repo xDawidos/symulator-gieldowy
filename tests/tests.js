@@ -18321,6 +18321,24 @@ group('0.19.1a AP Poprawki z gry', () => {
         assert(!/\p{Extended_Pictographic}/u.test(renderMailBody('✅ gotowe')), 'treść maila bez emoji');
         assert(!/\p{Extended_Pictographic}/u.test(String(openBankIPOOfferModal)), 'powiadomienie IPO bez emoji');
     });
+    test('E4: DOM poczty, historii wiadomości, TeamedUP, Tied i okna Firma bez emoji', () => {
+        const c = makeCompany('EMO'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); ensureBotRelations();
+        const bot = getRelationPeople()[0], host = document.createElement('div'), news = newsLog, inMain = document.getElementById('mail-overlay');
+        // ★ to znak typograficzny gwiazdki poczty, nie emoji
+        const clean = (el, name) => { const m = el.textContent.replace(/★/g, '').match(/.{0,20}\p{Extended_Pictographic}.{0,20}/u); assert(!m, `${name}: ${m?.[0]}`); };
+        assert(!inMain, 'strona testów bez poczty');
+        host.innerHTML = '<div id="mail-overlay"><div id="mail-folders"></div><div class="mail-layout"><div id="mail-list"></div><div id="mail-preview"></div></div></div><div id="news-history"></div><div id="teamedup-overlay"><nav id="teamedup-nav"></nav><div id="teamedup-content"></div></div><div id="firm"></div><div id="tied"></div>';
+        document.body.appendChild(host);
+        try {
+            const senders = [CORPORATION_SENDER, ...Object.keys(MAGAZINES), `bot:${bot.id}`, 'EMO', 'KNF'];
+            const mails = senders.map(sender => addMail({ sender, subject: '📈 Temat 5000,00 PLN', body: '🏛️ Treść ❄️ 💡 kwota 5000,00 PLN', importance: 2 })).filter(Boolean);
+            for (const folder of MAIL_FOLDERS) { mailView = { ...mailView, pane: 'mail', folder, selectedId: null }; renderMailbox(); clean(host.querySelector('#mail-overlay'), `poczta ${folder}`); }
+            assert(mails.length > 4, 'maile'); for (const m of mails) { host.querySelector('#mail-preview').innerHTML = renderMailPreview(m); clean(host.querySelector('#mail-preview'), `mail ${m.sender}`); host.querySelector('#tied').innerHTML = renderTiedTalk(m); clean(host.querySelector('#tied'), `Tied ${m.sender}`); }
+            newsLog = [{ text: '🚢 Port za 25000,00 PLN', symbol: null }, { text: '⚖️ Wyrok', symbol: 'EMO' }]; renderNewsHistory(); const nh = host.querySelector('#news-history'); clean(nh, 'historia wiadomości'); assert(/25\s000,00 PLN/.test(nh.textContent) && nh.querySelector('svg'), 'odstęp tysięcy i ikona');
+            for (const pane of ['tasks', 'messages', 'hiring', 'promises']) { teamedView = { pane, selectedId: null }; renderTeamedUp(); clean(host.querySelector('#teamedup-overlay'), `TeamedUP ${pane}`); }
+            host.querySelector('#firm').innerHTML = renderCorporationFirm(); clean(host.querySelector('#firm'), 'Firma');
+        } finally { host.remove(); newsLog = news; teamedView = { pane: 'tasks', selectedId: null }; }
+    });
     test('E5: nazwy spółek bez prawdziwych marek (PKP, Energa, Tauron, Uniwersytet Gdański)', () => {
         const names = initialStocks.map(s => s.name);
         assert(names.length > 50, 'lista spółek');

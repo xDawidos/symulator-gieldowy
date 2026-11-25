@@ -346,10 +346,10 @@ function renderTiedCompany(symbol) {
 
 /** Wiadomość w środku kolumny; rozmowę prowadzi renderTiedConversation. */
 function renderTiedTalk(message) {
-    const sender = getMailSenderName(message.sender).replace(/^\P{L}+/u, '');
+    const sender = getMailSenderName(message.sender);
     return `<section class="tied-view"><div class="tied-talk"><div class="tied-talk-head"><span class="net-avatar" aria-hidden="true">${escapeHtml(initials(sender))}</span><div><strong>${escapeHtml(sender)}</strong><span class="tied-meta">${iconText(message.subject)}</span></div>
         <button class="tied-act" onclick="tiedBack()">${uiIcon('zamknij', 14)}Zamknij rozmowę</button></div>
-        <div class="tied-thread"><div class="tied-bubble">${escapeHtml(message.body)}<small>${formatMailTime(message.at)}</small></div></div>${String(message.sender).startsWith('bot:') ? `<div class="tied-actions">${renderTiedTalkAction(String(message.sender).slice(4))}</div>` : ''}</div></section>`;
+        <div class="tied-thread"><div class="tied-bubble">${iconText(message.body)}<small>${formatMailTime(message.at)}</small></div></div>${String(message.sender).startsWith('bot:') ? `<div class="tied-actions">${renderTiedTalkAction(String(message.sender).slice(4))}</div>` : ''}</div></section>`;
 }
 
 function renderTiedConversation(talk) {
@@ -383,7 +383,7 @@ function renderTiedMyProfile() {
 function renderTiedMessages() {
     const offers = getVipOffers().map(offer => `<div class="tied-offer"><span class="tied-kicker">Oferta VIP</span><p>${escapeHtml(offer.name)} rozważa wpłatę do funduszu. Rozmowa rozstrzyga, czy wpłaci.</p><div class="tied-actions"><button class="btn-primary btn-sm" onclick="tiedOpenVip(${offer.id})">Porozmawiaj</button><button class="btn-ghost btn-sm" onclick="tiedDeclineVip(${offer.id})">Odrzuć</button></div></div>`).join('');
     const rows = getTiedMessages().slice(0, 20).map(m => {
-        const sender = getMailSenderName(m.sender).replace(/^\P{L}+/u, '');
+        const sender = getMailSenderName(m.sender);
         return `<li><button class="tied-contact${m.read ? '' : ' is-new'}" onclick="tiedOpenMessage(${m.id})"><span class="net-avatar sm" aria-hidden="true">${escapeHtml(initials(sender))}</span><span><strong>${escapeHtml(sender)}${m.read ? '' : ' <span class="net-chip">Nowa</span>'}</strong><span class="text-sm">${iconText(m.subject)}</span></span></button></li>`;
     }).join('');
     return `<section class="tied-panel">${offers}${typeof renderTiedPromiseOffers === 'function' ? renderTiedPromiseOffers() : ''}${rows ? `<ul class="tied-list">${rows}</ul>` : offers ? '' : renderEmptyState({ icon: 'komentarz', title: 'Brak wiadomości.', text: 'Inwestorzy i analitycy piszą tu, gdy fundusz zaczyna działać na rynku.' })}</section>`; // 0.18.6 O2

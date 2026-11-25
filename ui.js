@@ -4255,7 +4255,7 @@ function renderNewsTicker() {
 function renderNewsHistory() {
     const history = document.getElementById('news-history');
     if (!history) return;
-    history.innerHTML = `<h4 class="my-1">Ostatnie wiadomości (${newsLog.length})</h4><ul class="list-plain text-sm">${newsLog.map(n => `<li${n.symbol ? ` class="clickable" onclick="openDescriptionModal('${n.symbol}')"` : ''}>${escapeHtml(n.text)}</li>`).join('') || '<li class="text-muted">Brak wiadomości.</li>'}</ul>`;
+    history.innerHTML = `<h4 class="my-1">Ostatnie wiadomości (${newsLog.length})</h4><ul class="list-plain text-sm">${newsLog.map(n => `<li${n.symbol ? ` class="clickable" onclick="openDescriptionModal('${n.symbol}')"` : ''}>${iconText(n.text)}</li>`).join('') || '<li class="text-muted">Brak wiadomości.</li>'}</ul>`;
 }
 
 function toggleNewsHistory() {
@@ -8018,7 +8018,7 @@ function renderMailbox() {
                 <button class="mail-star ${message.starred ? 'on' : ''}" onclick="event.stopPropagation(); mailAction(toggleMailStar, ${message.id})" aria-label="Gwiazdka">${message.starred ? '★' : '☆'}</button>
                 <span class="mail-from">${escapeHtml(getMailSenderName(message.sender))}</span>
                 <span class="mail-subject">${message.importance >= 3 ? `${uiIcon('alert', 14)} ` : ''}${message.isSpam ? '<span class="mail-tag">Reklama</span> ' : ''}${iconText(message.subject)}
-                    <span class="mail-snippet"> — ${escapeHtml(message.body.slice(0, 80))}</span></span>
+                    <span class="mail-snippet"> — ${escapeHtml(groupThousands(stripEmoji(message.body.slice(0, 80))))}</span></span>
                 <span class="mail-time">${formatMailTime(message.at)}</span>
             </div>`).join('') : renderEmptyState({ icon: 'poczta', title: 'Brak wiadomości w tym folderze.', text: 'Wiadomości od zarządu, klientów i z prenumerat przychodzą w czasie gry.' })}`; // 0.18.6 O2
 
