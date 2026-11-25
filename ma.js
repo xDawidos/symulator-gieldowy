@@ -2088,9 +2088,9 @@ function canTakeShadyAct(stock, id) {
 /** Decyzja wchodzi w życie (walne albo bot): skutek, licznik ryzyka, podejrzenia gracza. Tajna: bez wpisów. */
 function takeShadyAct(stock, id, by = 'bot') {
     if (!canTakeShadyAct(stock, id).ok) return null;
-    const def = SHADY_ACTS[id], q = macro.quarter, act = { id, q, until: q + getRandomIntInRange(...def.quarters), by };
+    const def = SHADY_ACTS[id], q = macro.quarter, late = by === 'player' ? 1 : 0, act = { id, q, until: q + late + getRandomIntInRange(...def.quarters), by }; // walne jest przed macro.quarter++, bot decyduje po nim: skutek od pierwszego raportu po decyzji
     if (def.pct) act.pct = +getRandomInRange(...def.pct).toFixed(3);
-    if (id === 'fakePermits' && !buyFakePermits(stock, 0.5)) return null;
+    if (id === 'fakePermits') { if (!buyFakePermits(stock, 0.5)) return null; stock.fakePermits.until += late; }
     if (id === 'bribeAuditor') {
         const pool = AUDITORS.filter(a => !a.big && !(ratingState.banned[a.id] > q)), auditor = getRandomElement(pool), idx = Math.min(RATING_GRADES.length - 1, getTrueRatingIndex(stock) + RATING_RULES.bribeBoost);
         stock.ratings = [{ grade: RATING_GRADES[idx], q, until: q + RATING_RULES.validQ, auditor: auditor.id, bribed: true }, ...getRatings(stock).filter(r => r.auditor !== auditor.id && r.until > q)];

@@ -18669,6 +18669,16 @@ group('0.19.1a A12 Szara strefa na walnym', () => {
         c.shadyActs = []; assert(!canTakeShadyAct(c, 'profitShift').ok, 'bez jednostki'); c.absorbedCompanies = [{ symbol: 'ABC.DE' }]; const t0 = getCompanyIncomeTaxRate(c); assert(takeShadyAct(c, 'profitShift'), 'transfer'); assertNear(t0 - getCompanyIncomeTaxRate(c), 0.03, 'CIT', 1e-9);
         assert(!canTakeShadyAct(c, 'fakePermits').ok, 'bez ETS'); const d = makeCompany('SHB', { sector: ['Media'] }); assert(!canTakeShadyAct(d, 'bidRig').ok, 'tylko budowlane');
     }));
+    test('B1: uchwała gracza działa od pierwszego raportu po walnym (walne → kolejny kwartał → raport), raporty jak z losowania', worldS(c => {
+        playerPortfolio.SHA = { shares: 9000, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 9000;
+        submitShadyProposal('SHA', 'hideCosts'); submitShadyProposal('SHA', 'hideReport'); createPendingAgm(c); rnd(0, () => holdAgm(c)); // los 0: hideCosts na 1 kw.
+        const act = c.shadyActs.find(a => a.id === 'hideCosts'), hid = c.shadyActs.find(a => a.id === 'hideReport');
+        macro.quarter++; assert(isShadyActActive(c, 'hideCosts') && isShadyActActive(c, 'hideReport'), 'działa w raporcie po walnym');
+        assertNear(getShadyEarnings(c, 40000), 60000, 'zły raport do oczekiwań (100 000), z ukrytymi wydatkami', 1e-6); assert(hid.used, 'raport ukryty');
+        macro.quarter++; assert(!isShadyActActive(c, 'hideCosts') && !isShadyActActive(c, 'hideReport'), 'po jednym raporcie koniec');
+        c.shadyActs = []; const b = rnd(0, () => takeShadyAct(c, 'hideCosts', 'bot')); assertEq(b.until, macro.quarter + 1, 'bot decyduje w kwartale raportu'); assert(getShadyEarnings(c, 1000) > 0, 'bot działa');
+        assert(act.until > hid.q + 1, 'termin gracza');
+    }));
     test('wykrycie rośnie z licznikiem i instytucjami; kary, afera 8 kw., zaufanie gracza; etyk nigdy', worldS(c => {
         const act = takeShadyAct(c, 'bidRig', 'player'); c.shady = 20; const p1 = getShadyDetectionChance(c, act); c.shady = 80; assert(getShadyDetectionChance(c, act) > p1, 'licznik'); oversight.knf.level = 0; const weak = getShadyDetectionChance(c, act); oversight.knf.level = 5; assert(getShadyDetectionChance(c, act) >= weak, 'instytucje'); society.laws.antitrust = 2; assert(getShadyDetectionChance(c, act) > weak, 'surowa ×1,5');
         const cash = c.cash, tr = playerFund.trust, g0 = getEsgGBase(c); revealShadyAct(c, act); assertNear(cash - c.cash, 1e6 * 4 * 0.03, 'kara 3% przychodu', 1); assertNear(g0 - getEsgGBase(c), 15, 'G', 1e-6); assert(tr - playerFund.trust >= 3 && tr - playerFund.trust <= 8, 'zaufanie'); assertEq(c.affair.id, 'bidRig'); assertEq(c.tenderBanUntil, macro.quarter + 8);
