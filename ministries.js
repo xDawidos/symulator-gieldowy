@@ -74,6 +74,7 @@ function setMinistryLevel(id, delta, why, key = 'level') {
 }
 const MINISTRY_EFFECTS = { infra: { 1: { 'Budowlany': 0.03, 'Transport i logistyka': 0.01 }, '-1': { 'Budowlany': -0.02, 'Transport i logistyka': -0.005 } } }; // dawne LAW_ANNOUNCEMENT_EFFECTS.infrastructure
 
+const isLobbyHeld = (m, key, step) => step < 0 && macro.quarter < (m.lobbyUntil?.[key] ?? -1);
 /** Decyzje ministrów co kwartał: nowy minister po zmianie władzy, program partii, reguły stanu. */
 function processMinistriesQuarterly() {
     const m = ensureMinistries();
@@ -90,14 +91,14 @@ function processMinistriesQuarterly() {
         setMinistryLevel('infra', 1, `przepustowość ${formatNumberPl(getInfraCapacity(weak), 2)}`);
     } else if (Math.random() < MINISTRIES.infra.moveChance) { // partia bez programu infrastruktury wraca do „Utrzymania”
         const step = MINISTRIES.infra.program[party] || Math.sign(MINISTRIES.infra.start - inf.level);
-        if (step) setMinistryLevel('infra', step, `program: ${RULING_PARTIES[party].name}`);
+        if (step && !isLobbyHeld(inf, 'level', step)) setMinistryLevel('infra', step, `program: ${RULING_PARTIES[party].name}`);
     }
     processInfraPlan(inf);
     // MOiB: obrona i policja o krok w stronę programu rządu; korupcja albo mafia podnosi policję o 1
     const def = m.defense, step = Math.sign(getDefenseProgramLevel() - def.level), target = Math.min(4, getPoliceProgramLevel() + (isPoliceReinforced() ? 1 : 0)), pStep = Math.sign(target - def.police);
-    if (step) setMinistryLevel('defense', step, `program: ${RULING_PARTIES[def.minister.party].name}`);
+    if (step && !isLobbyHeld(def, 'level', step)) setMinistryLevel('defense', step, `program: ${RULING_PARTIES[def.minister.party].name}`);
     processMinistryInitiatives(); // A10
-    if (pStep) setMinistryLevel('defense', pStep, isPoliceReinforced() && pStep > 0 ? `korupcja ${formatNumberPl(oversight.corruption, 0)}` : 'program rządu', 'police');
+    if (pStep && !isLobbyHeld(def, 'police', pStep)) setMinistryLevel('defense', pStep, isPoliceReinforced() && pStep > 0 ? `korupcja ${formatNumberPl(oversight.corruption, 0)}` : 'program rządu', 'police');
 }
 
 // --- plan inwestycji MI na 4 kwartały ---
@@ -246,7 +247,7 @@ function processMinistryInitiatives() {
 // A5: lobbing gracza (cel: ustawa albo polityka sektorowa, poziom ministerstwa, pozycja planu MI)
 // ---------------------------------------------------------------------------------
 const LOBBY_RULES = { cost: 0.001, minCost: 5000, // minimum: w małym funduszu 0,1% aktywów to 10 PLN
-     quarters: [1, 4], base: 0.15, program: 0.10, favor: 0.10, min: 0.05, max: 0.45, suspicion: 2, limit: 1, limitNepotism: 2 };
+     quarters: [1, 4], holdQ: 8, base: 0.15, program: 0.10, favor: 0.10, min: 0.05, max: 0.45, suspicion: 2, limit: 1, limitNepotism: 2 };
 function getLobbyState() {
     if (!playerProfile) return { campaigns: [] };
     if (!playerProfile.lobby || !Array.isArray(playerProfile.lobby.campaigns)) playerProfile.lobby = { campaigns: [], next: 1 };
@@ -314,7 +315,10 @@ function payLobbyQuarter(c) {
 function stopLobby(id) { const st = getLobbyState(); st.campaigns = st.campaigns.filter(c => c.id !== id); }
 function applyLobbySuccess(target, by) {
     if (target.kind === 'law') society.lobbyBoosts = [...(society.lobbyBoosts || []), { law: target.law, dir: target.dir, by }];
-    else if (target.kind === 'ministry') setMinistryLevel(target.ministry, 1, 'lobbing', target.key || 'level');
+    else if (target.kind === 'ministry') {
+        const m = getMinistry(target.ministry), key = target.key || 'level';
+        if (setMinistryLevel(target.ministry, 1, 'lobbing', key)) m.lobbyUntil = { ...m.lobbyUntil, [key]: macro.quarter + LOBBY_RULES.holdQ }; // program rządu nie cofa poziomu przez 8 kw.
+    }
     else { const plan = getMinistry('infra').plan, item = plan.find(p => p.type === target.type); if (item) { plan.splice(plan.indexOf(item), 1); item.q = macro.quarter + 1; plan.unshift(item); } }
 }
 function processLobbyQuarterly() {

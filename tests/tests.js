@@ -18571,6 +18571,20 @@ group('0.19.1a A5 Sponsoring, lobbing, polityki sektorowe', () => {
     }));
 });
 
+group('0.19.1a kontrola B2 Lobbing za poziomem ministerstwa', () => {
+    test('poziom z lobbingu trzyma się 8 kw. mimo programu rządu, potem wraca krok po kroku', () => {
+        const keep = JSON.stringify([society, macro.election, oversight]), t = governmentTreasury, q = macro.quarter, r = Math.random;
+        try {
+            resetWorld([makeCompany('LBB')]); macro.election.ruling = 'market'; macro.election.coalition = null; society.ministries = null; const d = ensureMinistries().defense; oversight.corruption = 0;
+            Math.random = () => 0.999; d.level = getDefenseProgramLevel(); d.police = getPoliceProgramLevel(); const lv = d.level, pol = d.police;
+            processMinistriesQuarterly(); assertEq(d.level, lv, 'na programie'); applyLobbySuccess({ kind: 'ministry', ministry: 'defense' }, 'player'); applyLobbySuccess({ kind: 'ministry', ministry: 'defense', key: 'police' }, 'player');
+            for (let i = 0; i < 4; i++) { macro.quarter++; processMinistriesQuarterly(); } assertEq(d.level, lv + 1, 'obrona po 4 kw.'); assertEq(d.police, pol + 1, 'policja po 4 kw.');
+            for (let i = 0; i < 3; i++) { macro.quarter++; processMinistriesQuarterly(); } assertEq(d.level, lv + 1, 'po 7 kw.');
+            macro.quarter++; processMinistriesQuarterly(); assertEq(d.level, lv, 'po 8 kw. wraca'); assertEq(d.police, pol, 'policja wraca');
+        } finally { Math.random = r; const [s, e, o] = JSON.parse(keep); society = s; macro.election = e; oversight = o; governmentTreasury = t; macro.quarter = q; }
+    });
+});
+
 group('0.19.1a A14 Lobbing botów', () => {
     const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
     test('duże spółki lobbują za swoją polityką, 1 kampania na sektor, G −5 (ze sponsoringiem −15), ujawnienie: kurs i G −15 na 4 kw.', () => {
