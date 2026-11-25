@@ -2164,3 +2164,69 @@ Object.assign(ACADEMY_ENTRIES, {
         ]
     }
 });
+
+// =================================================================================
+// 0.19.1a: AKADEMIA — partie, lobbing, nepotyzm, handel emisjami, ministerstwa, polityka krajów
+// =================================================================================
+Object.assign(ACADEMY_ENTRIES, {
+    partieProgram: {
+        title: 'Partie i program gospodarczy', get icon() { return academyIcon('glosowanie'); },
+        text: 'W Sejmie jest 6 partii z puli 9 typów. Rząd i koalicjant zmieniają ustawy według programu, a rynek lepiej wycenia sektory, które partia lubi. Cały rynek na tym nie zyskuje: gdy jedne sektory drożeją, inne tanieją. Partia spoza rdzenia, która dwa razy z rzędu nie przekroczy 5%, znika ze sceny, a jej miejsce może zająć inna. Zieloni wchodzą przy dużym zanieczyszczeniu, komuniści przy bezrobociu albo kryzysie. Zmiana rządu to także nowi prezesi w spółkach państwowych.',
+        example: () => `Rządzi ${getRulingParty().name}. Lubiane sektory: ${RULING_PARTIES[macro.election.ruling].econ.like.join(', ') || 'brak'}.`,
+        quiz: [
+            { q: 'Co program partii robi z całym rynkiem?', a: ['nic, średnio zero: jedne sektory zyskują, inne tracą', 'podnosi wszystkie kursy', 'obniża wszystkie kursy'], c: 0 },
+            { q: 'Kiedy partia znika ze sceny?', a: ['po dwóch wyborach z rzędu poniżej 5%', 'po każdej porażce', 'nigdy'], c: 0 },
+            { q: 'Co po wyborach dzieje się w spółkach państwowych?', a: ['część dostaje nowych prezesów', 'wszystkie są sprzedawane', 'nic'], c: 0 }
+        ]
+    },
+    lobbing: {
+        title: 'Sponsoring i lobbing', get icon() { return academyIcon('megafon'); },
+        text: 'Sponsoring to pakiet dla partii w kampanii: podnosi jej poparcie o 5% względnie, najwyżej 3 pakiety na partię i 2% aktywów funduszu. Wygrana wspieranej partii daje 2 lata przychylności, przegrana 2 lata niechęci. Lobbing działa między wyborami: płacisz co kwartał 0,1% aktywów, a szansa rośnie, gdy cel zgadza się z programem rządu. Oba sposoby budzą podejrzenia. Duże spółki też lobbują, a ich wpływy obniżają ocenę ładu korporacyjnego.',
+        example: () => `Koszt kampanii: ${formatZl(getLobbyCost(), 0)} na kwartał. Trwające: ${getLobbyState().campaigns.length}.`,
+        quiz: [
+            { q: 'Kiedy lobbing ma największą szansę?', a: ['gdy cel zgadza się z programem rządu', 'gdy jest sprzeczny z programem', 'zawsze taką samą'], c: 0 },
+            { q: 'Co ogranicza sponsoring?', a: ['3 pakiety na partię i 2% aktywów', 'nic', 'liczba klientów'], c: 0 },
+            { q: 'Jaki jest koszt uboczny lobbingu?', a: ['rosną podejrzenia', 'spada stopa procentowa', 'znikają dywidendy'], c: 0 }
+        ]
+    },
+    nepotyzm: {
+        title: 'Nepotyzm i poufne informacje', get icon() { return academyIcon('znajomy'); },
+        text: 'Znajomości w rządzie otwierają akcje spółek Skarbu Państwa, a na wyższych poziomach pakiet z dyskontem, informację o ustawie przed ogłoszeniem i wpływ na inwestycje państwa. Prawdziwy rynek karze za handel na takiej wiedzy. W grze ryzykujesz aferę: podejrzenia +20, zaufanie klientów −5 i utratę najwyższego poziomu bez zwrotu pieniędzy. Przychylny rząd zmniejsza ryzyko.',
+        example: () => `Twój poziom: ${getSkillLevel('nepotism')} z 4.`,
+        quiz: [
+            { q: 'Kiedy poufna informacja jest najgroźniejsza?', a: ['gdy handlujesz spółką, której dotyczy', 'gdy tylko ją czytasz', 'nigdy'], c: 0 },
+            { q: 'Co zabiera afera nepotyzmu?', a: ['najwyższy poziom umiejętności', 'wszystkie umiejętności', 'dywidendy'], c: 0 },
+            { q: 'Jak często można prosić o pakiet państwowych akcji?', a: ['raz na rok', 'co tydzień', 'bez limitu'], c: 0 }
+        ]
+    },
+    handelEmisjami: {
+        title: 'Handel emisjami', get icon() { return academyIcon('emisje'); },
+        text: 'Ustawa ustala limit emisji kraju, który maleje co rok. Gdy fabryki emitują więcej niż limit, uprawnienia drożeją, i to szybko. Czysta firma płaci mało, brudna dużo, więc opłaca się modernizacja i zamiana węgla na gaz albo OZE. Pieniądze idą na odnawialne źródła. Są i oszuści: lewe uprawnienia zwiększają obieg i psują cenę, aż znajdzie je urząd.',
+        example: () => isEtsActive() ? `Cena uprawnienia to ${formatNumberPl(getEtsPrice() / ETS_RULES.p0 * 100, 0)}% ceny wyjściowej.` : 'W kraju nie ma handlu emisjami.',
+        quiz: [
+            { q: 'Co podnosi cenę uprawnień?', a: ['emisje powyżej limitu', 'emisje poniżej limitu', 'wybory'], c: 0 },
+            { q: 'Kto płaci najwięcej?', a: ['spółki o dużej emisyjności', 'banki', 'klienci funduszu'], c: 0 },
+            { q: 'Co robią lewe uprawnienia?', a: ['obniżają cenę dla wszystkich, ale nie emisje', 'zmniejszają emisje', 'podnoszą limit kraju'], c: 0 }
+        ]
+    },
+    ministerstwa: {
+        title: 'Ministerstwa i pieniądze państwa', get icon() { return academyIcon('panstwo'); },
+        text: 'Ministerstwo Infrastruktury ustala finansowanie dróg, portów i kolei oraz plan na 4 kwartały, a Ministerstwo Obrony i Bezpieczeństwa zamówienia i policję. Decydują program rządu i stan kraju: słaba przepustowość, szok geopolityczny albo korupcja wymuszają zmianę. Ministerstwa mają własne budżety, mogą wspierać nowe spółki swojego sektora i wezwać do sprzedaży spółki strategicznej, żeby przejęło ją państwo.',
+        example: () => !ensureMinistries() ? 'Ministerstwa ruszą z grą.' : `Finansowanie infrastruktury: ${MINISTRIES.infra.levels[getMinistry('infra').level]}; obrona: ${formatNumberPl(getDefenseShare() * 100, 1)}% wpływów.`,
+        quiz: [
+            { q: 'Kto korzysta na wyższym poziomie infrastruktury?', a: ['spółki budowlane i transport', 'banki', 'gaming'], c: 0 },
+            { q: 'Co znaczy wezwanie Skarbu Państwa?', a: ['państwo kupuje akcje do 51% z premią', 'państwo sprzedaje akcje', 'spółka upada'], c: 0 },
+            { q: 'Co daje program sektora?', a: ['łatwiejszy start nowych spółek', 'niższe stopy', 'wyższy CIT'], c: 0 }
+        ]
+    },
+    politykaKrajow: {
+        title: 'Polityka innych krajów', get icon() { return academyIcon('kraj'); },
+        text: 'Każdy kraj z otwartą giełdą ma rząd, kadencję, saldo budżetu i nastawienie do Polski. Słaba gospodarka częściej kończy się zmianą rządu. Program partii przesuwa wycenę rynku, stopę i wydatki na obronę, a nastawienie cenę biletu i zgodę na przejęcia. Wydarzenia bywają gwałtowne: zamknięta granica, kryzys budżetowy albo nacjonalizacja, po której posiadacze dostają gotówkę po niższym kursie.',
+        example: () => { const id = getPoliticalCountries()[0]; return id ? `${COUNTRY_DEFS[id].name}: nastawienie do Polski ${formatNumberPl(getCountryStance(id), 0)}.` : 'Nie ma jeszcze otwartych giełd zagranicznych.'; },
+        quiz: [
+            { q: 'Co się dzieje z akcjami po nacjonalizacji spółki?', a: ['posiadacze dostają gotówkę po kursie −10%', 'kurs się podwaja', 'nic'], c: 0 },
+            { q: 'Kiedy rząd kraju częściej się zmienia?', a: ['przy słabej koniunkturze', 'przy boomie', 'losowo co tydzień'], c: 0 },
+            { q: 'Na co wpływa nastawienie kraju?', a: ['cenę biletu i zgodę na przejęcie', 'CIT w Polsce', 'ceny surowców'], c: 0 }
+        ]
+    }
+});

@@ -294,6 +294,7 @@ function startLobby(target, quarters = 4) {
     if (!check.ok) { showToast(check.reason, 'warning'); return null; }
     const st = getLobbyState(), c = { id: st.next = (st.next || 0) + 1, target: { ...target }, quarters, left: quarters, start: macro.quarter, log: [], paid: 0 };
     st.campaigns.push(c);
+    if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('lobbing');
     payLobbyQuarter(c);
     logEvent(`Fundusz zaczyna kampanię lobbingu (${describeLobbyTarget(target)}, ${quarters} kw.).`, 'review');
     return c;

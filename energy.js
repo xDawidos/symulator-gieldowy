@@ -645,6 +645,7 @@ function processEts(e) {
     if (!(x?.cap > 0)) {
         const year = e.emHist.reduce((a, b) => a + b, 0) / e.emHist.length * 4;
         x = society.ets = { cap0: year, cap: year, price: ETS_RULES.p0, fake: 0, start: q, cutQ: q + 4, priceHist: [], income: 0, incomeTotal: 0, base: {} };
+        if (typeof unlockAcademyEntry === 'function' && typeof playerPortfolio === 'object' && stocks.some(s => getStockEmissionFactor(s) > 0.3 && isPlayerHolding(s))) unlockAcademyEntry('handelEmisjami');
         for (const s of stocks) if (!s.isBankrupt && getStockEmissions(s) > 0) x.base[s.symbol] = Math.round(getStockEmissions(s));
     }
     if (q >= x.cutQ) { x.cap = Math.round(x.cap * (1 - ETS_RULES.decline[level])); x.cutQ += 4; }

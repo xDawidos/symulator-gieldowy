@@ -1454,6 +1454,7 @@ function nationalizeForeignCompany(id, issuer = getRandomElement(getNationalizat
 function runForeignPoliticalEvent(id, key) {
     const def = FOREIGN_POLITICAL_EVENTS[key], pol = getCountryPolitics(id), held = getCountryIssuers(id).some(i => getIssuerHeld(i) > 0);
     const effect = def.run(id, pol) || '';
+    if (held && typeof unlockAcademyEntry === 'function') unlockAcademyEntry('politykaKrajow');
     pol.lastEventQ = macro.quarter;
     pol.events = [{ q: macro.quarter, id: key, name: def.name, icon: def.icon, effect }, ...pol.events].slice(0, COUNTRY_POL_RULES.keepEvents);
     logPolitics(`${COUNTRY_DEFS[id].name}: ${def.name}.${effect ? ` ${effect[0].toUpperCase()}${effect.slice(1)}.` : ''}`, { mail: held, sender: 'PULS', subject: `${COUNTRY_DEFS[id].name}: ${def.name}` });

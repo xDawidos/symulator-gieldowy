@@ -18783,3 +18783,18 @@ group('0.19.1a AK Szkolenia (makieta 39)', () => {
         } finally { host.remove(); skills.nepotism.unlockedLevel = nep; trainingOpen = open; }
     });
 });
+
+group('0.19.1a AK Zapis v27', () => {
+    test('zapis v26 z każdą z 5 dawnych partii u władzy i trwającą kampanią wczytuje się: partie, ministerstwa, donacje; nowe pola przeżywają zapis', () => {
+        const snap0 = buildSaveSnapshot();
+        try {
+            for (const ruling of ['market', 'state', 'people', 'social', 'green']) {
+                resetWorld([makeCompany('SVA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+                const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); snap.version = 26; snap.macro.election = { quartersLeft: 1, ruling, campaign: true, coalition: { partner: ruling === 'market' ? 'state' : 'market', weights: {} }, donations: { market: 10, state: 0, people: 0, social: 0 }, terms: 1, history: [] }; delete snap.macro.partyEvents; snap.society.greens = ruling === 'green'; delete snap.society.ministries; snap.society.laws.infrastructure = 3; delete snap.society.laws.emissionTrading; for (const id of SECTOR_POLICY_IDS) delete snap.society.laws[id];
+                const r = applySaveSnapshot(snap); assert(r !== false && macro.election.parties.length === 6 && macro.election.parties.includes(ruling), ruling); assertEq(PARTY_IDS.join(), macro.election.parties.join()); assertEq(macro.election.donations.market, 10); assertEq(getMinistry('infra').level, 3); assert(!('infrastructure' in society.laws) && society.laws.emissionTrading === 0 && society.laws.bankTax === 0, 'ustawy'); advanceElectionCycle(); assert(macro.election.parties.length >= 5 && RULING_PARTIES[macro.election.ruling], 'wybory po wczytaniu');
+            }
+            const c = stocks[0]; c.shady = 30; c.shadyActs = [{ id: 'hideCosts', q: 1, until: 9 }]; c.fakePermits = { share: 0.4, q: 1, until: 9 }; c.esgHits = [{ k: 'g', v: 15, until: 99 }]; c.lobby = { law: 'bankTax', dir: -1, until: 99 }; playerProfile.lobby = { campaigns: [], next: 3 }; playerProfile.nepotism = { lastSale: 2 }; society.ets = { cap: 5, price: 1, fake: 0, priceHist: [] }; getMinistry('defense').program = { sector: 'Obronność', until: 99 };
+            const s2 = JSON.parse(JSON.stringify(buildSaveSnapshot())); applySaveSnapshot(s2); const d = stocks.find(s => s.symbol === 'SVA'); assert(d.shady === 30 && d.shadyActs.length === 1 && d.fakePermits.share === 0.4 && d.esgHits.length === 1 && d.lobby.law === 'bankTax', 'spółka'); assert(playerProfile.lobby.next === 3 && playerProfile.nepotism.lastSale === 2 && society.ets.cap === 5 && getMinistry('defense').program.sector === 'Obronność', 'kraj i gracz');
+        } finally { applySaveSnapshot(snap0); }
+    });
+});

@@ -2591,6 +2591,7 @@ function buyTraining(skillId) {
 
     if (typeof renderCvPanel === 'function') renderCvPanel();
     if (typeof updateMoodKpi === 'function') updateMoodKpi();
+    if (typeof unlockAcademyEntry === 'function' && skillId === 'nepotism') unlockAcademyEntry('nepotyzm'); // 0.19.1a
     if (typeof unlockAcademyEntry === 'function' && skillId === 'indexAnalystLvl1' && skill.unlockedLevel >= 4) {
         unlockAcademyEntry('fazy_rynku');
     }

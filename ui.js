@@ -8692,10 +8692,12 @@ function updateStateModalContent(auto = false) {
                     <ul class="list-plain text-sm" id="state-ssp-list">${stocks.filter(s => s.isStateOwned && !s.isBankrupt).sort((a, b) => (b.stateOwnershipPct || 0) - (a.stateOwnershipPct || 0) || a.name.localeCompare(b.name, 'pl')).map(s => `<li>${escapeHtml(s.name)} — ${formatNumberPl(((s.stateOwnershipPct || 0) * 100), 0)}%</li>`).join('') || '<li class="text-muted">Brak.</li>'}</ul>${renderCarousel()}</article>
             </div>
             <div class="mt-3 p19-stack">${renderMinistryCards()}</div>`;
+        if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('ministerstwa');
     } else if (stateTab === 'macro') {
         body.innerHTML = renderMacroPanel();
     } else if (stateTab === 'country') {
         body.innerHTML = renderCountryPanel();
+        if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('partieProgram');
     } else if (stateTab === 'laws') { // 0.19.1a A4 (makieta 31)
         body.innerHTML = renderLawsFull();
     } else if (stateTab === 'markets') {
