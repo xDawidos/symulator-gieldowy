@@ -109,6 +109,7 @@ function makeCompany(symbol, options = {}) {
 }
 
 function resetWorld(companies) {
+    if (society) society.politicalMail = null; // limit maili politycznych od zera w każdym świecie testu
     stocks = companies;
     // Bez śladów poprzednich testów: portfele botów, banków i ETF-y (audyt A1 — uzgadnianie akcji).
     aiCompetitors.forEach(ai => { ai.portfolio = {}; });
@@ -18501,8 +18502,8 @@ group('0.19.1a A10 Budżety ministerstw', () => {
         m.defense.budget = { balance: 50000, alloc: 1 }; const t0 = governmentTreasury;
         const tn = rnd(0, () => maybeNationalize('defense')); assert(tn && tn.buyerKind === 'state' && tn.premium >= 0.1 && tn.premium <= 0.2, 'wezwanie');
         assertEq(rnd(0, () => maybeNationalize('defense')), null, 'raz na 8 kw.'); { const last = m.defense.lastNationalization, q = macro.quarter; m.defense.lastNationalization = null; society.nationalizationLog = [q, q, q]; a.tender = null; assertEq(rnd(0, () => maybeNationalize('defense')), null, '3 na 20 lat'); m.defense.lastNationalization = last; a.tender = tn; }
-        const cash = playerCash; playerTenderDecision('NATA', 'sell'); assertNear(a.stateOwnershipPct, 0.51, 'do 51%', 1e-3); assertNear(playerCash - cash, 5100 * tn.price, 'gotówka gracza', 1);
-        assertEq(m.defense.budget.balance, 0, 'saldo ministerstwa'); assertNear(t0 - governmentTreasury, 5100 * tn.price - 50000, 'resztę płaci skarb', 1); assertEq(playerPortfolio.NATA.shares, 3900, 'nadwyżka zostaje');
+        const cash = playerCash, left = tn.left; assert(left >= 4590 && left < 5100, 'część gracza czeka, drobni akcjonariusze sprzedają'); playerTenderDecision('NATA', 'sell'); assertNear(a.stateOwnershipPct, 0.51, 'do 51%', 1e-3); assertNear(playerCash - cash, left * tn.price, 'gotówka gracza', 1);
+        assertEq(m.defense.budget.balance, 0, 'saldo ministerstwa'); assertNear(t0 - governmentTreasury, 5100 * tn.price - 50000, 'resztę płaci skarb', 1); assertEq(playerPortfolio.NATA.shares, 9000 - left, 'nadwyżka zostaje');
         delete playerPortfolio.NATA;
     }));
     test('drobne: koniec programu oddaje pulę do salda; dotację dostaje tylko startup z Inkubatora', withMin(m => {
@@ -18513,7 +18514,7 @@ group('0.19.1a A10 Budżety ministerstw', () => {
         const a = makeCompany('NATD', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); governmentTreasury = 1e9; ensureMinistries();
         const bot = aiCompetitors[0]; bot.portfolio.NATD = { shares: 3000, avgPrice: 1 }; playerPortfolio.NATD = { shares: 2000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 5000; const n = mailbox.messages.length;
         try {
-            const tn = rnd(0, () => startNationalization('defense', a)); assertEq(tn.reserved, 1020, '20% z 5 100'); assertEq(tn.left, 2100, 'bot sprzedał 3 000'); assertNear(a.stateOwnershipPct, 0.3, '30%', 1e-9); assert(!a.isStateOwned, '30% to nie spółka państwowa'); assertEq(mailbox.messages.length, n + 1, 'mail');
+            const tn = rnd(0, () => startNationalization('defense', a)); assertEq(tn.reserved, 1020, '20% z 5 100'); assertEq(tn.left, 1020, 'boty i drobni akcjonariusze do części gracza'); assertNear(a.stateOwnershipPct, 0.408, '40,8%', 1e-9); assert(!a.isStateOwned, '40,8% to nie spółka państwowa'); assertEq(mailbox.messages.length, n + 1, 'mail');
             bot.portfolio.NATD = { shares: 4000, avgPrice: 1 }; a.sharesHeld = 9000; sellIntoTender(a, getShareholders(a).find(h => h.kind === 'ai')); assertEq(tn.left, 1020, 'boty nie biorą części gracza');
             assert(playerTenderDecision('NATD', 'sell'), 'sprzedaż'); assertEq(tn.left, 0); assertEq(playerPortfolio.NATD.shares, 980); assert(a.isStateOwned && Math.abs(a.stateOwnershipPct - 0.51) < 1e-9, 'od 50% państwowa');
             assert(!playerTenderDecision('NATD', 'sell'), 'po wyczerpaniu bez sprzedaży'); assert(/nie przyjmuje już/.test(renderMinistryNationalization('defense')) && !/Odpowiedz/.test(renderMinistryNationalization('defense')), 'bez przycisku');
@@ -18844,7 +18845,7 @@ group('0.19.1a A4 i UI polityki', () => {
     test('ministerstwa: karty 32, 42 i 46 — 3 rodzaje przepustowości ze słowem, plan, 2 polityki, budżet, program, wezwanie; linie budżetu', withUi(host => {
         getMinistry('infra').plan = [{ q: macro.quarter + 1, type: 'rail' }]; getMinistry('infra').budget = { alloc: 1000, spent: 850, carried: 100, balance: 250, cut: true }; host.innerHTML = renderMinistryCards(); assertEq(host.querySelectorAll('.cap > li').length, 3); assert([...host.querySelectorAll('.cap > li')].every(l => /dobra|w normie|słaba|krytyczna/.test(l.textContent)), 'słowa'); assert(host.querySelectorAll('.prio > li:not(.is-ext)').length <= 4, 'plan'); assertEq(host.querySelectorAll('.pol').length, 2); assert(/przydział −10%/.test(host.textContent), 'cięcie'); assert(/Brak zamówień w tym kwartale/.test(host.textContent), 'zamówienia'); assert(!E.test(host.textContent), 'emoji');
         society.defense = { boostUntil: macro.quarter + 4, shocks: [], orders: {} }; getMinistry('defense').level = 1; host.innerHTML = renderDefenseMinistryCard(); assert(/tymczasowo do/.test(host.textContent) && host.querySelector('.steps i.next'), 'szok'); getMinistry('defense').program = { sector: 'Obronność', start: macro.quarter, until: macro.quarter + 8, cost: 10, fund: 10 }; getMinistry('defense').budget = { alloc: 100, spent: 85, carried: 0, balance: 15 }; assert(/kwartał 1 z 8/.test(renderDefenseMinistryCard()), 'program');
-        governmentTreasury = 1e9; startNationalization('defense', stocks[1]); assert(/Nie masz akcji tej spółki/.test(renderMinistryNationalization('defense')), 'bez akcji'); playerPortfolio.UIB = { shares: 10, avgPrice: 1, assetType: 'stock' }; assert(/Odpowiedz na wezwanie/.test(renderMinistryNationalization('defense')), 'odpowiedź'); p19Ui.tender = 'UIB'; assert(/playerTenderDecision\('UIB', 'sell'\)/.test(renderMinistryNationalization('defense')), 'sprzedaż'); p19Ui.tender = null; delete playerPortfolio.UIB; assert(/Ministerstwo Infrastruktury/.test(renderMinistryBudgetLines()) && /Obrony i Bezpieczeństwa/.test(renderMinistryBudgetLines()), 'linie');
+        governmentTreasury = 1e9; startNationalization('defense', stocks[1]); assert(/Nie masz akcji tej spółki/.test(renderMinistryNationalization('defense')), 'bez akcji'); stocks[1].tender = null; stocks[1].stateOwnershipPct = 0; stocks[1].isStateOwned = false; playerPortfolio.UIB = { shares: 10, avgPrice: 1, assetType: 'stock' }; startNationalization('defense', stocks[1]); assert(/Odpowiedz na wezwanie/.test(renderMinistryNationalization('defense')), 'odpowiedź'); p19Ui.tender = 'UIB'; assert(/playerTenderDecision\('UIB', 'sell'\)/.test(renderMinistryNationalization('defense')), 'sprzedaż'); p19Ui.tender = null; delete playerPortfolio.UIB; assert(/Ministerstwo Infrastruktury/.test(renderMinistryBudgetLines()) && /Obrony i Bezpieczeństwa/.test(renderMinistryBudgetLines()), 'linie');
         const panel = renderCountryPanel(); assert(!/<dt>Infrastruktura</.test(panel) && !/<dt>Obronność</.test(panel), 'bez starych wierszy');
     }));
     test('scena polityczna: 6 wierszy z typem, rolą i słowem, pula 3, zagrożona tylko spoza rdzenia, kampania, bez drugiej listy i formularza darowizny', withUi(host => {

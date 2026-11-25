@@ -673,7 +673,7 @@ function revealBribedRating(stock, rating = getRatings(stock).find(r => r.bribed
     if (typeof adjustCompanyCash === 'function') { if (typeof ensureCompanyCash === 'function') ensureCompanyCash(stock, fine, 'Kredyt na karę za przekupiony audyt'); adjustCompanyCash(stock, -fine); if (typeof adjustBalanceSheet === 'function') adjustBalanceSheet(stock, { assets: -fine, retainedEarnings: -fine }); if (typeof coverNegativeCash === 'function') coverNegativeCash(stock); }
     if (typeof recordPayment === 'function') recordPayment(stock, 'external:skarb-panstwa', fine, 'Kara za przekupiony audyt');
     const text = `Afera audytowa: ${aud?.name || 'audytor'} zawyżył ocenę ${stock.name} po łapówce. Spółka płaci karę, audytor traci licencję, sprawą zajmuje się policja.`;
-    if (typeof logEvent === 'function') logEvent(text, 'company');
+    if (typeof logSociety === 'function') logSociety(text, 'company'); // 0.19.1a A7: bez maila poza limitem
     if (typeof pushNews === 'function') pushNews(text, stock.symbol);
     ratingState.log.push({ q, symbol: stock.symbol, auditor: rating.auditor }); if (ratingState.log.length > 20) ratingState.log.shift();
     return fine;

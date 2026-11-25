@@ -2140,8 +2140,7 @@ function revealShadyAct(stock, act, by = SHADY_ACTS[act.id].by[0]) {
         if (act.id === 'hideGrey') { addEsgHit(stock, 's', 25, 8, def.name); addEsgHit(stock, 'g', 20, 8, def.name); if (stock.workforce && by !== 'Inspekcja Pracy') runLaborInspection(stock, true); } // kontrola, która wykryła, już ukarała
         else addEsgHit(stock, 'g', 15, 8, def.name);
         if (def.ban) stock.tenderBanUntil = q + def.ban;
-        logEvent(`Afera: ${def.name.toLowerCase()} w ${stock.name}. Ujawnia: ${by}.${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, 'company');
-        if (typeof pushNews === 'function') pushNews(`Afera w ${stock.name}: ${def.name.toLowerCase()}`, stock.symbol);
+        logPolitics(`Afera: ${def.name.toLowerCase()} w ${stock.name}. Ujawnia: ${by}.${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, { mail: false });
     }
     stock.affair = { id: act.id, q, until: q + SHADY_RULES.affairQ, fine, by, player: act.by === 'player' };
     stock.shady = Math.max(0, (Number(stock.shady) || 0) - def.shady);

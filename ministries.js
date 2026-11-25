@@ -232,6 +232,8 @@ function startNationalization(id, stock) {
     logPolitics(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, { mail: false });
     applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
     runTenderForBots(stock);
+    const free = buyForState(stock, getAvailableShares(stock) * getRandomInRange(...SUB_TENDER_BOT_ACCEPT)); // drobni akcjonariusze (wolny obrót)
+    if (free > 0) { giveHolderShares({ kind: 'state', entity: null }, stock, free, price); stock.tender.accepted += free; recordPayment('external:skarb-panstwa', 'external:inwestorzy', free * price, `Wezwanie ${stock.symbol}`); }
     if (held > 0) politicalMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca przyszłego kwartału.`, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } }, true);
     return stock.tender;
 }
@@ -381,7 +383,7 @@ function revealBotLobby(stock) {
     stock.lobby = null;
     addEsgHit(stock, 'g', R.revealG, R.revealQ, 'ujawniony lobbing');
     applyPriceEffect(stock.symbol, -getRandomInRange(...R.drop), 'negative', 'company');
-    logEvent(`FLESZ ujawnia lobbing: ${stock.name} zabiegała w rządzie o zmianę (${law}).`, 'company');
+    logPolitics(`FLESZ ujawnia lobbing: ${stock.name} zabiegała w rządzie o zmianę (${law}).`, { mail: false });
 }
 
 // ---------------------------------------------------------------------------------
@@ -484,9 +486,9 @@ function getPoliticalMailState() { // w zapisie: limit działa też po wczytaniu
     if (m.q !== macro.quarter) { m.q = macro.quarter; m.n = 0; for (const mail of m.queue.splice(0, POLITICAL_MAIL_LIMIT)) if (addMail(mail)) m.n++; }
     return m;
 }
-function politicalMail(mail, priority = false) { // priorytet (wybory, oferty, wezwania, afery) ma zarezerwowane 3. miejsce
+function politicalMail(mail, priority = false, wait = priority) { // priorytet (wybory, oferty, wezwania, afery) ma zarezerwowane 3. miejsce
     const m = getPoliticalMailState();
-    if (m.n >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) { if (priority) m.queue.push(mail); return null; }
+    if (m.n >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) { if (wait) m.queue.push(mail); return null; }
     const sent = addMail(mail);
     if (sent) m.n++;
     return sent;
