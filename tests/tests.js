@@ -19077,4 +19077,7 @@ group('0.19.1c S Skarb i pozostałości 0.19.1b', () => {
         for (const id of SERVICE_IDS) m[id].budget = { balance: 1e6, alloc: 3.6e6 }; governmentTreasury = -1; const extra = settleServiceMinistries(1e8); assertNear(extra, 0, 'saldo nie poprawia się przez pusty skarb', 1e-6); for (const id of SERVICE_IDS) assertNear(m[id].budget.balance, 1e6, 'rezerwa zostaje', 1e-6); assertEq(governmentTreasury, -1);
         governmentTreasury = 1e9; settleServiceMinistries(1e8); assert(society.budget.healthSpending > 0); society.budget.citQuarter = 0; settleSocialBudget(); assertEq(society.budget.healthSpending, 0); assertEq(society.budget.scienceSpending, 0);
     }));
+    test('S3: podatek od bogactwa najwyżej z dostępnej gotówki; reszta zostaje u bota', world((m, a) => {
+        const bot = aiCompetitors[0], keep = [bot.cash, bot.portfolio, bot.skillPoints, bot.unlockedSkills]; const others = aiCompetitors.splice(1); try { Object.assign(bot, { cash: 1000, portfolio: { SKA: { shares: a.totalShares, avgPrice: 1, assetType: 'stock' } }, skillPoints: 0, unlockedSkills: {} }); a.price = 1e6 / a.totalShares * 10; const t0 = governmentTreasury; processWealthTax(); assertNear(bot.cash, 0, 'gotówka', 1e-6); assertNear(governmentTreasury - t0, 1000, 'skarb', 1e-6); bot.cash = -500; processWealthTax(); assertEq(bot.cash, -500, 'ujemna gotówka bez podatku'); assertNear(governmentTreasury - t0, 1000, 'nic z niczego', 1e-6); } finally { [bot.cash, bot.portfolio, bot.skillPoints, bot.unlockedSkills] = keep; aiCompetitors.push(...others); }
+    }));
 });

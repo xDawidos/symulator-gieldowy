@@ -4354,7 +4354,7 @@ function processWealthTax() {
 
             // --- Finalizacja płatności ---
             if (taxRate > 0) {
-                const taxToPay = netWorth * taxRate;
+                const taxToPay = Math.min(netWorth * taxRate, Math.max(0, entity.id === 'player' ? playerCash : Number(entity.cash) || 0)); // 0.19.1c S3: najwyżej z dostępnej gotówki
                 governmentTreasury += taxToPay; // Środki trafiają do budżetu państwa
 
                 if (entity.id === 'player') {
