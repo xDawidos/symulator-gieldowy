@@ -10363,6 +10363,12 @@ function finishAudit(stock) {
 // WIDOK: sekcje w zakładce „Finanse” karty spółki
 // ---------------------------------------------------------------------------------
 
+/** 0.19.1c Z7: wpływy operatora giełdy w rachunku jego spółki (łącznie od początku gry). */
+function renderOperatorIncome(stock, money) {
+    const op = Object.values(marketOperators || {}).find(o => o.symbol === stock.symbol);
+    return op ? `<dl class="bank-card-rates"><div><dt>Prowizje od transakcji</dt><dd>${money(op.commissionsTotal || 0)}</dd></div><div><dt>Opłaty za notowanie</dt><dd>${money(op.feesTotal || 0)}</dd></div></dl>` : '';
+}
+
 function renderAccountingSection(stock) {
     const level = getSkillLevel('accountant');
     const history = (stock.fundamentals?.history || []).slice(-8);
@@ -10383,7 +10389,7 @@ function renderAccountingSection(stock) {
                 ${rowOf('− Odsetki', 'interest', 'Koszt długu.')}
                 ${rowOf('− Podatek', 'tax', 'Podatek dochodowy.')}
                 ${rowOf('= Zysk netto', 'netIncome', 'To, co zostaje dla akcjonariuszy.')}
-            </tbody></table></div>${renderLaborCostBar(stock, history)}`;
+            </tbody></table></div>${renderOperatorIncome(stock, money)}${renderLaborCostBar(stock, history)}`;
     } else return locked(1, 'Rachunek zysków i strat, bilans, przepływy, czerwone flagi i audyt');
 
     // 2. Bilans

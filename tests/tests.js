@@ -12336,13 +12336,14 @@ group('0.15.6 E6: media-córka jako gazeta matki', () => {
 });
 
 group('0.15.6 E7: interfejs i Akademia', () => {
-    test('E7: panel Rynki — ścieżka spółki, wymogi i ryzyko słowem (NH, Włoska Giełda), bez przycisku koncesji dla rynków wejścia', () => {
+    test('E7: panel Rynki — ścieżka spółki, wymogi i ryzyko słowem (NH, Włoska Giełda) tylko w debugu (0.19.1c Z7), bez kursu operatora', () => {
         const list = world156(3); list[0].market = 'NH'; list[1].market = 'PRV';
         ensureMarketOperators();
-        const html = renderMarketsPanel();
+        const debug = isDebugMode; let html; try { isDebugMode = () => false; html = renderMarketsPanel(); assert(!html.includes('Ścieżka spółki') && !/Kurs operatora|Prowizje łącznie/.test(html), 'zwykła gra'); isDebugMode = () => true; html = renderMarketsPanel(); } finally { isDebugMode = debug; }
         for (const word of ['Ścieżka spółki i wymogi wejścia', 'NewHorizons', 'Włoska Giełda', 'ryzyko oszustwa', 'Ryzyko podwyższone', 'najwyżej 20%']) assert(html.includes(word), `panel zawiera „${word}”`);
         assert(!/Kup koncesję/.test(html), 'rynki wejścia bez koncesji');
-        assert(html.includes('bez operatora'), 'rynki wejścia nie udają operatora z kursem');
+        { const host = document.createElement('div'); host.innerHTML = html; const dots = [...host.querySelectorAll('.live')]; assert(dots.length >= 1 && dots.every(d => /aktywny/.test(d.textContent)), 'kropka ze słowem'); assert(/Połączone rynki/.test(host.textContent)); }
+        const op = Object.values(marketOperators).find(o => o.id === 'GPW'), keep = { ...op }; op.symbol = list[2].symbol; op.commissionsTotal = 1284; op.feesTotal = 310; assert(/Prowizje od transakcji<\/dt><dd>1/.test(renderOperatorIncome(list[2], v => String(v))) && /310/.test(renderOperatorIncome(list[2], v => String(v))), 'finanse operatora'); assertEq(renderOperatorIncome(list[1], String), ''); Object.assign(op, keep);
     });
 
     test('E7: znacznik rynku spółki — ryzyko słowem, nie samym kolorem; spółki miejskie bez ostrzeżenia', () => {

@@ -2206,6 +2206,7 @@ function collectListingFees(operator, operatorStock) {
         adjustBalanceSheet(stock, { assets: -fee, retainedEarnings: -fee });
         adjustCompanyCash(operatorStock, fee);
         adjustBalanceSheet(operatorStock, { assets: fee, retainedEarnings: fee });
+        operator.feesTotal = (operator.feesTotal || 0) + fee;
     }
 }
 
@@ -2287,8 +2288,8 @@ let selectedMarketPreview = null;
 
 function renderMarketsPanel() {
     ensureMarketOperators();
-    const statusLabel = { active: '🟢 aktywny', startup: '🧪 startup w inkubatorze', dormant: '⏳ uśpiony / powstający', closed: '🔒 zamknięty', inactive: '⏸️ rynek zagraniczny' };
-    
+    const statusLabel = { active: 'aktywny', startup: 'w budowie', dormant: 'w budowie', closed: 'zamknięty', inactive: 'nieaktywny' };
+
     for (const op of Object.values(marketOperators)) {
         op.members = stocks.filter(s => getStockMarket(s) === op.id && !s.isBankrupt && s.assetType !== 'Startup').length;
     }
@@ -2296,22 +2297,19 @@ function renderMarketsPanel() {
     const activeOperators = Object.values(marketOperators).filter(operator => operator.status === 'active');
     const cards = activeOperators.map(operator => {
         const def = getMarketDef(operator.id) || { name: operator.id, commission: 0, color: '#888' };
-        const stock = operator.symbol ? stocks.find(s => s.symbol === operator.symbol) : null;
         const startup = operator.startupSymbol ? stocks.find(s => s.symbol === operator.startupSymbol && s.assetType === 'Startup') : null;
         const memberList = stocks.filter(s => getStockMarket(s) === operator.id && !s.isBankrupt && s.assetType !== 'Startup');
         const isSelected = selectedMarketPreview === operator.id;
 
         return `<article class="bank-card market-card" style="border-top: 3px solid ${def.color}">
-            <header class="bank-card-head"><span class="bank-card-icon">🏛️</span><div><h4>${escapeHtml(def.name)} (${escapeHtml(def.short || operator.id)})</h4><span class="bank-card-type">${statusLabel[operator.status] || operator.status}</span></div></header>
+            <header class="bank-card-head"><span class="bank-card-icon">${uiIcon('rynek', 20)}</span><div><h4>${escapeHtml(def.name)} (${escapeHtml(def.short || operator.id)})</h4></div><span class="live${operator.status === 'active' ? '' : ' off'}"><i></i>${statusLabel[operator.status] || operator.status}</span></header>
             <dl class="bank-card-rates">
                 <div><dt>Prowizja</dt><dd>${formatNumberPl((def.commission * 100), 2)}%</dd></div>
                 <div><dt>Spółki</dt><dd>${operator.members}</dd></div>
                 ${typeof getMarketMinFee === 'function' ? `<div><dt>Opłata minimalna</dt><dd>${getMarketMinFee(operator.id) > 0 ? `${formatZl(getMarketMinFee(operator.id), 0)} / kw.` : operator.id === 'PRV' ? 'brak (nie ma operatora; ryzyko oszustw ×5 już ją obciąża)' : 'brak'}</dd></div>` : ''}
                 ${typeof describeMarketProfile === 'function' && isInternetMarket(operator.id) ? `<div><dt>Profil giełdy</dt><dd>${escapeHtml(describeMarketProfile(operator.id))}</dd></div>` : ''}
-                <div><dt>Kurs operatora</dt><dd>${stock ? formatZl(stock.price) : (def.entry ? 'bez operatora' : operator.status === 'active' ? `${getMarketLabel('GPW')} (rynek gł.)` : '—')}</dd></div>
             </dl>
             ${startup ? `<p class="text-sm">Finansowanie startupu: ${formatZl(startup.currentFunding, 0)} / ${formatZl(startup.fundingGoal, 0)} · sponsorzy: ${operator.sponsors.length}</p>` : ''}
-            ${operator.commissionsTotal > 0 ? `<p class="text-xs text-muted">Prowizje łącznie: ${formatZl(operator.commissionsTotal, 0)}</p>` : ''}
             <div class="mt-2">
                 <button class="btn-secondary btn-sm" onclick="toggleMarketStocksList('${operator.id}')">
                     ${isSelected ? 'Ukryj listę spółek' : `Pokaż spółki (${memberList.length})`}
@@ -2325,8 +2323,8 @@ function renderMarketsPanel() {
         </article>`;
     }).join('');
 
-    return `<p class="bank-lead">Operatorzy rynków pobierają prowizję od każdej transakcji na swoim rynku (płaci też fundusz) i opłatę za notowanie, inwestują w spółki członkowskie i podpisują umowy na wyłączność. Zamknięcie operatora zdejmuje jego spółki z notowań — posiadacze są rozliczani po ostatniej cenie.</p>
-        <div class="bank-grid">${cards}</div>${typeof renderListingPathPanel === 'function' ? renderListingPathPanel() : ''}`;
+    return `${typeof renderSharedExchangeCards === 'function' ? renderSharedExchangeCards() + renderLinksCard() : ''}<p class="bank-lead">Operatorzy rynków pobierają prowizję od każdej transakcji na swoim rynku (płaci też fundusz) i opłatę za notowanie, inwestują w spółki członkowskie i podpisują umowy na wyłączność. Zamknięcie operatora zdejmuje jego spółki z notowań — posiadacze są rozliczani po ostatniej cenie.</p>
+        <div class="bank-grid">${cards}</div>${isDebugMode() && typeof renderListingPathPanel === 'function' ? renderListingPathPanel() : ''}`;
 }
 
 function toggleMarketStocksList(marketId) {
