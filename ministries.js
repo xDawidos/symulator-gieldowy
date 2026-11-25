@@ -168,12 +168,13 @@ function maybeStartMinistryProgram(id) {
     logSociety(`${MINISTRIES[id].name}: program finansowania nowych spółek, sektor ${sector}, do ${formatQuarterDate(m.program.until)}.`);
     return m.program;
 }
-/** Pula sektorów nowych startupów: sektor z programem 1,5 × częściej (sektor spoza listy dostaje wagę 1,5). */
+/** Pula sektorów nowych startupów: sektor z programem i sektory nauki (indeks ≥ 60) 1,5 × częściej; sektor spoza listy dostaje wagę 1,5 z programu, 1 z nauki. */
 function getStartupSectorPool(base) {
-    const programs = getMinistryPrograms().map(p => p.sector);
-    if (!programs.length) return base;
+    const programs = [...new Set(getMinistryPrograms().map(p => p.sector))], science = isScienceStrong() ? INDEX_RULES.science.sectors.filter(s => !programs.includes(s)) : []; // 0.19.1b B2: nauka ≥ 60
+    const boosted = [...programs, ...science];
+    if (!boosted.length) return base;
     const k = MINISTRY_BUDGET.debutWeight * 2;
-    return [...base.flatMap(s => programs.includes(s[0]) ? [] : [s, s]), ...programs.flatMap(sector => Array(k).fill(base.find(s => s[0] === sector) || [sector]))];
+    return [...base.flatMap(s => boosted.includes(s[0]) ? [] : [s, s]), ...boosted.flatMap(sector => { const known = base.find(s => s[0] === sector); return Array(known || programs.includes(sector) ? k : 2).fill(known || [sector]); })];
 }
 /** Dotacja 10–20% rundy dla nowego startupu z sektora programu: cel zbiórki spada, wycena debiutu zostaje. */
 function grantStartup(startup) {
@@ -261,6 +262,80 @@ function buyForState(child, n, player = false) {
 }
 function processMinistryInitiatives() {
     for (const id of MINISTRY_IDS) { maybeStartMinistryProgram(id); maybeNationalize(id); }
+}
+
+// ---------------------------------------------------------------------------------
+// 0.19.1b B2: indeksy zdrowia i nauki (0–100) — sumy źródeł, każde źródło wygładzone; skutki liczone od wartości startowej
+// ---------------------------------------------------------------------------------
+const INDEX_RULES = {
+    keep: 0.75, // co kwartał źródło przechodzi 25% drogi do wartości docelowej
+    health: { ministry: 26, goods: 24, hospital: 7, hospitals: 2, pollution: 0.3, population: 0.00001, productivity: 0.0004, productivityMax: 0.01, demand: 0.0008, demandMax: 0.02 },
+    science: { ministry: 24, university: 5, universityMax: 15, education: 0.3, tech: 2, techMax: 10, supply: 0.002, supplyMax: 0.1, research: 0.003, researchMax: 0.1, startupFrom: 60, startup: 0.001, startupMax: 0.04, sectors: ['Badania', 'Technologia', 'Medycyna'] },
+    spinoff: { every: 4, chance: 0.10, log: 8 }
+};
+const HEALTH_GOODS = ['drugs', 'med_equipment'];
+/** Uczelnie: Kampus Technologiczny i spółki z sektora Badania. */
+const getUniversities = () => stocks.filter(x => !x.assetType && !x.isBankrupt && (x.superproject === 'techcampus' || getMainSector(x) === 'Badania'));
+const getClinicalHospital = () => stocks.find(x => x.superproject === 'hospital' && !x.isBankrupt) || null;
+const getHospitalCount = () => INDEX_RULES.health.hospitals + (getClinicalHospital() ? 1 : 0);
+/** Finansowanie wobec poziomu startowego (1 = start). */
+function getServiceFunding(id) {
+    const b = society.budget, full = Math.max(0, Number(b?.taxBase) || 0) * SOCIAL_PROGRAM_FULL * 0.3;
+    return full > 0 ? clampValue((Number(b.programs?.[id === 'health' ? 'health' : 'schools']) || 0) / full, 0, 1) : 1;
+}
+function getHealthTargets() {
+    const R = INDEX_RULES.health, home = typeof getStartCountry === 'function' ? getStartCountry() : 'PL';
+    const goods = HEALTH_GOODS.map(id => typeof getChainGoodView === 'function' ? getChainGoodView(id, home)?.b : null).filter(Number.isFinite);
+    const b = goods.length ? goods.reduce((t, v) => t + clampValue(v, 0, 1), 0) / goods.length : 1;
+    return { ministry: R.ministry * getServiceFunding('health'), goods: R.goods * b, hospitals: R.hospital * getHospitalCount(), pollution: -R.pollution * (Number(society.energy?.pollution) || POLLUTION_RULES.start) };
+}
+function getScienceTargets() {
+    const R = INDEX_RULES.science, techs = stocks.reduce((sum, x) => sum + Object.values(x.research?.completedInvestments || {}).reduce((a, v) => a + (Number(v) || 0), 0), 0);
+    return { ministry: R.ministry * getServiceFunding('science'), universities: Math.min(R.universityMax, R.university * getUniversities().length), education: R.education * (Number(society.education) || 0), tech: Math.min(R.techMax, techs / Math.max(1, stocks.length) * R.tech) };
+}
+/** Krok indeksu; pierwszy ustala wartość startową (skutki od zera, także w starym zapisie). */
+function stepPublicIndex(id, targets) {
+    const old = society[id]?.parts, parts = {};
+    for (const key of Object.keys(targets)) parts[key] = +(old && Number.isFinite(old[key]) ? old[key] * INDEX_RULES.keep + targets[key] * (1 - INDEX_RULES.keep) : targets[key]).toFixed(3);
+    const index = +clampValue(Object.values(parts).reduce((a, v) => a + v, 0), 0, 100).toFixed(2);
+    society[id] = { index, start: society[id]?.start ?? index, parts };
+    return society[id];
+}
+function ensurePublicIndices() {
+    if (!society.health) stepPublicIndex('health', getHealthTargets());
+    if (!society.science) stepPublicIndex('science', getScienceTargets());
+}
+function processPublicIndices() {
+    stepPublicIndex('health', getHealthTargets());
+    stepPublicIndex('science', getScienceTargets());
+    society.population = Math.round(society.population * (1 + getHealthPopulationAdj()));
+    processSpinoffs();
+}
+const getIndexDelta = id => { const x = typeof society === 'object' ? society?.[id] : null; return x ? x.index - x.start : 0; };
+const getHealthPopulationAdj = () => getIndexDelta('health') * INDEX_RULES.health.population;
+/** Wydajność pracy: ±1% kosztu pracy. */
+const getHealthProductivity = () => clampValue(getIndexDelta('health') * INDEX_RULES.health.productivity, -INDEX_RULES.health.productivityMax, INDEX_RULES.health.productivityMax);
+/** Popyt Medycyny: gorsze zdrowie = więcej leczenia. */
+const getHealthDemandAdj = () => clampValue(-getIndexDelta('health') * INDEX_RULES.health.demand, -INDEX_RULES.health.demandMax, INDEX_RULES.health.demandMax);
+const getScienceSupplyFactor = () => 1 + clampValue(getIndexDelta('science') * INDEX_RULES.science.supply, -INDEX_RULES.science.supplyMax, INDEX_RULES.science.supplyMax);
+const getScienceResearchFactor = () => 1 + clampValue(getIndexDelta('science') * INDEX_RULES.science.research, -INDEX_RULES.science.researchMax, INDEX_RULES.science.researchMax);
+const isScienceStrong = () => (society?.science?.index || 0) >= INDEX_RULES.science.startupFrom;
+/** Szansa sukcesu startupów: +0,1 pp na punkt ponad 60, najwyżej +4 pp. */
+const getScienceStartupBonus = () => clampValue(((society?.science?.index || 0) - INDEX_RULES.science.startupFrom) * INDEX_RULES.science.startup, 0, INDEX_RULES.science.startupMax);
+/** Raz w roku każda uczelnia z szansą 10% zakłada startup ze swojego sektora („z uczelni”). */
+function processSpinoffs() {
+    const R = INDEX_RULES.spinoff;
+    if (macro.quarter % R.every !== 0) return;
+    for (const uni of getUniversities()) {
+        if (Math.random() >= R.chance) continue;
+        const sector = getMainSector(uni), startup = generateNewStartup(sector, true);
+        startup.spinoffOf = uni.symbol;
+        grantStartup(startup);
+        stocks.push(startup);
+        society.spinoffs = [{ symbol: startup.symbol, name: startup.name, uni: uni.symbol, uniName: uni.name, sector, q: macro.quarter }, ...(society.spinoffs || [])].slice(0, R.log);
+        society.stats = { ...(society.stats || {}), spinoffs: (Number(society.stats?.spinoffs) || 0) + 1 };
+        logSociety(`${uni.name}: spin-off uczelni ${startup.name} (${sector}) szuka finansowania w Inkubatorze.`, 'market');
+    }
 }
 
 // ---------------------------------------------------------------------------------

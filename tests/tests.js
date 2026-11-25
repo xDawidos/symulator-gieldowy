@@ -18936,15 +18936,15 @@ group('0.19.1b B1 Klasy i nierówności', () => {
     const top = (c = society.classes) => c.mid + c.upperMid + c.rich, sum = c => Object.values(c).reduce((a, b) => a + b, 0);
     const run = (q, gdp, unemployment) => { for (let i = 0; i < q; i++) { macro.gdpAnnual = gdp; macro.unemployment = unemployment; macro.inflation = 0.03; society.education = 60; society.population = Math.round(society.population * 1.0005); updateClassTarget(); applyClassMobility(society, getClassMobilityShift(), 0); } };
     test('PKB 2,5% przez 20 lat: średnia, wyższa średnia i zamożna razem +3–8 pp; cel powyżej startu, suma 100%', world(() => {
-        run(80, 0.025, 0.06); const d = (top() - 0.49) * 100; assert(d >= 3 && d <= 8, `zmiana ${d}`); assert(society.classTarget.poor < 0.22 && society.classTarget.rich > 0.10, 'cel'); assertNear(sum(society.classTarget), 1, 1e-9); assertNear(sum(society.classes), 1, 1e-9);
+        run(80, 0.025, 0.06); const d = (top() - 0.49) * 100; assert(d >= 3 && d <= 8, `zmiana ${d}`); assert(society.classTarget.poor < 0.22 && society.classTarget.rich > 0.10, 'cel'); assertNear(sum(society.classTarget), 1, 'wartość', 1e-9); assertNear(sum(society.classes), 1, 'wartość', 1e-9);
     }));
     test('recesja ≥ 2 lata obniża klasy wyższe; warunki średniej cyklu nie dają dryfu', world(() => {
         run(8, -0.02, 0.09); assert(top() < 0.485, 'recesja'); society = createSocietyState(); society.income = null; run(80, 0.01, 0.07); assert(Math.abs(top() - 0.49) < 0.01, `dryf ${top()}`);
         society = createSocietyState(); for (let i = 0; i < 400; i++) applyClassMobility(society, i % 2 ? 0.008 : -0.008); assert(Math.abs(society.classes.veryRich - 0.03) < 0.002, 'cykl zero nie puchnie');
     }));
     test('edukacja podnosi awans, bezrobocie i inflacja obniżają, limit ±0,8%; ustawy liczone od poziomu startowego', world(() => {
-        macro.gdpAnnual = 0.01; macro.unemployment = 0.07; macro.inflation = 0.03; society.education = 60; assertNear(getClassMobilityShift(), 0, 1e-9); society.education = 70; assert(getClassMobilityShift() > 0, 'edukacja'); society.education = 60; macro.unemployment = 0.10; assert(getClassMobilityShift() < 0, 'bezrobocie'); macro.gdpAnnual = 1; assertNear(getClassMobilityShift(), 0.008, 1e-9);
-        assertNear(getLawPoorMobility(), 0, 1e-12); society.laws.minWage++; assert(getLawPoorMobility() > 0, 'płaca wyżej'); society.laws.minWage -= 2; assert(getLawPoorMobility() < 0, 'niżej'); const poor = society.classes.poor; applyClassMobility(society, 0, -0.002); assert(society.classes.poor > poor, 'spadek do biednych');
+        macro.gdpAnnual = 0.01; macro.unemployment = 0.07; macro.inflation = 0.03; society.education = 60; assertNear(getClassMobilityShift(), 0, 'wartość', 1e-9); society.education = 70; assert(getClassMobilityShift() > 0, 'edukacja'); society.education = 60; macro.unemployment = 0.10; assert(getClassMobilityShift() < 0, 'bezrobocie'); macro.gdpAnnual = 1; assertNear(getClassMobilityShift(), 0.008, 'wartość', 1e-9);
+        assertNear(getLawPoorMobility(), 0, 'wartość', 1e-12); society.laws.minWage++; assert(getLawPoorMobility() > 0, 'płaca wyżej'); society.laws.minWage -= 2; assert(getLawPoorMobility() < 0, 'niżej'); const poor = society.classes.poor; applyClassMobility(society, 0, -0.002); assert(society.classes.poor > poor, 'spadek do biednych');
     }));
     test('Gini: start ok. 0,30; progi 0,28 i 0,38 zmieniają poparcie, strajki i wejście komunistów', world(() => {
         assert(Math.abs(getGini() - 0.30) < 0.01, `start ${getGini()}`); macro.election.parties = ['market', 'state', 'people', 'social', 'commie', 'libert']; syncParties(); const base = computePartySupport(false), union = getUnionChance(makeUnionStock());
@@ -18954,7 +18954,32 @@ group('0.19.1b B1 Klasy i nierówności', () => {
     }));
     test('historia kwartału ma klasy i Giniego; zapis v27 bez pól wczytuje się z celem startowym', world(() => {
         advanceSocietyQuarter(); const h = society.history.at(-1); assert(h.classes.poor > 0 && h.gini > 0.2 && society.income.gdp > 0, 'historia');
-        const snap = JSON.parse(JSON.stringify(society)); delete snap.classTarget; delete snap.income; society = snap; ensureSocietyState(); assertNear(sum(society.classTarget), 1, 1e-9); society.classTarget.rich = 0.12; society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(society.classTarget.rich, 0.12);
+        const snap = JSON.parse(JSON.stringify(society)); delete snap.classTarget; delete snap.income; society = snap; ensureSocietyState(); assertNear(sum(society.classTarget), 1, 'wartość', 1e-9); society.classTarget.rich = 0.12; society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(society.classTarget.rich, 0.12);
     }));
 });
 function makeUnionStock() { const s = makeCompany('UNI'); s.workforce = { satisfaction: 40, policy: 'standard', employees: 300 }; return s; }
+
+group('0.19.1b B2 Zdrowie i nauka', () => {
+    const world = fn => () => { const keep = JSON.stringify([society, macro]), chance = INDEX_RULES.spinoff.chance; try { resetWorld([makeCompany('NAU'), makeCompany('MED')]); stocks[0].sector = ['Badania']; stocks[1].sector = ['Medycyna']; for (const x of stocks) { delete x.segments; ensureStockSegments(x); } society = createSocietyState(); INDEX_RULES.spinoff.chance = 0; fn(); } finally { INDEX_RULES.spinoff.chance = chance; [society, macro] = JSON.parse(keep); syncParties(); } };
+    const settle = (id, n = 40) => { for (let i = 0; i < n; i++) stepPublicIndex(id, id === 'health' ? getHealthTargets() : getScienceTargets()); return society[id].index; };
+    const withFunding = (v, fn) => { const f = getServiceFunding; getServiceFunding = () => v; try { return fn(); } finally { getServiceFunding = f; } };
+    test('indeks rośnie z finansowaniem, zdrowie spada z zanieczyszczeniem; suma źródeł = indeks', world(() => {
+        society.energy = { pollution: 40 }; const lo = withFunding(1, () => [settle('health'), settle('science')]), hi = withFunding(1.5, () => [settle('health'), settle('science')]); assert(hi[0] > lo[0] && hi[1] > lo[1], 'finansowanie');
+        const clean = withFunding(1, () => settle('health')); society.energy.pollution = 80; assert(withFunding(1, () => settle('health')) < clean - 5, 'zanieczyszczenie');
+        for (const id of ['health', 'science']) assert(Math.abs(Object.values(society[id].parts).reduce((a, v) => a + v, 0) - society[id].index) < 0.1, id);
+    }));
+    test('skutki od wartości startowej: zero na starcie; nauka obniża niedobór i zmienia badania; zdrowie zmienia płace, ludność i popyt Medycyny w granicach', world(() => {
+        ensurePublicIndices(); assertEq(getHealthProductivity(), 0); assertEq(getScienceResearchFactor(), 1); assertNear(getSocietyRevenueFactor({ sector: ['Medycyna'] }), 1, 'start', 1e-9);
+        const sup = getSpecialistSupply(); society.science.index = society.science.start + 20; assert(getSpecialistSupply() > sup * 1.03, 'podaż'); society.specSupplyStart = sup; society.specDemandScale = 1; const low = updateSpecialistShortage(); society.science.index = society.science.start; society.specDemandScale = 1; assert(low < updateSpecialistShortage(), 'niedobór');
+        society.science.index = society.science.start + 100; assertNear(getScienceResearchFactor(), 1.1, 'badania', 1e-9); society.health.index = society.health.start - 100; assertNear(getHealthProductivity(), -0.01, 'wydajność', 1e-9); assertNear(getSocietyRevenueFactor({ sector: ['Medycyna'] }), 1.02, 'popyt', 1e-9); assertEq(getSocietyRevenueFactor({ sector: ['Gaming'] }), 1); assert(getHealthPopulationAdj() < 0, 'ludność');
+    }));
+    test('nauka 80 daje +2 pp szansy startupu, 100 najwyżej +4 pp, poniżej 60 nic; sektory nauki częściej', world(() => {
+        society.science = { index: 80, start: 50, parts: {} }; assertNear(getScienceStartupBonus(), 0.02, '80', 1e-9); const pool = getStartupSectorPool(startupSectors), n = x => pool.filter(s => s[0] === x).length; assertNear(n('Technologia') / n('Media'), 1.5, 'waga', 1e-9); assert(n('Badania') > 0, 'Badania'); society.science.index = 100; assertNear(getScienceStartupBonus(), 0.04, '100', 1e-9); society.science.index = 59; assertEq(getScienceStartupBonus(), 0); assert(getStartupSectorPool(startupSectors) === startupSectors, 'bez zmian');
+    }));
+    test('spin-off: najwyżej 1 na uczelnię na rok, sektor uczelni, wpis; pole przeżywa zapis', world(() => {
+        INDEX_RULES.spinoff.chance = 1; ensurePublicIndices(); const unis = getUniversities().length, n0 = stocks.length; assertEq(unis, 1);
+        macro.quarter = 8; for (let i = 0; i < 4; i++) { processSpinoffs(); macro.quarter++; } const added = stocks.filter(x => x.spinoffOf); assertEq(added.length, unis); assertEq(stocks.length, n0 + unis); assertEq(getMainSector(added[0]), 'Badania'); assertEq(society.spinoffs[0].uni, 'NAU'); assertEq(society.stats.spinoffs, 1);
+        society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(society.spinoffs[0].name, added[0].name); assert(society.health.start > 0, 'indeks w zapisie');
+    }));
+    test('spółka bez działu badań nie zatrzymuje kroku badań', world(() => { const s = stocks[0]; s.research = { ...(s.research || {}), isResearching: true, isInvestment: false, currentTech: Object.keys(technologies)[0], progress: 0 }; s.departments = {}; updateResearchProgress(2500); assert(s.research.progress > 0, 'postęp'); }));
+});

@@ -5875,10 +5875,11 @@ function getSocietyGrowthAdj(stock) {
 
 /** Jednorazowy mnożnik przychodów kwartału (epidemia, klęska) — nie zmienia bazy przychodów. */
 function getSocietyRevenueFactor(stock) {
-    if (typeof society !== 'object' || !society?.events?.length) return 1;
+    if (typeof society !== 'object' || !society) return 1;
     const sectors = getSocietySectorList(stock);
     if (!sectors.length) return 1;
-    let effect = 0;
+    let effect = sectors.includes('Medycyna') ? getHealthDemandAdj() / sectors.length : 0; // 0.19.1b B2
+    if (!society.events?.length) return 1 + effect;
     for (const event of society.events) {
         const def = DEMOGRAPHIC_EVENTS.find(e => e.id === event.id);
         if (!def?.revenue) continue;
@@ -6037,7 +6038,8 @@ function advanceSocietyQuarter() {
     society.history.push({
         quarter: society.quarter, population: society.population, demand: society.demandIndex, education: society.education,
         poor: society.classes.poor, migration: society.migration.last, shortage: society.shortage, wages: { ...society.wages },
-        classes: Object.fromEntries(Object.entries(society.classes).map(([id, v]) => [id, +v.toFixed(4)])), gini: +getGini().toFixed(4) // 0.19.1b B1
+        classes: Object.fromEntries(Object.entries(society.classes).map(([id, v]) => [id, +v.toFixed(4)])), gini: +getGini().toFixed(4), // 0.19.1b B1
+        health: society.health?.index ?? null, science: society.science?.index ?? null // B2
     });
     if (society.history.length > SOCIETY_HISTORY_LIMIT) society.history.shift();
 }
@@ -6068,7 +6070,7 @@ const SPECIALIST_ADAPTATION = 0.1;
 
 function getSpecialistSupply() {
     const education = clampValue(Number(society.education) || 55, 0, 100);
-    return society.population * LABOR_FORCE_SHARE * (0.10 + education / 100 * 0.25) * (Number(society.specialistSupplyAdj) || 1);
+    return society.population * LABOR_FORCE_SHARE * (0.10 + education / 100 * 0.25) * (Number(society.specialistSupplyAdj) || 1) * getScienceSupplyFactor(); // 0.19.1b B2: nauka
 }
 
 /** Popyt spółek na specjalistów jako indeks względem ich zatrudnienia na starcie (debiuty nie zawyżają popytu). */
@@ -6429,6 +6431,7 @@ function advanceSocialPolicy() {
     settleSocialBudget();
     settleSocialPrograms();
     if (typeof processMinistriesQuarterly === 'function') processMinistriesQuarterly(); // 0.19.1a A2: decyzje ministrów i plan inwestycji
+    processPublicIndices(); // 0.19.1b B2: zdrowie i nauka
     if (typeof processInfraQuarterly === 'function') processInfraQuarterly(); // 0.17 S5: zużycie, przetargi, nowe projekty
     if (typeof processEnergyQuarterly === 'function') processEnergyQuarterly(); // 0.17.2 E2: prąd
     if (society.housingProgram > 0) {
