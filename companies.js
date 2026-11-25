@@ -1551,7 +1551,7 @@ const initialStocks = [
     cash: 0 
     },
     {
-        name: 'GUM Med Research', price: 78.00, volatilityFactor: 0.7, symbol: 'GUM', exchange: 'SILVER',
+        name: 'Gama Med Research', price: 78.00, volatilityFactor: 0.7, symbol: 'GUM', exchange: 'SILVER',
         totalShares: 42000, maxShares: 42000, sharesHeld: 0, sector: ['Badania'],
         financialHealth: 1, lastReport: 'neutral', isStateOwned: false, stateOwnershipPct: 0,
         assetType: 'ResearchInstitute',
@@ -6534,7 +6534,7 @@ const INSTITUTE_GRANT_INCOME = 30000;     // granty i zlecenia badawcze na kwart
 const INSTITUTE_LICENCE_SCALE = 25000;    // licencje: 25 tys. PLN × √(technologie rynku) na kwartał (decyzja użytkownika: wzrost malejący, nie liniowy)
 const INSTITUTE_COMPETITION_QUARTER_CHANCE = 1 / 6; // średnio raz na 1,5 roku gry (6 kwartałów)
 const INSTITUTE_DESCRIPTIONS = {
-    GUM: 'GUM Med Research to instytut badań medycznych przy uczelni medycznej w Gdańsku. Prowadzi badania kliniczne na zlecenie spółek farmaceutycznych i biotechnologicznych, a z patentów sprzedaje licencje. Zarabia na grantach oraz na opłatach licencyjnych od technologii wdrażanych na rynku, więc rośnie razem z innowacyjnością całej gospodarki.',
+    GUM: 'Gama Med Research to prywatny instytut badań medycznych. Prowadzi badania kliniczne na zlecenie spółek farmaceutycznych i biotechnologicznych, a z patentów sprzedaje licencje. Zarabia na grantach oraz na opłatach licencyjnych od technologii wdrażanych na rynku, więc rośnie razem z innowacyjnością całej gospodarki.',
     IBS: 'Instytut Badań Stosowanych przenosi wyniki nauki do przemysłu: projektuje prototypy, testuje materiały i certyfikuje rozwiązania dla spółek produkcyjnych i energetycznych. Przychody to zlecenia badawcze, granty i licencje od technologii, które spółki odblokowują na rynku. Spokojny, mało zmienny walor dla cierpliwych inwestorów.',
     UnG: 'Uniwersytet Nadmorski — spółka celowa uczelni, która komercjalizuje badania wydziałów: od chemii i biologii po informatykę. Utrzymuje się z grantów, programów badawczych i licencji na technologie wykorzystywane przez spółki giełdowe. Wycena zależy od tego, jak dużo nowych technologii pojawia się na rynku.'
 };
@@ -13439,7 +13439,7 @@ const LEGACY_BANK_SYMBOLS = { BKINV1: 'SPR', BKINV2: 'GBK', BKINV3: 'RPK', BKCOR
 // Przegląd 2026-11-08 pkt 4: poprawione nazwy spółek startowych (stary zapis dostaje nowe nazwy przy wczytaniu).
 const LEGACY_COMPANY_NAMES = { 'Quick Buissness Finance': 'Quick Business Finance', 'Krajoznawsto Obce': 'Krajoznawstwo Obce', 'Hospital rental': 'Wynajem Szpitali',
     'Kopalnie Węgla Mine': 'Kopalnie Węgla', 'Krupiewicz Group S.A': 'Krupiewicz Group S.A.', 'WRONA': 'Wrona', 'LOMBARDEX S.A.': 'Lombardex S.A.',
-    'PKP Cargo': 'PolKolej Cargo', 'Energa': 'Energix Pomorze', 'Tauron': 'Taurus Energia', 'Uniwersytet Gdański': 'Uniwersytet Nadmorski' }; // 0.19.1a E5: bez prawdziwych marek
+    'PKP Cargo': 'PolKolej Cargo', 'Energa': 'Energix Pomorze', 'Tauron': 'Taurus Energia', 'Uniwersytet Gdański': 'Uniwersytet Nadmorski', 'GUM Med Research': 'Gama Med Research' }; // 0.19.1a E5: bez prawdziwych marek
 function isBankListed(bank) { const symbol = getBankSymbol(bank); return stocks.some(s => !s.isBankrupt && ((s.bankData && s.bankData.id === bank.id) || s.symbol === symbol)); } // 0.19.1a E1
 function getBankSymbol(bank) { return bank.symbol || BANK_SYMBOL_OVERRIDES[bank.id] || `BK${bank.id.toUpperCase()}`; }
 /** Migracja zapisu: stare symbole banków w całym snapshocie (klucze portfeli i wartości symbol). */

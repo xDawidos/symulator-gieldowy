@@ -6967,7 +6967,7 @@ group('0.14.1 R6: widok spółek — rynek → poziom → sektor, opis działaln
 group('0.14.2 P1: instytuty badawcze — kurs z zysków, bez wykładniczego wzrostu', () => {
     function instituteWorld() {
         const inst = makeCompany('GUM', { cash: 0, fixedAssets: 0 });
-        Object.assign(inst, { name: 'GUM Med Research', assetType: 'ResearchInstitute', sector: ['Badania'], price: 78, totalShares: 42000, volatilityFactor: 0.7, financialHealth: 1, research: { isResearching: false, unlockedTechs: [] } });
+        Object.assign(inst, { name: 'Gama Med Research', assetType: 'ResearchInstitute', sector: ['Badania'], price: 78, totalShares: 42000, volatilityFactor: 0.7, financialHealth: 1, research: { isResearching: false, unlockedTechs: [] } });
         delete inst.segments; delete inst.fundamentals;
         const co = makeCompany('TECH', { cash: 5_000_000 });
         co.research = { isResearching: false, unlockedTechs: [] };
@@ -18324,7 +18324,7 @@ group('0.19.1a AP Poprawki z gry', () => {
     test('E5: nazwy spółek bez prawdziwych marek (PKP, Energa, Tauron, Uniwersytet Gdański)', () => {
         const names = initialStocks.map(s => s.name);
         assert(names.length > 50, 'lista spółek');
-        assert(!names.some(n => /PKP|^Energa$|^Tauron$|Gdański/.test(n)), 'bez prawdziwych marek');
+        assert(!names.some(n => /PKP|^Energa$|^Tauron$|Gdański|GUM/.test(n)), 'bez prawdziwych marek'); assertEq(initialStocks.find(s => s.symbol === 'GUM').name, 'Gama Med Research'); assertEq(LEGACY_COMPANY_NAMES['GUM Med Research'], 'Gama Med Research');
         assertEq(LEGACY_COMPANY_NAMES['PKP Cargo'], 'PolKolej Cargo', 'stary zapis dostaje nową nazwę');
     });
     test('E6: kwoty ≥ 1 000 w pasku wiadomości z odstępem tysięcy', () => {
