@@ -334,8 +334,8 @@ const INDEX_RULES = {
     spinoff: { every: 4, chance: 0.10, log: 8 }
 };
 const HEALTH_GOODS = ['drugs', 'med_equipment'];
-/** Uczelnie: Kampus Technologiczny i spółki z sektora Badania (także instytuty, np. Uniwersytet Nadmorski). */
-const getUniversities = () => stocks.filter(x => (!x.assetType || x.assetType === 'ResearchInstitute') && !x.isBankrupt && (x.superproject === 'techcampus' || getMainSector(x) === 'Badania'));
+/** Uczelnie: Kampus Technologiczny i spółki z sektora Badania (także instytuty, np. Uniwersytet Nadmorski); spin-off nie jest uczelnią. */
+const getUniversities = () => stocks.filter(x => (!x.assetType || x.assetType === 'ResearchInstitute') && !x.isBankrupt && !x.spinoffOf && (x.superproject === 'techcampus' || getMainSector(x) === 'Badania'));
 const getClinicalHospital = () => stocks.find(x => x.superproject === 'hospital' && !x.isBankrupt) || null;
 const getHospitalCount = () => INDEX_RULES.health.hospitals + (getClinicalHospital() ? 1 : 0);
 /** Finansowanie wobec poziomu startowego (1 = start). */
@@ -393,7 +393,7 @@ function processSpinoffs() {
         grantStartup(startup);
         stocks.push(startup);
         society.spinoffs = [{ symbol: startup.symbol, name: startup.name, uni: uni.symbol, uniName: uni.name, sector, q: macro.quarter }, ...(society.spinoffs || [])].slice(0, R.log);
-        society.stats = { ...(society.stats || {}), spinoffs: (Number(society.stats?.spinoffs) || 0) + 1 };
+        society.stats = { ...(society.stats || {}), uniSpinoffs: (Number(society.stats?.uniSpinoffs) || 0) + 1 }; // stats.spinoffs liczy wydzielenia spółek
         logSociety(`${uni.name}: spin-off uczelni ${startup.name} (${sector}) szuka finansowania w Inkubatorze.`, 'market');
     }
 }

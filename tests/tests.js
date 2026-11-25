@@ -18979,7 +18979,7 @@ group('0.19.1b B2 Zdrowie i nauka', () => {
     }));
     test('spin-off: najwyżej 1 na uczelnię na rok, sektor uczelni, wpis; pole przeżywa zapis', world(() => {
         INDEX_RULES.spinoff.chance = 1; ensurePublicIndices(); const unis = getUniversities().length, n0 = stocks.length; assertEq(unis, 1);
-        macro.quarter = 8; for (let i = 0; i < 4; i++) { processSpinoffs(); macro.quarter++; } const added = stocks.filter(x => x.spinoffOf); assertEq(added.length, unis); assertEq(stocks.length, n0 + unis); assertEq(getMainSector(added[0]), 'Badania'); assertEq(society.spinoffs[0].uni, 'NAU'); assertEq(society.stats.spinoffs, 1);
+        macro.quarter = 8; for (let i = 0; i < 4; i++) { processSpinoffs(); macro.quarter++; } const added = stocks.filter(x => x.spinoffOf); assertEq(added.length, unis); assertEq(stocks.length, n0 + unis); assertEq(getMainSector(added[0]), 'Badania'); assertEq(society.spinoffs[0].uni, 'NAU'); assertEq(society.stats.uniSpinoffs, 1); assertEq(getUniversities().length, unis, 'spin-off nie jest uczelnią');
         society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(society.spinoffs[0].name, added[0].name); assert(society.health.start > 0, 'indeks w zapisie');
     }));
     test('spółka bez działu badań nie zatrzymuje kroku badań', world(() => { const s = stocks[0]; s.research = { ...(s.research || {}), isResearching: true, isInvestment: false, currentTech: Object.keys(technologies)[0], progress: 0 }; s.departments = {}; updateResearchProgress(2500); assert(s.research.progress > 0, 'postęp'); }));
