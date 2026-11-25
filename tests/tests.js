@@ -18479,7 +18479,7 @@ group('0.19.1a A10 Budżety ministerstw', () => {
         macro.election.ruling = 'market'; assertEq(rnd(0, () => maybeNationalize('defense')), null, 'liberałowie nie'); macro.election.ruling = 'state';
         m.defense.budget = { balance: 50000, alloc: 1 }; const t0 = governmentTreasury;
         const tn = rnd(0, () => maybeNationalize('defense')); assert(tn && tn.buyerKind === 'state' && tn.premium >= 0.1 && tn.premium <= 0.2, 'wezwanie');
-        assertEq(rnd(0, () => maybeNationalize('defense')), null, 'raz na 8 kw.');
+        assertEq(rnd(0, () => maybeNationalize('defense')), null, 'raz na 8 kw.'); { const last = m.defense.lastNationalization, q = macro.quarter; m.defense.lastNationalization = null; society.nationalizationLog = [q, q, q]; a.tender = null; assertEq(rnd(0, () => maybeNationalize('defense')), null, '3 na 20 lat'); m.defense.lastNationalization = last; a.tender = tn; }
         const cash = playerCash; playerTenderDecision('NATA', 'sell'); assertNear(a.stateOwnershipPct, 0.51, 'do 51%', 1e-3); assertNear(playerCash - cash, 5100 * tn.price, 'gotówka gracza', 1);
         assertEq(m.defense.budget.balance, 0, 'saldo ministerstwa'); assertNear(t0 - governmentTreasury, 5100 * tn.price - 50000, 'resztę płaci skarb', 1); assertEq(playerPortfolio.NATA.shares, 3900, 'nadwyżka zostaje');
         delete playerPortfolio.NATA;

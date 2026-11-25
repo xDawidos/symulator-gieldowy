@@ -19,7 +19,7 @@ const POLICE_FUNDING = [0.4, 0.7, 1, 1.3, 1.6]; // mnożnik dawnej kwoty; poziom
 const POLICE_PROGRAM = { state: 1, people: 1, commie: 1, libert: -1, anarch: -1 };
 // A10: z przydziału 15% to rezerwa (programy sektora, upaństwowienia), reszta idzie na bieżące wydatki; koszt dla skarbu jak przed A10.
 const MINISTRY_BUDGET = { reserve: 0.15, maxAllocs: 4, deficitQuarters: 2, deficitCut: 0.10, programShare: 0.15, programQuarters: 8, programChance: 0.05, successBonus: 0.10, grant: [0.10, 0.20], debutWeight: 1.5, takeoverLock: 4 };
-const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5 };
+const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5, max: 3, maxQ: 80 };
 const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 4, stateEvery: 24, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
 
 function ensureMinistries() {
@@ -213,6 +213,7 @@ function getNationalizationTargets(id) {
 function maybeNationalize(id) {
     const m = getMinistry(id), R = NATIONALIZATION_RULES;
     if (getRulingParty().nationalization < R.minProgram || macro.quarter - (m.lastNationalization?.q ?? -99) < R.every || Math.random() >= R.chance) return null;
+    if ((society.nationalizationLog || []).filter(q => macro.quarter - q < R.maxQ).length >= R.max) return null; // najwyżej 3 na 20 lat (bramka)
     const list = getNationalizationTargets(id).filter(s => (R.target - (Number(s.stateOwnershipPct) || 0)) * s.totalShares * s.price * (1 + R.premium[1]) <= Math.max(0, governmentTreasury) * 0.5);
     return list.length ? startNationalization(id, getRandomElement(list)) : null;
 }
@@ -223,6 +224,7 @@ function startNationalization(id, stock) {
     stock.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: id, price, premium, reason, from: stock.symbol, until: getSubQuarter() + SUB_TENDER_QUARTERS, accepted: 0, left, start: Number(stock.stateOwnershipPct) || 0 };
     m.lastNationalization = { q: macro.quarter, symbol: stock.symbol, reason, premium, price };
     m.nationalizations = (m.nationalizations || 0) + 1;
+    society.nationalizationLog = [...(society.nationalizationLog || []), macro.quarter].slice(-R.max);
     logPolitics(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, { mail: false });
     applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
     runTenderForBots(stock);

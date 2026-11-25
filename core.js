@@ -5684,14 +5684,14 @@ const PARTY_PROGRAMS = {
     anarch: { moves: [], education: 'medium', deficit: 'cit' } // w koalicji blokuje zmiany ustaw (isLawBlockedByCoalition)
 };
 // Preferencje wyborcze klas (klasa → partia). Ludowcy, Blok, Koalicja i Socjaldemokraci jak w 0.13–0.17.1 (suma 100);
-// nowe typy dochodzą ponad 100 i przez normalizację zabierają poparcie proporcjonalnie (technokraci ok. 7,5%, libertarianie 5%, komuniści 4%, anarchiści 3%).
+// nowe typy dochodzą ponad 100 i przez normalizację zabierają poparcie proporcjonalnie (technokraci ok. 7,5%, libertarianie 4,4%, komuniści 4%, anarchiści 3%).
 const CLASS_VOTE = {
-    poor:     { people: 35, state: 25, market: 10, social: 30, green: 14, tech: 3,  libert: 3,  commie: 9, anarch: 5 },
-    lowerMid: { people: 30, state: 30, market: 25, social: 15, green: 14, tech: 7,  libert: 4,  commie: 6, anarch: 4 },
-    mid:      { people: 24, state: 36, market: 32, social: 8,  green: 14, tech: 11, libert: 6,  commie: 3, anarch: 3 },
-    upperMid: { people: 14, state: 35, market: 46, social: 5,  green: 10, tech: 14, libert: 8,  commie: 1, anarch: 2 }, // 0.17.1 S3
-    rich:     { people: 5,  state: 20, market: 72, social: 3,  green: 5,  tech: 12, libert: 10, commie: 0, anarch: 1 },
-    veryRich: { people: 5,  state: 15, market: 78, social: 2,  green: 4,  tech: 10, libert: 12, commie: 0, anarch: 1 }
+    poor:     { people: 35, state: 25, market: 10, social: 30, green: 14, tech: 3,  libert: 2.5, commie: 9, anarch: 5 },
+    lowerMid: { people: 30, state: 30, market: 25, social: 15, green: 14, tech: 7,  libert: 3.5, commie: 6, anarch: 4 },
+    mid:      { people: 24, state: 36, market: 32, social: 8,  green: 14, tech: 11, libert: 5, commie: 3, anarch: 3 },
+    upperMid: { people: 14, state: 35, market: 46, social: 5,  green: 10, tech: 14, libert: 7, commie: 1, anarch: 2 }, // 0.17.1 S3
+    rich:     { people: 5,  state: 20, market: 72, social: 3,  green: 5,  tech: 12, libert: 9, commie: 0, anarch: 1 },
+    veryRich: { people: 5,  state: 15, market: 78, social: 2,  green: 4,  tech: 10, libert: 11, commie: 0, anarch: 1 }
 };
 const PARTY_IDS = ['people', 'state', 'market', 'social', 'tech', 'libert']; // partie na scenie: lustro macro.election.parties (ensureParties)
 // 0.17.2 E3: Zieloni — szansa na miejsce na starcie i wejście na wyborach przy wysokim zanieczyszczeniu.
