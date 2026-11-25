@@ -2,7 +2,7 @@
 
 Gałąź `claude/impl-0191a-polityka-f40d7d` (nie scalona). Specyfikacja: `plany/plan_0.19.1_specyfikacja.md`. Makiety 31, 32, 37–42, 45, 46. Diagnoza A0: `raporty/diagnoza_polityka_0.19.1a.md` (baza po AP, 084fe52).
 
-Testy: **1221/1221** (baza przed wersją 1140). Zapis v26 → v27.
+Testy: **1226/1226** po rundzie etapu 2 (1221/1221 przy serii końcowej) (baza przed wersją 1140). Zapis v26 → v27.
 
 **Serie:**
 - baza (A0): 48 gier × 6,5 roku, 20 × 20 lat;
@@ -19,18 +19,18 @@ Po k1 zmienił się tylko limit maili (5ff24aa: wszystkie wiadomości OBSER w li
 |---|---|---|---|
 | GIG 20 lat | 10–13% i ±0,3 pp | k1 10,66% (+0,13 pp, SE 0,54); razem 10,38% (−0,15) | OK |
 | GIG 6,5 roku | ±0,3 pp | k1 9,49% (−0,13 pp, SE 0,82) | OK |
-| Marże, średnia odchyłek sektorów | 0 ± 0,3 pp | k1: 6,5 roku −0,38 (SE 0,18), 20 lat +0,51 (SE 0,40); razem −0,20 (SE 0,16) i +0,41 (SE 0,36) | **poza o 0,1–0,2 pp, znaki przeciwne; różnica ≤ 2 SE**. Marża końcowa ważona −0,56 (SE 0,38) / −1,02 (SE 1,02) |
-| Marże sektorów z polityką sektorową | ±1,5 pp | 6,5 roku wszystkie w widełkach (razem, największa: Gaming −1,54, SE 0,65); 20 lat poza: Badania +3,8 (SE 1,8), Nieruchomości +3,9 (1,9), Technologia −3,8 (1,5), Finanse −2,9 (1,6) | **20 lat poza, ok. 2 SE** (20 gier bazy za mało) |
+| Marże, średnia odchyłek sektorów | 0 ± 0,3 pp | k1: 6,5 roku −0,38 (SE 0,18), 20 lat +0,51 (SE 0,40); razem −0,20 (SE 0,16) i +0,41 (SE 0,36) | **poza o 0,1–0,2 pp, znaki przeciwne; 6,5 roku 2,1 SE, 20 lat 1,3 SE; 6,5 roku łącznie w widełkach**. Marża końcowa ważona −0,56 (SE 0,38) / −1,02 (SE 1,02) |
+| Marże sektorów z polityką sektorową | ±1,5 pp | 6,5 roku wszystkie w widełkach poza Gamingiem na granicy (razem −1,54, SE 0,65); 20 lat poza: Badania +3,8 (SE 1,8), Nieruchomości +3,9 (1,9), Technologia −3,8 (1,5), Finanse −2,9 (1,6) | **20 lat poza, 4 sektory ok. 2 SE** (więcej, niż zwykle daje szum: obserwować w następnej serii) |
 | Rządzi: Koalicja Rynkowa / Blok / Ludowcy | ±8 pp | 6,5 roku 54,8 / 38,8 / 6,4 → 60,4 / 34,8 / 4,2; 20 lat 52,2 / 38,5 / 8,4 → 54,7 / 34,7 / 7,8 | OK |
 | Reelekcja | ±5 pp | 20 lat 28,0 → 27,3%; 6,5 roku 19,3 → 28,6% (SE ok. 6); łącznie 23,9 → 27,9% | 20 lat i łącznie OK, **6,5 roku poza w szumie** (88–91 wyborów) |
-| Partie spoza rdzenia u władzy | 10–30% kwartałów | 24,8% / 42,3% (baza 33,2% / 46,0%) | 6,5 roku OK; **20 lat poza**, bramka nieosiągalna bez zmiany reguły koalicji (diagnoza, wniosek 1) |
+| Partie spoza rdzenia u władzy | 10–30% kwartałów | 24,8% / 42,3% (baza 33,2% / 46,0%) | 6,5 roku OK; **20 lat poza: widełki do zmiany, nie kod** (baza też poza, diagnoza, wniosek 1) |
 | Zmiana składu sceny w 20 lat | 60–90% gier | k1 75%; razem 67,6% | OK |
 | Poziom infrastruktury | ±0,3 od A0 | 6,5 roku 2,153 → 1,905 (−0,25); 20 lat 2,413 → 2,410 | OK |
 | Udział obronny | ±0,002 | 2,657 → 2,546% (−0,0011); 2,641 → 2,461% (−0,0018) | OK |
-| Zanieczyszczenie, ETS ≥ 1 przez ≥ 8 lat | 55–65 | k1 58,0 (6 gier); razem 50,7 (9 gier) | OK w k1, mała próba |
+| Zanieczyszczenie, ETS ≥ 1 przez ≥ 8 lat | 55–65 | k1 58,0 (6 gier); razem 50,7 (9 gier) | **nierozstrzygnięte, mała próba** |
 | Zanieczyszczenie, średnia 20 lat | ≤ 66 | k1 52,4 (SE 5,1; baza 69,1) | OK |
 | Maile polityczne (rzeczywista skrzynka) | ≤ 3 na kw. w 100% kwartałów | k1: 5 z 3312 kwartałów miało 4 (wiadomości OBSER spoza kategorii „state”); po poprawce 5ff24aa: n1 i off **0 z 2088**, najwięcej 3 | OK |
-| Czas kroku (szeregowo) | ≤ 900 ms/kw. (6,5 roku), wzrost ≤ 20 ms | 6,5 roku 693 → 693 ms (10 i 10 gier); 20 lat 1029 → 1116 ms (6 i 6 gier, rozrzut 975–1199). Profil 30 s końcówki gry 20-letniej: cały nowy kod polityki ok. 0,4% czasu (ok. 4 ms/kw.) | 6,5 roku OK; **20 lat pomiar +87 ms (SE ok. 35), nowy kod ok. 4 ms** |
+| Czas kroku (szeregowo) | ≤ 900 ms/kw. (6,5 roku), wzrost ≤ 20 ms | 6,5 roku 693 → 693 ms (10 i 10 gier); 20 lat 1029 → 1116 ms (6 i 6 gier, rozrzut 975–1199). Profil 30 s końcówki gry 20-letniej: cały nowy kod polityki ok. 0,4% czasu (ok. 4 ms/kw.) | 6,5 roku OK; **20 lat nierozstrzygnięte, pomiar parami w B0 0.19.1b** |
 | Zapis | +≤ 3% | +2,6% (6,5 roku), −1,3% (20 lat); v26 → v27 test, 0 błędów po wczytaniu | OK |
 | Błędy | 0 | 0 błędów JS, 0 kroków z błędem, 0 naruszeń niezmienników w 142 grach (g1, k1, off, n1) | OK |
 | E1–E10 | z testem, 0 emoji | testy E1–E10 i test na DOM poczty, historii wiadomości, TeamedUP, Tied i okna Firma | OK |
@@ -122,10 +122,39 @@ Bez niej bramka 55–65 jest przekroczona o ok. 6 pkt, średnia mieści się w �
 
 ## Niespełnione albo na granicy
 
-1. Marże: średnia odchyłek −0,38 / +0,51 pp (SE 0,18 / 0,40), sektory z polityką w 20 latach ok. 2 SE od bazy.
+1. Marże: średnia odchyłek −0,38 / +0,51 pp (SE 0,18 / 0,40; 6,5 roku 2,1 SE), sektory z polityką w 20 latach ok. 2 SE od bazy.
 2. Reelekcja w serii 6,5 roku (+9 pp, SE 6); w 20 latach i łącznie w widełkach.
-3. Partie spoza rdzenia u władzy w 20 latach 42% (baza 46%).
+3. Partie spoza rdzenia u władzy w 20 latach 42% (baza 46%): widełki do zmiany, nie kod.
 4. ESG: D 15,5% (k1) przy widełkach do 15%.
-5. Czas kroku w 20 latach: +87 ms w pomiarze 6 wobec 6 gier przy ok. 4 ms z nowego kodu według profilu; reszta to skład gry (spółki, pakiety zagraniczne) i rozrzut. W serii k1 (4 procesy) czas był niższy niż w bazie (1404 wobec 1688 ms), więc pomiar jest niejednoznaczny.
+5. Czas kroku w 20 latach: +87 ms w pomiarze 6 wobec 6 gier przy ok. 4 ms z nowego kodu według profilu; reszta to skład gry (spółki, pakiety zagraniczne) i rozrzut. W serii k1 (4 procesy) czas był niższy niż w bazie (1404 wobec 1688 ms), więc sprawa jest nierozstrzygnięta: pomiar parami w B0 0.19.1b.
+6. Zanieczyszczenie przy ETS ≥ 8 lat: nierozstrzygnięte, mała próba (6 gier k1, 9 gier razem).
 
 Niepoprawione punkty kontroli: drobne 4, 9, 11, 18, 19 (opisane wyżej, zgodnie z decyzją dyrygenta).
+
+## Etap 2 kontroli (runda po przeglądzie 485701a)
+
+Bez nowej serii; liczby w tabeli bramek są z kodu sprzed tej rundy.
+
+| Punkt | Commit | Co zrobione, test |
+|---|---|---|
+| B5 | fd81798 | Wiadomości OBSER nie biorą trzeciego, priorytetowego miejsca (nadmiar, także ważności 3, do wydania gazety). `triggerStatePrivatizationEvent` przy liczniku na limicie wraca przed zmianą stanu i wpisem. Test: pełny limit → brak oferty, maila, kolejki i wpisu; wolny → oferta z mailem od razu |
+| W9 | 9836851 | Kategoria `city` poza limitem, osobny mail jak dawniej. Kampania i wynik wyborów prezydenta miasta mają kategorię `city` (`state.js:232`, `291`). Test. Sonda serii nie liczy wyborów miejskich jako politycznych |
+| drobne 1 | 5cc14b6 | „Wydane” nie schodzi poniżej zera, zwrot puli w osobnym wierszu „Zwrot z programu”; saldo bez zmian |
+| drobne 2 | 5cc14b6 | Mail wezwania podaje kwartał końca; mail z terminem staje pierwszy w kolejce i nie wychodzi po terminie (`untilQ`). Przy okazji: wezwanie państwa trwało o kwartał dłużej, niż mówiła karta i mail, bo krok jest przed `macro.quarter++`. Kończy się teraz z końcem kwartału z treści. Wezwania spółek (0.14) bez zmian |
+| drobne 3 | 5cc14b6 | „Szwagier w ministerstwie” korzysta z miejsca priorytetowego, a informacje bieżącego kwartału są też w karcie umiejętności Nepotyzm (poziom 3+) |
+| drobne 4, 5 | – | Bez zmian, zgodnie z decyzją dyrygenta |
+
+**Przejrzane maile przez `politicalMail`** (wszystkie wywołania i akcje w mailach):
+
+| Mail | Termin i akcja | Wniosek |
+|---|---|---|
+| Oferta prywatyzacyjna (`state.js`) | tydzień, zapis tylko w mailu | jedyny z terminem krótszym niż kwartał; poprawione (B5) |
+| Wezwanie Skarbu Państwa (`ministries.js`) | koniec następnego kwartału, sprzedaż także w karcie ministerstwa | poprawione (drobne 2) |
+| „Szwagier w ministerstwie” | informacja na kwartał, bez decyzji | poprawione (drobne 3) |
+| Wynik wspartej partii (`core.js`) | bez decyzji | kolejka bezpieczna |
+| Wydarzenia partii i wpisy polityczne przez `logPolitics` (`core.js`, `countries.js`) | bez decyzji, bez kolejki | bez zmian; żadne wywołanie nie ustawia `action` z terminem |
+| Afera spółki, lewe uprawnienia (`ma.js`, `energy.js`), afera nepotyzmu | bez decyzji | kolejka bezpieczna |
+
+Oferty PPP i projekty czasowe miasta idą poza limitem (W9); pozostałe maile z akcją (`vip`, `agm`, `rescue`, `buyoutOffer`, `takeover`, `unionDemand`, `bankBlock` i inne) wysyła bezpośrednio `addMail`, więc limit ich nie dotyczy.
+
+**Próba:** 1 gra bez presetu ×50, 28 kwartałów, rzeczywista skrzynka: najwyżej 3 maile polityczne w kwartale, 0 błędów, 0 naruszeń niezmienników.
