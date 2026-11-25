@@ -16,17 +16,17 @@ Jeden czat (dyrygent) prowadzi serię 0.19.x i uruchamia podczaty. Zakres wersji
 
 | Wersja | Planowanie | Design | Kod | Kontrola |
 |---|---|---|---|---|
-| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): AP gotowe (084fe52), A0, A1, A2, A10 i logika A3, A11, A5, A14, A6 zacommitowane (b113485, 1184 testy), kalibracja w toku | ⬜ |
+| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): AP gotowe (084fe52), wszystkie części na gałęzi (842536b), ▶ poprawki po kontroli, potem seria końcowa i raport | ◐ etap 1: nie scalać bez poprawek (4 blokujące, 8 ważnych, 20 drobnych); etap 2 po raporcie kodu |
 | 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ✅ 43–44 (4cf6ca9) | ⬜ po scaleniu 0.19.1a | ⬜ |
 | 0.19.1c Porządki z gry | ✅ `plan_0.19.1c_specyfikacja.md` (2b35506) | ✅ 61–63 (53fe5c1) | ⬜ po scaleniu 0.19.1b | ⬜ |
-| 0.19.2a Miasta | ✅ `plan_0.19.2_specyfikacja.md` (2b35506) | ⬜ 47–50, 53: start z kodem 0.19.1b | ⬜ po scaleniu 0.19.1c | ⬜ |
+| 0.19.2a Miasta | ✅ `plan_0.19.2_specyfikacja.md` (2b35506) | ◐ 47–50, 53 gotowe, niezacommitowane, czekają na akceptację użytkownika | ⬜ po scaleniu 0.19.1c | ⬜ |
 | 0.19.2b Gospodarka miast | ✅ jw. | ⬜ 51–52 (z kodem 0.19.2a) | ⬜ | ⬜ |
 | 0.19.2c Projekty i eventy miejskie | ✅ jw. | ⬜ 54–57 (z kodem 0.19.2b) | ⬜ | ⬜ |
 | 0.19.2d Budynki i działki | ✅ jw. | ⬜ 58–60 (z kodem 0.19.2c) | ⬜ | ⬜ |
 | 0.19.3 Usługi i projekty | ⬜ szkic (PR0–PR4, PR7 spółek, PR8, Recykling, Turystyka, usługi cyfrowe) | ⬜ | ⬜ | ⬜ |
 | 0.19.4 Handel światowy | ⬜ szkic | ⬜ | ⬜ | ⬜ |
 | 0.19.5 Sektory 2 (a–d) | ◐ `plan_0.19.5_sektory_2.md`: kierunek zatwierdzony, specyfikacji brak | ⬜ | ⬜ | ⬜ |
-| 0.19.6 Nauka 2 (numer: propozycja) | ◐ szkic `plan_nauka_2.md` | ⬜ | ⬜ | ⬜ |
+| 0.19.6 Nauka 2 | ◐ szkic `plan_nauka_2.md` | ⬜ | ⬜ | ⬜ |
 | 0.19.7 Bramka testowa (dawne 0.19.5) | ⬜ | — | ⬜ | ⬜ |
 
 Zapis: 0.19.1a v27, b v28, c v29, 0.19.2a v30, b v31, c v32, d v33.
@@ -45,7 +45,23 @@ Zapis: 0.19.1a v27, b v28, c v29, 0.19.2a v30, b v31, c v32, d v33.
 | D6 | E5: „GUM Med Research” | zmiana nazwy, symbol zostaje | znalezione w przeglądzie planowania, brakowało na gałęzi |
 | D7 | A0: baza | po AP (084fe52), nie 882467f | nagłówek AP w specyfikacji tak mówi, wiersz A0 był sprzeczny |
 | D8 | 0.19.1c: odchylenia makiet 61–63 i nazwy giełd wspólnych | dopisane w specyfikacji (Q4, h6, h7, Z4, Z5, Z8, ZK) | nazwy to decyzja użytkownika z 2026-11-25, reszta to drobne skutki makiet |
+| D9 | Numery późniejszych wersji | Szara strefa 2 = 0.21c, reszta Rynku pracy 2 = 0.21d, Nauka 2 = 0.19.6 | użytkownik dał wolną rękę w podstawowych decyzjach (2026-11-25); 0.22+ bez przenumerowania, do zmiany w każdej chwili |
+| D10 | Start 0.19.1b bez czekania na scalenie | gałąź 0.19.1b od gałęzi 0.19.1a po kontroli; `zmiany-AI` bez scalania | użytkownik 2026-11-25: gdy zostaną same decyzje dla niego, robić kolejną wersję; zgody na scalenie wprost nie było |
+| D11 | Po kontroli 0.19.1a | poprawki B1–B4, W1–W8 i większość drobnych w czacie kodu, jedna nowa seria końcowa | B1–B4 sprawdzone w kodzie przez dyrygenta |
+| D12 | 0.19.1a: strojenia poza specyfikacją | limit 3 upaństwowień zostaje; reguła 0,85 wraca do „raz na rok”, chyba że bramka ±0,3 jest nieosiągalna; modernizacja emitentów za przełącznikiem do decyzji użytkownika | nowa mechanika to decyzja użytkownika |
+| D13 | 0.19.2a: wsparcie kandydatów | z konta prywatnego, limit ze specyfikacji | tak działa dziś (`state.js:240`) i makieta 49 |
+| D14 | 0.19.2a: polityka „Biznes” | obniżka −1 pp bez zmian; przegląd w 0.19.2b razem z podatkiem do miast | istniejące zachowanie, a kalibracja 0.18 je zawiera |
+
+## Do uzupełnienia przed kodem 0.19.2a (planowanie)
+
+Liczba skutku tagu „Centrum finansowe”, wzór „zadowolenia” miasta, limit darowizny na miasto („limit dzisiejszy” nie istnieje w kodzie), licznik wkładu na dekadę, kontury DE/US/CZ i pola `dx`, `dy`, `lab` w `cities_data.js` (z makiet 47–53).
+
+## Upoważnienie użytkownika (2026-11-25)
+
+Wolna ręka w podstawowych decyzjach i 3 commity dyrygenta bez pytania (wykorzystane: 1 z 3). Scalenia do `zmiany-AI`, akceptacja makiet i duże decyzje zostają przy użytkowniku. Commity części w worktree kodu idą jak dotąd.
 
 ## Czeka na użytkownika
 
-- Numery Szarej strefy 2 i reszty Rynku pracy 2 (propozycja dyrygenta: 0.21c i 0.21d, bez przenumerowania 0.22+).
+- Scalenie 0.19.1a do `zmiany-AI` (po poprawkach i etapie 2 kontroli).
+- Akceptacja makiet 47–50 i 53, w tym zamiana kropek miast w 16 na tabelę i przycisk „Mapa kraju”.
+- Modernizacja emitentów w ETS (`processEtsAbatement`, spoza specyfikacji): zostaje czy wypada.
