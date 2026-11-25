@@ -4495,7 +4495,7 @@ function renderCompanyCard() {
     document.getElementById('company-card-header').innerHTML = `
         <div class="cc-header">
             <div>
-                <div class="cc-kicker">${sectorIcon(getMainSector(stock), 14)}${escapeHtml(sector)} · ${escapeHtml(stripEmoji(exchange))}</div>
+                <div class="cc-kicker">${sectorIcon(getMainSector(stock), 14)}${escapeHtml(sector)} · ${escapeHtml(stripEmoji(exchange))} ${renderAffairPill(stock)}</div>
                 <h2 class="m-0">${escapeHtml(stock.name)} <span class="cc-symbol">${escapeHtml(stock.symbol)}</span></h2>
                 <div class="text-sm text-muted">${stock.isStateOwned ? `<span class="badge badge--neutral">${foreign ? escapeHtml(getForeignStateOwnerName(stock.foreignSource)) : 'Skarb Państwa'}</span> ` : ''}${typeof isConcern === 'function' && isConcern(stock) ? '<span class="badge badge--info">koncern</span> ' : ''}${stock.marketStar?.type === 'unicorn' ? `<span class="badge badge--accent" title="${escapeHtml(typeof getMarketStarTooltip === 'function' ? getMarketStarTooltip(stock) : '')}">🦄 Jednorożec (${stock.marketStar.quartersLeft} kw.)</span> ` : ''}${foreign ? `${escapeHtml(COUNTRY_DEFS[stock.country]?.name || stock.country)} · ` : ''}${stock.ceo?.name ? `prezes ${escapeHtml(stock.ceo.name)}` : ''}</div>
             </div>
@@ -8191,7 +8191,7 @@ function renderMailPreview(message) {
         <article class="mail-message">
             <h3>${iconText(message.subject)}</h3>
             <p class="fund-muted">Od: ${escapeHtml(getMailSenderName(message.sender))} · ${formatMailTime(message.at)}${message.isSpam ? ' · reklama' : ''}</p>
-            ${renderMailBody(message.body)}
+            ${message.action?.type === 'insider' ? renderInsiderMail(message) : renderMailBody(message.body)}
             ${action}
             <div class="mail-message-actions">
                 ${message.symbol ? `<button onclick="openStockDetailsModal('${message.symbol}')">Pokaż spółkę</button>` : ''}
@@ -8635,7 +8635,7 @@ let stateTab = 'overview';
 // 0.18.3 U19 (makieta 19): zakładki Państwa w bocznej szynie z grupami; grupa z jedną zakładką jest od razu zakładką.
 const STATE_TAB_GROUPS = [
     { name: 'Gospodarka', icon: 'wykres', tabs: [['overview', 'Przegląd'], ['macro', 'Makro'], ['energy', 'Energia'], ['chains', 'Łańcuchy']] },
-    { name: 'Prawo', icon: 'waga', tabs: [['country', 'Kraj'], ['taxes', 'Podatki'], ['oversight', 'Nadzór']] },
+    { name: 'Prawo', icon: 'waga', tabs: [['country', 'Kraj'], ['laws', 'Ustawy'], ['taxes', 'Podatki'], ['oversight', 'Nadzór']] },
     { name: 'Programy', icon: 'panstwo', tabs: [['pension', 'Program emerytalny'], ['interventions', 'Działania państwa']] },
     { name: 'Rynki', icon: 'rynek', tabs: [['markets', 'Rynki']] }
 ];
@@ -8688,9 +8688,10 @@ function switchStateTab(tab) {
     updateStateModalContent();
 }
 
-function updateStateModalContent() {
+function updateStateModalContent(auto = false) {
     const modal = document.getElementById('state-modal');
     if (!modal || modal.style.display !== 'block') return;
+    if (auto && document.getElementById('state-body')?.contains(document.activeElement)) return; // 0.19.1a: odświeżanie co tick nie zabiera fokusu i wyborów z formularzy
     const phase = getEconomyPhaseInfo();
     const headline = document.getElementById('state-headline');
     if (headline) headline.textContent = getStateHeadline();
@@ -8722,12 +8723,15 @@ function updateStateModalContent() {
                     <p class="text-sm">${escapeHtml(phase.description || 'Faza cyklu gospodarczego wpływa na wyniki spółek, sektory wrażliwe na cykl i stopy procentowe.')}</p>
                     <p class="text-sm text-muted">Wskaźnik koniunktury: ${formatNumberPl(Number(economyCycle.index || 0), 0)}/100 · zmiana PKB w kwartale: ${formatNumberPl(((economyCycle.gdpGrowth || 0) * 100), 2)}%.</p></article>
                 <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('fabryka', 20)}</span><div><h4>Spółki Skarbu Państwa</h4><span class="bank-card-type">nacjonalizacje i prywatyzacje · ${stocks.filter(s => s.isStateOwned && !s.isBankrupt).length}</span></div></header>
-                    <ul class="list-plain text-sm" id="state-ssp-list">${stocks.filter(s => s.isStateOwned && !s.isBankrupt).sort((a, b) => (b.stateOwnershipPct || 0) - (a.stateOwnershipPct || 0) || a.name.localeCompare(b.name, 'pl')).map(s => `<li>${escapeHtml(s.name)} — ${formatNumberPl(((s.stateOwnershipPct || 0) * 100), 0)}%</li>`).join('') || '<li class="text-muted">Brak.</li>'}</ul></article>
-            </div>`;
+                    <ul class="list-plain text-sm" id="state-ssp-list">${stocks.filter(s => s.isStateOwned && !s.isBankrupt).sort((a, b) => (b.stateOwnershipPct || 0) - (a.stateOwnershipPct || 0) || a.name.localeCompare(b.name, 'pl')).map(s => `<li>${escapeHtml(s.name)} — ${formatNumberPl(((s.stateOwnershipPct || 0) * 100), 0)}%</li>`).join('') || '<li class="text-muted">Brak.</li>'}</ul>${renderCarousel()}</article>
+            </div>
+            <div class="mt-3 p19-stack">${renderMinistryCards()}</div>`;
     } else if (stateTab === 'macro') {
         body.innerHTML = renderMacroPanel();
     } else if (stateTab === 'country') {
         body.innerHTML = renderCountryPanel();
+    } else if (stateTab === 'laws') { // 0.19.1a A4 (makieta 31)
+        body.innerHTML = renderLawsFull();
     } else if (stateTab === 'markets') {
         body.innerHTML = renderMarketsPanel() + (typeof renderListingHistoryCard === 'function' ? renderListingHistoryCard() : ''); // 0.18.4 A4 (Z13)
     } else if (stateTab === 'oversight') {
@@ -9412,6 +9416,7 @@ function renderGovernanceDetail(stock) {
             <select id="gov-proposal-type" aria-label="Rodzaj wniosku">${Object.entries(ACTIVIST_PROPOSALS).map(([id, p]) => `<option value="${id}" title="${escapeHtml(p.desc)}">${p.label}</option>`).join('')}</select>
             <button onclick="submitShareholderProposal('${stock.symbol}', document.getElementById('gov-proposal-type').value)">Zgłoś na walne</button>
         </div>` : '<p class="text-muted text-sm">Głosuje, zgłasza wnioski i prowadzi kampanie tylko akcjonariusz większościowy (> 50%). Poniżej fundusz głosuje „za” wnioskami zarządu.</p>'}
+        ${renderShadySection(stock)}
         ${typeof getListingMoveTargets === 'function' && !isForeignShare(stock) && getListingMoveTargets(stock).length ? `<h4>Rynek notowań</h4>
             <p class="text-sm">Teraz: <strong>${escapeHtml(getMarketLabel(getStockMarket(stock)))}</strong>. Rynki alternatywne mają niższą prowizję i opłatę za notowanie, ale mniej inwestorów (wycena −3%). Koszt: 0,3% kapitalizacji z gotówki spółki, raz na rok.</p>
             <div class="bank-card-form">${getListingMoveTargets(stock).map(id => `<button class="btn-secondary" onclick="moveListing('${stock.symbol}', '${id}'); openGovernanceModal('${stock.symbol}');">Przenieś na ${escapeHtml(getMarketLabel(id))}</button>`).join('')}</div>` : ''}
@@ -9455,10 +9460,7 @@ function renderMacroPanel() {
                 <p class="text-sm">${election.campaign ? '<strong class="text-warn">Trwa kampania wyborcza.</strong>' : `Wybory za ${election.quartersLeft} kw.`}</p>
                 <p class="text-xs text-muted">Prywatyzacje ×${getRulingParty().privatization} · nacjonalizacje ×${getRulingParty().nationalization} · dotacje ×${getRulingParty().subsidies}</p>
                 ${getPoliticalFavor() ? `<p class="text-sm ${getPoliticalFavor() > 0 ? 'text-up' : 'text-down'}">${getPoliticalFavor() > 0 ? `${uiIcon('umowa', 14)} Władza jest przychylna funduszowi` : `${uiIcon('alert', 14)} Władza jest nieprzychylna funduszowi`} (${election.favor.quartersLeft} kw.)</p>` : ''}
-                ${election.campaign && playerFund ? `<p class="text-xs text-muted">Darowizna z pieniędzy funduszu (do 2% aktywów): przychylność wygranych, ale podejrzenia KNF i spadek zaufania klientów. Wpłacono: ${formatZl(Object.values(election.donations || {}).reduce((sum, value) => sum + (Number(value) || 0), 0), 0)}.</p>
-                <div class="bank-card-form"><select id="donation-party" aria-label="Partia">${Object.entries(RULING_PARTIES).filter(([id]) => PARTY_IDS.includes(id)).map(([id, p]) => `<option value="${id}">${escapeHtml(p.name)}</option>`).join('')}</select>
-                <input type="text" inputmode="numeric" id="donation-amount" value="${Math.max(100, Math.round(getFundAssets() * 0.005))}" aria-label="Kwota darowizny">
-                <button class="btn-secondary" onclick="supportElectionCampaign(document.getElementById('donation-party').value, parseFloat(document.getElementById('donation-amount').value)); updateStateModalContent();">Wesprzyj kampanię</button></div>` : ''}</article>
+                <p class="text-sm"><button type="button" class="btn-ghost btn-sm" onclick="switchStateTab('country')">Prawo → Kraj: scena polityczna</button></p></article>
         </div>
         <h4>Cykle sektorów</h4>
         ${getSkillLevel('financialAnalyst') < 1 ? '<p class="text-sm text-muted">Cykle sektorów (faza i czas do zmiany) odblokowuje umiejętność Analityk Finansowy (poziom 1).</p>' : ''}
@@ -9567,11 +9569,6 @@ function renderSocietyClassBar() {
     return `<div class="society-classbar" role="img" aria-label="Struktura klas">${segments}</div><ul class="list-plain society-legend">${legend}</ul>`;
 }
 
-function renderPartyBars(support) {
-    return PARTY_IDS.map(id => `<div class="party-row"><span>${escapeHtml(RULING_PARTIES[id].name)}${macro.election.ruling === id ? ` ${uiIcon('korona', 14)}` : macro.election.coalition?.partner === id ? ` ${uiIcon('umowa', 14)}` : ''}</span>
-        <span class="party-bar"><span style="width:${Math.min(100, support[id] || 0).toFixed(1)}%;background:${PARTY_COLORS[id]}"></span></span><strong>${formatNumberPl((support[id] || 0), 0)}%</strong></div>`).join('');
-}
-
 function renderCountryPanel() {
     ensureSocietyState();
     const pct = (v, d = 1) => `${formatNumberPl((v * 100), d)}%`;
@@ -9581,19 +9578,11 @@ function renderCountryPanel() {
             <div class="macro-value">${value}</div>${key && typeof renderSparkline === 'function' ? renderSparkline(series(key)) : ''}</article>`;
     const m = society.migration;
     const budget = society.budget;
-    const pending = society.pendingLaw;
-    const support = macro.election.campaign && macro.election.support ? macro.election.support : computePartySupport(false);
     const wf = getWorkforceCompanies();
     const unions = wf.filter(s => s.workforce.union).length;
     const striking = wf.filter(s => s.workforce.strike);
     const sectorUnions = Object.keys(society.sectorUnions || {});
     const lastGrowth = Number(society.lastGrowth) || 0;
-    const laws = Object.entries(SOCIAL_LAWS).map(([id, law]) => {
-        const level = society.laws[id];
-        return `<tr><td>${law.uiIcon ? uiIcon(law.uiIcon, 14) : law.icon} ${escapeHtml(law.name)}</td><td><strong>${escapeHtml(describeLawLevel(id))}</strong></td>
-            <td class="text-xs text-muted">${pending?.law === id ? `${uiIcon('raport', 14)} zapowiedź: → ${escapeHtml(describeLawLevel(id, pending.to))} od przyszłego kwartału` : `zmiany: ${society.lawChanges[id] || 0}`}${id === 'tenderThreshold' ? ` · limit KNF (poziom ${oversight?.knf?.level || 0}): ${escapeHtml(describeLawLevel(id, getTenderThresholdKnfCap()))}` : ''}</td>
-            <td>${law.levels.map((_, i) => `<span class="law-pip ${i <= level ? 'on' : ''}"></span>`).join('')}</td></tr>`;
-    }).join('');
     const wages = WORKFORCE_GROUPS.map(g => `<tr><td>${escapeHtml(g.name)}</td><td class="cell-number ${society.wages[g.id] > 1.005 ? 'text-down' : society.wages[g.id] < 0.995 ? 'text-up' : ''}">${formatNumberPl(society.wages[g.id], 3)}</td></tr>`).join('');
     return `
         <p class="bank-lead">Kraj to ludzie: od struktury klas zależy popyt (sektory luksusowe kontra podstawowe), od płac i zadowolenia — koszt pracy w spółkach, od ustaw — budżet państwa i bezrobocie. Liczby płac to indeksy realne (1,00 = poziom startowy, bez inflacji).</p>
@@ -9604,6 +9593,7 @@ function renderCountryPanel() {
             ${card('✈️', 'Migracja', `${(m.lastPeople || 0) >= 0 ? '+' : ''}${formatInt(Math.round(m.lastPeople || 0))}`, `atrakcyjność kraju ${formatNumberPl(Number(m.attractiveness || 0), 0)}/100${m.lowQuarters ? ` · ${uiIcon('alert', 14)} ${m.lowQuarters} kw. poniżej 40` : ''}`, 'migration')}
             ${card('🧠', 'Niedobór specjalistów', formatNumberPl(society.shortage, 2), society.shortage > 1 ? 'popyt > podaż: płace specjalistów rosną' : 'podaż wystarcza', 'shortage')}
         </div>
+        <div class="mt-3">${renderPartyScene()}</div>
         <div class="bank-grid mt-3">
             <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('dom', 20)}</span><div><h4>Struktura społeczna</h4><span class="bank-card-type">6 klas zamożności</span></div></header>
                 ${renderSocietyClassBar()}
@@ -9614,18 +9604,14 @@ function renderCountryPanel() {
                 <p class="text-sm">${uiIcon('piesc', 14)} Związki zakładowe: <strong>${unions}</strong>/${wf.length} spółek · sektorowe: <strong>${sectorUnions.length ? escapeHtml(sectorUnions.join(', ')) : 'brak'}</strong> · strajki teraz: <strong>${striking.length}</strong>${striking.length ? ` (${striking.slice(0, 4).map(s => escapeHtml(s.name)).join(', ')})` : ''}</p></article>
         </div>
         <div class="bank-grid mt-3">
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('raport', 20)}</span><div><h4>Ustawy</h4><span class="bank-card-type">rząd zmienia 1 ustawę na rok, zapowiedź kwartał wcześniej</span></div></header>
-                <table class="asset-mini-table w-full"><tbody>${laws}</tbody></table>
-                ${pending ? `<p class="text-sm">${uiIcon('megafon', 14)} Rynek już reaguje na zapowiedź — tak działa dyskontowanie: kurs zmienia się przy ogłoszeniu, nie w dniu wejścia ustawy w życie.</p>` : ''}
-                ${society.housingProgram > 0 ? `<p class="text-sm">${uiIcon('budownictwo', 14)} Trwa program mieszkań socjalnych (${society.housingProgram} kw.): przetargi dla budowlanki i deweloperów.</p>` : ''}</article>
+            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('raport', 20)}</span><div><h4>Ustawy</h4></div></header>${renderLawsShort()}</article>
             <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('bank', 20)}</span><div><h4>Budżet państwa</h4><span class="bank-card-type">Skarb Państwa ${formatZl(governmentTreasury, 0)}</span></div></header>
                 <dl class="bank-card-rates">
                     <div><dt>Saldo kwartału</dt><dd class="${budget.balance < 0 ? 'text-down' : 'text-up'}">${formatZl(budget.balance || 0, 0)}</dd></div>
                     <div><dt>Deficyt od</dt><dd>${budget.deficitQuarters} kw.</dd></div>
                     <div><dt>Zasiłki</dt><dd>${formatZl(budget.socialSpending || 0, 0)}</dd></div>
                     <div><dt>Programy socjalne ze skarbu</dt><dd>${formatZl(budget.programSpending || 0, 0)}</dd></div>
-                    <div><dt>Infrastruktura</dt><dd>${formatZl(budget.infrastructureSpending || 0, 0)}</dd></div>
-                    <div><dt>Obronność</dt><dd>${formatZl(budget.defense || 0, 0)} (${formatNumberPl(getDefenseShare() * 100, 1)}% wpływów)</dd></div>
+                    ${renderMinistryBudgetLines()}
                     ${typeof renderEnergyBudgetLines === 'function' ? renderEnergyBudgetLines() : ''}
                     <div><dt>Bezpieczeństwo państwa</dt><dd>${getSecurityLabel(getHomeSecurityLevel())}</dd></div>
                     <div><dt>Podatki od pracy</dt><dd>${formatZl(budget.laborTaxes || 0, 0)}</dd></div>
@@ -9634,13 +9620,9 @@ function renderCountryPanel() {
                 </dl>
                 <p class="text-xs text-muted">Programy socjalne (${SOCIAL_PROGRAMS.map(p => `${escapeHtml(p.name)} ${formatZl((budget.programs || {})[p.id] || 0, 0)}`).join(' · ')}) skarb finansuje z nadwyżki ponad rezerwę — poza saldem budżetu: ${SOCIAL_PROGRAMS.map(p => `${escapeHtml(p.name)}: ${escapeHtml(p.text)}`).join('; ')}.</p>
                 <p class="text-xs text-muted">Deficyt przez 4 kwartały podnosi rentowność obligacji skarbowych o 0,25 pp${budget.bondPremium ? ` (teraz: ${uiIcon('ok', 14)} premia naliczana)` : ''}. Przez 8 kwartałów — rząd podnosi CIT albo tnie ustawy (zależnie od partii).</p></article>
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('glosowanie', 20)}</span><div><h4>Partie</h4><span class="bank-card-type">${escapeHtml(getRulingParty().name)} · wybory za ${macro.election.quartersLeft} kw.</span></div></header>
-                ${renderPartyBars(support)}
-                <p class="text-xs text-muted">Sondaż: poparcie liczone z klas (biedni wolą Ludowców, zamożni Koalicję Rynkową), plus zmęczenie władzą, koniunktura i szum. Zwycięzca poniżej 40% rządzi w koalicji z drugą partią.</p></article>
         </div>
         ${typeof renderEnergyCountryFacts === 'function' && hasEnergyState() ? `<dl class="country-facts mt-3">${renderEnergyCountryFacts()}</dl>` : ''}
-        ${renderInfraLawSteps()}
-        ${typeof renderClimateLawSteps === 'function' ? renderClimateLawSteps() : ''}`;
+        `;
 }
 
 // ---------- Karta spółki: Zatrudnienie ----------

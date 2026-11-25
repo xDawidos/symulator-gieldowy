@@ -3929,7 +3929,8 @@ function processFinancialReports() {
         const constructionResult = periodResults.constructionRevenue - periodResults.constructionCosts;
         const reportedQuarterlyEarnings = operatingCashResult - recognizedResearchExpense + periodResults.total;
         // N3: spółka-oszust publikuje zysk wyższy od prawdziwego (gotówka płynie z prawdziwego).
-        const fakeEarnings = (typeof getFraudInflation === 'function' ? getFraudInflation(stock, quarterModel, reportedQuarterlyEarnings) : 0) + (stock.shadyActs && !stock.assetType ? getShadyEarnings(stock, reportedQuarterlyEarnings) : 0); // 0.19.1a A12: + szara strefa
+        const fraudEarnings = typeof getFraudInflation === 'function' ? getFraudInflation(stock, quarterModel, reportedQuarterlyEarnings) : 0;
+        const fakeEarnings = fraudEarnings + (stock.shadyActs && !stock.assetType ? getShadyEarnings(stock, reportedQuarterlyEarnings) : 0); // 0.19.1a A12: + szara strefa (poza bilansem, księgowane są tylko oszustwa N3)
         const publishedEarnings = reportedQuarterlyEarnings + fakeEarnings;
 
         stock.quarterlyEarnings = publishedEarnings;
@@ -3954,7 +3955,7 @@ function processFinancialReports() {
         if (stock.assetType === 'REIT' && stock.reit && typeof processReitDividend === 'function') processReitDividend(stock);
 
         // Fundamenty kwartału (EPS z wyniku raportowanego: z R&D i kontraktami).
-        const accounting = typeof recordAccountingQuarter === 'function' && quarterModel ? recordAccountingQuarter(stock, quarterModel, reportedQuarterlyEarnings, fakeEarnings) : null;
+        const accounting = typeof recordAccountingQuarter === 'function' && quarterModel ? recordAccountingQuarter(stock, quarterModel, reportedQuarterlyEarnings, fraudEarnings) : null;
         const earningsSurprise = recordQuarterFundamentals(stock, {
             revenue: (quarterModel ? quarterModel.revenue : 0) + periodResults.constructionRevenue,
             ebitda: (quarterModel ? quarterModel.ebitda : reportedQuarterlyEarnings) + fakeEarnings,

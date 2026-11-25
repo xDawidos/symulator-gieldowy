@@ -2066,7 +2066,7 @@ const SHADY_ACTS = {
     profitShift: { name: 'Transfer zysków za granicę', icon: 'kraj', shady: 10, quarters: [8, 8], by: ['skarbówka'], inst: ['knf', 'police'], drop: [0.03, 0.06], tax: 0.03,
         effect: 'CIT −3 pp przez 8 kw.', penalty: 'zaległy podatek × 2, ład −15 na 8 kw.' }
 };
-const SHADY_RULES = { perYear: 2, decay: 5, detect: 400, press: 0.02, affairQ: 8, botChance: 0.035, ignorant: 2, exploit: 1.5, cash: 1.5, fall: 1.5, suspicion: [5, 15], trust: [3, 8], insider: 30, strictAntitrust: 1.5 };
+const SHADY_RULES = { perYear: 2, decay: 5, detect: 250, press: 0.02, affairQ: 8, botChance: 0.05, ignorant: 2, exploit: 1.5, cash: 1.5, fall: 1.5, suspicion: [5, 15], trust: [3, 8], insider: 30, strictAntitrust: 1.5 };
 const isShadyActActive = (stock, id) => Boolean(stock?.shadyActs?.some(a => a.id === id && a.until > macro.quarter && !a.done));
 const getShadyActsThisYear = stock => (stock?.shadyActs || []).filter(a => macro.quarter - a.q < 4).length;
 const hasForeignUnit = stock => (stock.absorbedCompanies || []).some(a => /\.[A-Z]{2}$/.test(a.symbol || '')) || (stock.operatingInvestments || []).some(o => /expansion/.test(`${o.id || ''}${o.kind || ''}${o.catalogId || ''}`));
@@ -2115,7 +2115,7 @@ function getShadyEarnings(stock, real) {
     }
     return fake;
 }
-/** Szansa wykrycia decyzji na kwartał: licznik / 400 × skuteczność instytucji + dziennikarze 2%. */
+/** Szansa wykrycia decyzji na kwartał: licznik / 250 (spec 400; seria a9: afery 1,9% spółek na rok, cel 3–8%) × skuteczność instytucji + dziennikarze 2%. */
 function getShadyDetectionChance(stock, act = null) {
     const insts = act ? SHADY_ACTS[act.id].inst : ['knf', 'police', 'energy'], eff = Math.max(...insts.map(k => oversight?.[k] ? getInstitutionEffectiveness(oversight[k]) : 0));
     const strict = act?.id === 'bidRig' && Number(society.laws?.antitrust) === 2 ? SHADY_RULES.strictAntitrust : 1;

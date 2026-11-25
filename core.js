@@ -5230,6 +5230,7 @@ function advanceElectionCycle() {
     election.ruling = result.winner;
     election.coalition = result.coalition;
     election.support = result.support;
+    election.lastResult = result.support; // 0.19.1a A1: poprzedni wynik obok sondażu
     election.history = [...(election.history || []), { quarter: macro.quarter, winner: result.winner, coalition: result.coalition?.partner || null }].slice(-8);
     const ballot = PARTY_IDS.map(id => `${RULING_PARTIES[id].name} ${formatNumberPl(result.support[id], 0)}%`).join(', ');
     if (!greensIn) updatePartyScene(result.support);

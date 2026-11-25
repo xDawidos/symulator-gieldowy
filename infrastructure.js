@@ -397,10 +397,3 @@ function checkInfraInvariants() {
     return INFRA_MODES.filter(m => { const c = society.infra.cap[m]; return !Number.isFinite(c) || c < INFRA_RULES.capMin - 1e-9 || c > getInfraCapUpper(m) + 1e-9; })
         .map(m => `infrastruktura ${m}: przepustowość ${society.infra.cap[m]}`);
 }
-
-/** Państwo → Prawa: poziomy finansowania infrastruktury z wydatkami i zużyciem przepustowości (do A4). */
-function renderInfraLawSteps() {
-    const law = { name: MINISTRIES.infra.policy, levels: MINISTRIES.infra.levels }, now = getMinistry('infra').level;
-    const steps = law.levels.map((name, i) => `<li class="${i === now ? 'current' : i < now ? 'done' : ''}"${i === now ? ' aria-current="step"' : ''}><span class="crisis-step-no">${i + 1}</span>${escapeHtml(name)}${i === now ? ' <em>(teraz)</em>' : ''}<small>wydatki ${formatNumberPl(INFRA_LEVELS[i].spend * 100, 1)}% · zużycie ${formatNumberPl(INFRA_LEVELS[i].wear * 100, 1)}%</small></li>`).join('');
-    return `<div class="crisis-section mt-3"><h4 class="bank-section-title">${escapeHtml(law.name)}</h4><ol class="crisis-axis law-steps" aria-label="Poziomy ustawy">${steps}</ol></div>`;
-}

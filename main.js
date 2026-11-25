@@ -1218,7 +1218,7 @@ function runStockTick(skipUi, speedMultiplier, tickSteps) {
         if (document.getElementById('state-modal').style.display === 'block') {
              // Sprawdź czy funkcja istnieje przed wywołaniem
             if (typeof updateStateModalContent === 'function') {
-                updateStateModalContent();
+                updateStateModalContent(true);
             }
         }
 
