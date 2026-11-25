@@ -165,6 +165,11 @@ function openChainForStock(symbol) {
     if (typeof switchStateTab === 'function') switchStateTab('chains');
 }
 
+function openRouteMap() { // karta Ministerstwa Infrastruktury → Łańcuchy → Szlaki
+    chainsView.view = 'routes';
+    if (typeof switchStateTab === 'function') switchStateTab('chains');
+}
+
 /** Wiersz łańcucha w karcie spółki (Przegląd): tylko spółki, których podsektor jest ogniwem. */
 function getStockChainTile(stock) {
     if (!stock || typeof chainState === 'undefined' || !chainState?.cal) return null;

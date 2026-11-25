@@ -4840,7 +4840,6 @@ function generateNewStartup(preferredSector = null) {
     symbol = (symbol.substring(0, 3) + symbol.charAt(Math.floor(symbol.length / 2))) || 'NEWS';
     while (stocks.some(s => s.symbol === symbol)) symbol += 'X';
     newStartup.symbol = symbol;
-    if (typeof grantStartup === 'function') grantStartup(newStartup); // 0.19.1a A10
     return newStartup;
 }
 
@@ -4855,6 +4854,7 @@ function maintainStartupCount() {
 
         for (let i = 0; i < startupsToAdd; i++) {
             const newStartup = generateNewStartup();
+            if (typeof grantStartup === 'function') grantStartup(newStartup); // 0.19.1a A10: tylko Inkubator
             stocks.push(newStartup);
             logEvent(`[INKUBATOR] Na rynku pojawił się nowy, obiecujący start-up: ${newStartup.name}!`, 'market');
         }
@@ -13441,7 +13441,7 @@ const LEGACY_BANK_SYMBOLS = { BKINV1: 'SPR', BKINV2: 'GBK', BKINV3: 'RPK', BKCOR
 // Przegląd 2026-11-08 pkt 4: poprawione nazwy spółek startowych (stary zapis dostaje nowe nazwy przy wczytaniu).
 const LEGACY_COMPANY_NAMES = { 'Quick Buissness Finance': 'Quick Business Finance', 'Krajoznawsto Obce': 'Krajoznawstwo Obce', 'Hospital rental': 'Wynajem Szpitali',
     'Kopalnie Węgla Mine': 'Kopalnie Węgla', 'Krupiewicz Group S.A': 'Krupiewicz Group S.A.', 'WRONA': 'Wrona', 'LOMBARDEX S.A.': 'Lombardex S.A.',
-    'PKP Cargo': 'PolKolej Cargo', 'Energa': 'Energix Pomorze', 'Tauron': 'Taurus Energia', 'Uniwersytet Gdański': 'Uniwersytet Nadmorski', 'GUM Med Research': 'Gama Med Research' }; // 0.19.1a E5: bez prawdziwych marek
+    'PKP Cargo': 'PolKolej Cargo', 'Energa': 'Energix Pomorze', 'Tauron': 'Taurus Energia', 'Uniwersytet Gdański': 'Uniwersytet Nadmorski', 'GUM Med Research': 'Gama Med Research', 'Lotos Aerospace': 'Albatros Aerospace' }; // 0.19.1a E5: bez prawdziwych marek
 function isBankListed(bank) { const symbol = getBankSymbol(bank); return stocks.some(s => !s.isBankrupt && ((s.bankData && s.bankData.id === bank.id) || s.symbol === symbol)); } // 0.19.1a E1
 function getBankSymbol(bank) { return bank.symbol || BANK_SYMBOL_OVERRIDES[bank.id] || `BK${bank.id.toUpperCase()}`; }
 /** Migracja zapisu: stare symbole banków w całym snapshocie (klucze portfeli i wartości symbol). */

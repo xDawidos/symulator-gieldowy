@@ -18505,6 +18505,10 @@ group('0.19.1a A10 Budżety ministerstw', () => {
         assertEq(m.defense.budget.balance, 0, 'saldo ministerstwa'); assertNear(t0 - governmentTreasury, 5100 * tn.price - 50000, 'resztę płaci skarb', 1); assertEq(playerPortfolio.NATA.shares, 3900, 'nadwyżka zostaje');
         delete playerPortfolio.NATA;
     }));
+    test('drobne: koniec programu oddaje pulę do salda; dotację dostaje tylko startup z Inkubatora', withMin(m => {
+        m.infra.budget = { balance: 0, alloc: 1000 }; m.infra.program = { sector: 'Budowlany', start: macro.quarter - 8, until: macro.quarter, cost: 0, fund: 300 }; settleMinistryBudget('infra', 1000); assertEq(m.infra.program, null); assertNear(m.infra.budget.balance, 450, 'rezerwa 150 + pula 300', 1e-6);
+        m.infra.program = { sector: 'Budowlany', start: macro.quarter, until: macro.quarter + 8, cost: 0, fund: 1e9 }; for (let i = 0; i < 20; i++) assert(!generateNewStartup('Budowlany').grant, 'bez dotacji'); assertEq(m.infra.program.fund, 1e9, 'pula cała');
+    }));
     test('W3, W4: część wezwania czeka na gracza, flaga państwowa dopiero od 50%, martwej oferty nie ma', withMin(() => {
         const a = makeCompany('NATD', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); governmentTreasury = 1e9; ensureMinistries();
         const bot = aiCompetitors[0]; bot.portfolio.NATD = { shares: 3000, avgPrice: 1 }; playerPortfolio.NATD = { shares: 2000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 5000; const n = mailbox.messages.length;
@@ -18719,7 +18723,7 @@ group('0.19.1a A12 Szara strefa na walnym', () => {
     }));
     test('skutki: zysk +5–15%, opóźniony raport, ocena +2, CIT −3 pp, szara strefa poza oceną, zmowa +10%', worldS(c => {
         const a = takeShadyAct(c, 'hideCosts'); assert(a.pct >= 0.05 && a.pct <= 0.15 && a.until - macro.quarter >= 1 && a.until - macro.quarter <= 4, 'zakres'); assertNear(getShadyEarnings(c, 1000), 1000 * a.pct, 'zysk', 1e-6); a.done = true; assertEq(getShadyEarnings(c, 1000), 0);
-        c.shadyActs = []; takeShadyAct(c, 'hideReport'); assertNear(getShadyEarnings(c, 40000), 60000, 'do oczekiwań', 1e-6); assertEq(getShadyEarnings(c, 40000), 0, 'raz');
+        c.shadyActs = []; takeShadyAct(c, 'hideReport'); assertNear(getShadyEarnings(c, 40000), 60000, 'do oczekiwań', 1e-6); assertNear(getShadyEarnings(c, 40000), -60000, 'zaległy wynik w następnym raporcie', 1e-6); assertEq(getShadyEarnings(c, 40000), 0, 'raz');
         c.shadyActs = []; const idx = getTrueRatingIndex(c); takeShadyAct(c, 'bribeAuditor'); assertEq(ratingIndex(c.ratings[0].grade), Math.min(RATING_GRADES.length - 1, idx + 2)); assert(!AUDITORS.find(x => x.id === c.ratings[0].auditor).big, 'mały audytor');
         c.shadyActs = []; assert(!canTakeShadyAct(c, 'profitShift').ok, 'bez jednostki'); c.absorbedCompanies = [{ symbol: 'ABC.DE' }]; const t0 = getCompanyIncomeTaxRate(c); assert(takeShadyAct(c, 'profitShift'), 'transfer'); assertNear(t0 - getCompanyIncomeTaxRate(c), 0.03, 'CIT', 1e-9);
         assert(!canTakeShadyAct(c, 'fakePermits').ok, 'bez ETS'); const d = makeCompany('SHB', { sector: ['Media'] }); assert(!canTakeShadyAct(d, 'bidRig').ok, 'tylko budowlane');
@@ -18730,7 +18734,7 @@ group('0.19.1a A12 Szara strefa na walnym', () => {
         const act = c.shadyActs.find(a => a.id === 'hideCosts'), hid = c.shadyActs.find(a => a.id === 'hideReport');
         macro.quarter++; assert(isShadyActActive(c, 'hideCosts') && isShadyActActive(c, 'hideReport'), 'działa w raporcie po walnym');
         assertNear(getShadyEarnings(c, 40000), 60000, 'zły raport do oczekiwań (100 000), z ukrytymi wydatkami', 1e-6); assert(hid.used, 'raport ukryty');
-        macro.quarter++; assert(!isShadyActActive(c, 'hideCosts') && !isShadyActActive(c, 'hideReport'), 'po jednym raporcie koniec');
+        macro.quarter++; assert(!isShadyActActive(c, 'hideCosts') && !isShadyActActive(c, 'hideReport'), 'po jednym raporcie koniec'); assertNear(getShadyEarnings(c, 5000), -58000, 'ukryty wynik ogłoszony kwartał później', 1e-6);
         c.shadyActs = []; const b = rnd(0, () => takeShadyAct(c, 'hideCosts', 'bot')); assertEq(b.until, macro.quarter + 1, 'bot decyduje w kwartale raportu'); assert(getShadyEarnings(c, 1000) > 0, 'bot działa');
         assert(act.until > hid.q + 1, 'termin gracza');
     }));
@@ -18752,6 +18756,13 @@ group('0.19.1a A12 Szara strefa na walnym', () => {
         ensureWorkforce(c); c.workforce.greySavings = [1000, 1000]; c.shadyActs = [{ id: 'hideGrey', q: macro.quarter, until: macro.quarter + 8, by: 'player' }]; const cash = c.cash, real = applyPriceEffect; let drops = 0; applyPriceEffect = (s, v, ...a) => { if (v === -0.04) drops++; return real(s, v, ...a); };
         try { const r = runLaborInspection(c, true); assertEq(drops, 1, 'jeden spadek 4%'); assertNear(cash - c.cash, r.paid, 'jedna kara', 1e-6); assertEq(r.paid, 6000); assertEq(c.affair?.id, 'hideGrey'); } finally { applyPriceEffect = real; }
         c.shadyActs = [{ id: 'hideGrey', q: macro.quarter, until: macro.quarter + 8, by: 'bot' }]; c.workforce.greySavings = [1000]; const c1 = c.cash; revealShadyAct(c, c.shadyActs[0], 'audytor ESG'); assertNear(c1 - c.cash, 3000, 'inny wykrywający wzywa inspekcję raz', 1e-6);
+    }));
+    test('wykryte ukrywanie wydatków koryguje wynik w następnym raporcie; historia afer zostaje w karcie po zniknięciu znacznika', worldS(c => {
+        const act = takeShadyAct(c, 'hideCosts', 'bot'), extra = getShadyEarnings(c, 10000); assertNear(extra, 10000 * act.pct, 'zawyżenie', 1e-6); revealShadyAct(c, act); assertNear(getShadyEarnings(c, 10000), -extra, 'korekta', 1e-6); assertEq(getShadyEarnings(c, 10000), 0, 'raz');
+        assertEq(c.affairLog.length, 1); assert(/Ujawniono: ukrywanie wydatków \(audytor\)/.test(renderAffairHistory(c)) && /kara/i.test(renderAffairHistory(c)) && /kurs −/i.test(renderAffairHistory(c)), 'wpis'); macro.quarter += 9; rnd(0.999, processShadyQuarterly); assert(!c.affair && /Ujawniono/.test(renderAffairHistory(c)), 'wpis zostaje');
+    }));
+    test('nieudane zlecenie nie liczy się do insider tradingu, udane tak', worldS(c => {
+        const act = { id: 'hideReport', q: macro.quarter, until: macro.quarter + 2, by: 'player' }; c.shadyActs = [act]; sellStock('SHA', 10); assert(!act.playerSold, 'bez akcji'); playerPortfolio.SHA = { shares: 100, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 100; sellStock('SHA', 10); assert(act.playerSold, 'sprzedaż');
     }));
     test('W6: spółka z zakazem przetargów państwa nie wygrywa nawet jako jedyny oferent', worldS(c => {
         const keepT = activeTenders, paused = isGamePaused; isGamePaused = false; activeTenders = [];

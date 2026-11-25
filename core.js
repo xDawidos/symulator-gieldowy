@@ -2038,12 +2038,12 @@ const SUBSECTOR_START_ASSIGNMENTS = {
     BLP: ['Medycyna', 'Sprzęt medyczny'],          // Błyskawiczna Proteza
     VTG: ['Medycyna', 'Biotechnologia'],           // VitaGen
     PUR: ['Energia', 'Energetyka jądrowa'],        // Państwowy Uran
-    TRN: ['Energia', 'Energetyka węglowa'],        // Tauron (państwowy), 0.17.2 E1: opis i dane zgodne, węgiel
+    TRN: ['Energia', 'Energetyka węglowa'],        // Taurus Energia (państwowy), 0.17.2 E1: opis i dane zgodne, węgiel
     ESA: ['Energia', 'Energetyka węglowa'],        // Elektrownia SA
     PING: ['Energia', 'Energetyka gazowa'],        // PING
     WIW: ['Energia', 'OZE'],                       // WielkiWoltaż
     BEW: ['Energia', 'OZE'],                       // Bałtycka Energia
-    ENG: ['Energia', 'OZE'],                       // Energa
+    ENG: ['Energia', 'OZE'],                       // Energix Pomorze
     CTX: ['Technologia', 'Sztuczna inteligencja'], // Cortex Neural
     WiS: ['Technologia', 'Półprzewodniki'],        // Wolf & Stein Tech.
     NRB: ['Przemysł', 'Robotyka'],                 // Nova Robotics
@@ -5240,7 +5240,7 @@ function advanceElectionCycle() {
     election.lastResult = result.support; // 0.19.1a A1: poprzedni wynik obok sondażu
     election.history = [...(election.history || []), { quarter: macro.quarter, winner: result.winner, coalition: result.coalition?.partner || null }].slice(-8);
     const ballot = PARTY_IDS.map(id => `${RULING_PARTIES[id].name} ${formatNumberPl(result.support[id], 0)}%`).join(', ');
-    if (!greensIn) updatePartyScene(result.support);
+    if (greensIn) updateDropWatch(result.support); else updatePartyScene(result.support);
     const change = previous !== result.winner;
     election.campaign = false;
     election.quartersLeft = ELECTION_INTERVAL_QUARTERS;
@@ -5734,12 +5734,16 @@ function maybeSwapGreens(pollution = Number(society?.energy?.pollution) || 0, ro
     return true;
 }
 /** Po wyborach: licznik partii poniżej progu, wyjście po 2 wyborach z rzędu, wejście z puli na wolne miejsce. Najwyżej 1 zmiana na wybory. */
-function updatePartyScene(support) {
+function updateDropWatch(support) {
     const e = macro.election;
     for (const id of PARTY_IDS) {
         if (CORE_PARTIES.includes(id) || isPartyInPower(id) || support[id] >= PARTY_DROP_SUPPORT) delete e.dropWatch[id];
         else e.dropWatch[id] = (e.dropWatch[id] || 0) + 1;
     }
+}
+function updatePartyScene(support) {
+    const e = macro.election;
+    updateDropWatch(support);
     const out = PARTY_IDS.filter(id => e.dropWatch[id] >= PARTY_DROP_ELECTIONS).sort((a, b) => support[a] - support[b])[0] || null;
     const pool = out || PARTY_IDS.length < PARTY_SLOTS ? Object.keys(PARTY_ENTRY).filter(id => id !== out && !PARTY_IDS.includes(id) && PARTY_ENTRY[id]()) : [];
     const next = pool.length ? getRandomElement(pool) : null;

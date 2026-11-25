@@ -288,7 +288,6 @@ function getNextSkillLevelInfo(skillId) {
 function buyStock(symbol, quantity) {
     quantity = Math.floor(Number(quantity));
     if (!(quantity > 0)) return;
-    if (typeof noteNepotismTrade === 'function') noteNepotismTrade(symbol); // 0.19.1a A6
     // 0.15 H4: Blokada transakcji podczas zadziałania bezpiecznika giełdowego
     if (typeof isMarketHalted === 'function' && isMarketHalted()) {
         showToast('Handel wstrzymany — zadziałał bezpiecznik giełdowy!', 'error');
@@ -343,6 +342,7 @@ function buyStock(symbol, quantity) {
     // Wpływ na cenę (poślizg gracza, 0.18.8 U13) i log transakcji funduszu (compliance)
     applyTradeImpact(stockToBuy, quantity, 1, true);
     logFundTrade(symbol, 'buy');
+    noteNepotismTrade(symbol); // 0.19.1a A6: tylko zrealizowane zlecenie
 
     // Logika transakcji
     if (typeof noteCeoContact === 'function') noteCeoContact(stockToBuy); // 0.17.3 R0
@@ -390,8 +390,6 @@ function buyStock(symbol, quantity) {
 
 
 function sellStock(symbol, quantity) {
-    if (typeof noteShadySale === 'function') noteShadySale(symbol); // 0.19.1a A12
-    if (typeof noteNepotismTrade === 'function') noteNepotismTrade(symbol); // 0.19.1a A6
     quantity = Math.floor(Number(quantity));
     if (!(quantity > 0)) return;
     // 0.15 H4: Blokada transakcji podczas zadziałania bezpiecznika giełdowego
@@ -464,6 +462,8 @@ function sellStock(symbol, quantity) {
     applyTradeImpact(stockToSell, quantity, -1, true);
     if (typeof noteMajorityExit === 'function') noteMajorityExit(stockToSell, quantity, stakeBeforeSale);
     logFundTrade(symbol, 'sell');
+    noteShadySale(symbol); // 0.19.1a A12
+    noteNepotismTrade(symbol);
     if (typeof onFundTrade === 'function') onFundTrade(stockToSell, quantity, 'sell'); // relacje z botami (relations.js)
     if (typeof chargeMarketCommission === 'function') chargeMarketCommission(stockToSell, quantity * stockToSell.price, 'player'); // prowizja operatora rynku
     if (typeof onParabankSharesSold === 'function') onParabankSharesSold(stockToSell, quantity); // panika w parabanku (B1)
@@ -2512,6 +2512,7 @@ function sellStockPrivate(symbol, quantity) {
     applyTradeImpact(stock, quantity, -1, true); // 0.18.8 U13
     if (holding.shares <= 0) delete playerWallet.portfolio[symbol];
 
+    noteShadySale(symbol); noteNepotismTrade(symbol); // 0.19.1a A6, A12
     logEvent(`🧍 Prywatnie sprzedano ${quantity} szt. ${symbol}: ${formatZl(proceeds, 2)} (podatek ${formatZl(tax, 2)}).`, 'review');
     refreshFundViews();
     return true;

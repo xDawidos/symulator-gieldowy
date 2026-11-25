@@ -598,7 +598,7 @@ function collectClimateFee(e) {
         if (stock.isBankrupt || !(fee > 0 || ets)) continue;
         const revenue = getStockRevenue(stock);
         amount += revenue * getStockEmissionFactor(stock) * fee;
-        if (ets) permits += revenue * getEtsCostRate(stock); // 0.19.1a A3: uprawnienia w tej samej pętli
+        if (ets) permits += revenue * getEtsFundRate(stock); // 0.19.1a A3: uprawnienia w tej samej pętli
     }
     e.feeQuarter = Math.round(amount);
     if (ets) { society.ets.income = Math.round(permits); society.ets.incomeTotal = Math.round((society.ets.incomeTotal || 0) + permits); }
@@ -615,7 +615,7 @@ function collectClimateFee(e) {
 // ---------------------------------------------------------------------------------
 const ETS_RULES = { p0: 0.005, exp: 3, band: [0.2, 4], decline: [0, 0.02, 0.04, 0.06], free: [0, 0.3, 0, 0], histQ: 8, lawChance: 0.08, lawClimate: 2,
     conv: { share: 0.008, quarters: 4, cost: 0.6, buildQ: [6, 8], pressure: 60, cash: 0.25 },
-    abate: { from: 0.004, chance: 0.03, ref: 0.01, cut: 0.06, cost: 0.02 } }; // modernizacja emitentów poza węglem: kalibracja (seria a11: sama konwersja bloków zostawiała zanieczyszczenie 84)
+    abate: { on: true, from: 0.004, chance: 0.03, ref: 0.01, cut: 0.06, cost: 0.02 } }; // modernizacja emitentów poza węglem: kalibracja (seria a11: sama konwersja bloków zostawiała zanieczyszczenie 84)
 const getEtsLevel = () => Number(society?.laws?.emissionTrading) || 0;
 const isEtsActive = () => getEtsLevel() >= 1 && society?.ets?.cap > 0;
 /** Cena uprawnienia: część przychodu przy emisyjności 1. */
@@ -632,6 +632,8 @@ function getEtsCostRate(stock) {
     const price = getEtsPrice();
     return price > 0 ? price * getStockEmissionFactor(stock) * (1 - getEtsFreeShare(stock)) * (1 - (1 - FAKE_PERMIT_RULES.price) * getFakePermitShare(stock)) : 0;
 }
+/** Część kosztu, która trafia do funduszu energii: bez zapłaty za lewe uprawnienia (czarny rynek). */
+function getEtsFundRate(stock) { const price = getEtsPrice(); return price > 0 ? price * getStockEmissionFactor(stock) * (1 - getEtsFreeShare(stock)) * (1 - getFakePermitShare(stock)) : 0; }
 /** Emisje kwartału względem limitu (limit roczny / 4) powiększonego o lewe uprawnienia w obiegu. */
 function computeEtsPrice(emissions, cap, fake = 0) {
     const ratio = cap > 0 ? emissions / (cap / 4 + fake) : 1;
@@ -660,6 +662,7 @@ function processEts(e) {
 /** Emitent z kosztem uprawnień > 0,4% przychodu modernizuje instalacje: emisje −6 pp za 2% przychodu kwartału, szansa rośnie z kosztem. Gdy emisje zejdą pod limit, cena spada i modernizacje ustają. */
 function processEtsAbatement(e) {
     const R = ETS_RULES.abate;
+    if (!R.on) return 0; // przełącznik: mechanika spoza specyfikacji (raport kontroli)
     let n = 0;
     for (const stock of stocks) {
         if (stock.isBankrupt || stock.assetType || stock.power?.conversion || getStockEcoCut(stock) >= ENERGY_OFFICE_RULES.ecoMax) continue;

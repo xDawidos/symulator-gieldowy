@@ -54,6 +54,7 @@ function getPoliceProgramLevel() {
     return 2 + (program >= 0.5 ? 1 : program <= -0.5 ? -1 : 0);
 }
 const isPoliceReinforced = () => (Number(oversight?.corruption) || 0) >= MINISTRY_RULES.policeCorruption || (typeof getMafiaStageIndex === 'function' && getMafiaStageIndex() >= MINISTRY_RULES.policeMafiaStage);
+const getPoliceReason = () => (Number(oversight?.corruption) || 0) >= MINISTRY_RULES.policeCorruption ? `korupcja ${formatNumberPl(oversight.corruption, 0)}` : 'mafia';
 function getPoliceFundingMult() { return POLICE_FUNDING[getMinistry('defense')?.police ?? 2]; }
 /** Poziom obrony z czasowym podniesieniem po szoku geopolitycznym. */
 function getDefenseLevel() {
@@ -99,7 +100,7 @@ function processMinistriesQuarterly() {
     const def = m.defense, step = Math.sign(getDefenseProgramLevel() - def.level), target = Math.min(4, getPoliceProgramLevel() + (isPoliceReinforced() ? 1 : 0)), pStep = Math.sign(target - def.police);
     if (step && !isLobbyHeld(def, 'level', step)) setMinistryLevel('defense', step, `program: ${RULING_PARTIES[def.minister.party].name}`);
     processMinistryInitiatives(); // A10
-    if (pStep && !isLobbyHeld(def, 'police', pStep)) setMinistryLevel('defense', pStep, isPoliceReinforced() && pStep > 0 ? `korupcja ${formatNumberPl(oversight.corruption, 0)}` : 'program rządu', 'police');
+    if (pStep && !isLobbyHeld(def, 'police', pStep)) setMinistryLevel('defense', pStep, isPoliceReinforced() && pStep > 0 ? getPoliceReason() : 'program rządu', 'police');
 }
 
 // --- plan inwestycji MI na 4 kwartały ---
@@ -142,7 +143,7 @@ function settleMinistryBudget(id, amount) {
 function payMinistryProgram(m, alloc, available) {
     const p = m.program;
     if (!p) return 0;
-    if (macro.quarter >= p.until) { m.program = null; return 0; }
+    if (macro.quarter >= p.until) { m.program = null; return -(Number(p.fund) || 0); } // niewydana pula wraca do salda
     p.cost = Math.min(available, alloc * MINISTRY_BUDGET.programShare);
     p.fund = (Number(p.fund) || 0) + p.cost; // pula dotacji programu
     return p.cost;
@@ -397,6 +398,9 @@ function canSuggestStateSale(stock, quantity) {
     const st = getNepotismState(), price = Math.round((Number(stock?.price) || 0) * (1 - NEPOTISM_RULES.discount) * 100) / 100, cost = price * quantity, fail = reason => ({ ok: false, price, cost, reason });
     if (getSkillLevel('nepotism') < 2) return fail('Wymaga Nepotyzmu 2.');
     if (!stock?.isStateOwned || stock.isBankrupt) return fail('Tylko spółki Skarbu Państwa.');
+    if (isMarketHalted() || stock.isTradeLocked) return fail('Handel wstrzymany.');
+    if (isTradingBlocked('player')) return fail('Blokada handlu nałożona przez organy ścigania.');
+    if (!canAccessExchange(stock.exchange, stock)) return fail('Stanowisko nie daje dostępu do tej giełdy.');
     if (st.lastSale != null && macro.quarter - st.lastSale < NEPOTISM_RULES.yearQ) return fail(`Następna sugestia: ${formatQuarterDate(st.lastSale + NEPOTISM_RULES.yearQ)}.`);
     if (!(quantity >= 1) || quantity > getStateSaleLimit(stock)) return fail('Najwyżej 3% akcji z pakietu Skarbu Państwa.');
     if (playerCash < cost) return fail('Za mało gotówki funduszu.');
@@ -508,9 +512,9 @@ function suggestInvestment(choice) {
     } else {
         const stock = stocks.find(s => s.symbol === choice.symbol);
         if (!stock?.isStateOwned) { showToast('Tylko spółki Skarbu Państwa.', 'warning'); return null; }
-        const r = startCompanyInvestment(stock, choice.investment, 'owner');
+        const before = new Set(activeTenders), r = startCompanyInvestment(stock, choice.investment, 'owner');
         if (!r.ok) { showToast(r.message, 'warning'); return null; }
-        const tender = activeTenders.filter(t => t.clientCompany === stock).at(-1);
+        const tender = activeTenders.find(t => t.clientCompany === stock && !before.has(t));
         if (tender) tender.suggested = true;
         text = `${stock.name}: ${getCatalogEntryById(choice.investment)?.name || choice.investment}`;
     }
