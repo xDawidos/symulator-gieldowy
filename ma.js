@@ -2126,14 +2126,16 @@ function revealShadyAct(stock, act, by = SHADY_ACTS[act.id].by[0]) {
     const def = SHADY_ACTS[act.id], q = macro.quarter, yearRevenue = Math.max(0, Number(stock.fundamentals?.revenue) || 0) * 4;
     let fine = 0;
     act.done = true;
-    if (act.id === 'fakePermits') fine = stock.fakePermits ? detectFakePermits(stock, by) : 0;
-    else if (act.id === 'bribeAuditor') { const r = getRatings(stock).find(x => x.bribed && !x.revealed); if (r) revealBribedRating(stock, r); }
+    const bribed = act.id === 'bribeAuditor' ? getRatings(stock).find(x => x.bribed && !x.revealed && x.until > q) : null;
+    if ((act.id === 'fakePermits' && !stock.fakePermits) || (act.id === 'bribeAuditor' && !bribed) || (act.id === 'hideReport' && !act.used && act.until <= q)) return null; // nie ma już czego ujawnić
+    if (act.id === 'fakePermits') fine = detectFakePermits(stock, by, true);
+    else if (bribed) fine = revealBribedRating(stock, bribed);
     else {
         if (def.fine) fine = Math.round(yearRevenue * getRandomInRange(...def.fine));
         if (act.id === 'profitShift') fine = Math.round(2 * def.tax * Math.max(0, (Number(stock.quarterlyEarnings) || 0)) * Math.max(1, q - act.q));
         if (fine > 0) { ensureCompanyCash(stock, fine, 'Kredyt na karę'); adjustCompanyCash(stock, -fine); adjustBalanceSheet(stock, { assets: -fine, retainedEarnings: -fine }); governmentTreasury += fine; recordPayment(stock, 'external:skarb-panstwa', fine, `Kara: ${def.name}`); if (typeof coverNegativeCash === 'function') coverNegativeCash(stock); }
         if (def.drop) applyPriceEffect(stock.symbol, -getRandomInRange(...def.drop), 'negative', 'company');
-        if (act.id === 'hideGrey') { addEsgHit(stock, 's', 25, 8, def.name); addEsgHit(stock, 'g', 20, 8, def.name); if (stock.workforce) runLaborInspection(stock, true); }
+        if (act.id === 'hideGrey') { addEsgHit(stock, 's', 25, 8, def.name); addEsgHit(stock, 'g', 20, 8, def.name); if (stock.workforce && by !== 'Inspekcja Pracy') runLaborInspection(stock, true); } // kontrola, która wykryła, już ukarała
         else addEsgHit(stock, 'g', 15, 8, def.name);
         if (def.ban) stock.tenderBanUntil = q + def.ban;
         logEvent(`Afera: ${def.name.toLowerCase()} w ${stock.name}. Ujawnia: ${by}.${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, 'company');

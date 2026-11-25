@@ -692,7 +692,9 @@ function getFakePermitValue(stock) {
     const quarters = Math.max(1, getEnergyQuarter() - stock.fakePermits.q + 1);
     return getEtsPrice() * getStockEmissionFactor(stock) * (1 - getEtsFreeShare(stock)) * share * getStockRevenue(stock) * quarters;
 }
-function detectFakePermits(stock, by = 'Urząd Energii i Ekologii') {
+function detectFakePermits(stock, by = 'Urząd Energii i Ekologii', fromAct = false) {
+    const act = stock.shadyActs?.find(a => a.id === 'fakePermits' && !a.done && a.until > getEnergyQuarter());
+    if (act) return revealShadyAct(stock, act, by)?.fine || 0; // A12: pełne ujawnienie decyzji, wraca tu z act.done
     const R = FAKE_PERMIT_RULES, fine = Math.round(R.fine * getFakePermitValue(stock));
     stock.fakePermits = null;
     if (fine > 0) {
@@ -706,7 +708,7 @@ function detectFakePermits(stock, by = 'Urząd Energii i Ekologii') {
     applyPriceEffect(stock.symbol, -getRandomInRange(...R.drop), 'negative', 'company');
     society.energy.stats.fakeCaught = (society.energy.stats.fakeCaught || 0) + 1;
     logEvent(`${by}: ${stock.name} rozliczała emisje lewymi uprawnieniami. Kara ${formatZl(fine, 0)}.`, 'company');
-    if (typeof addMail === 'function' && isPlayerHolding(stock)) addMail({ sender: 'FLESZ', subject: `Lewe uprawnienia do emisji: ${stock.name}`, body: `${by} wykrył, że ${stock.name} (${stock.symbol}) rozliczała emisje fałszywymi uprawnieniami. Kara ${formatZl(fine, 0)}, uprawnienia unieważnione.`, importance: 2, symbol: stock.symbol });
+    if (!fromAct && typeof addMail === 'function' && isPlayerHolding(stock)) addMail({ sender: 'FLESZ', subject: `Lewe uprawnienia do emisji: ${stock.name}`, body: `${by} wykrył, że ${stock.name} (${stock.symbol}) rozliczała emisje fałszywymi uprawnieniami. Kara ${formatZl(fine, 0)}, uprawnienia unieważnione.`, importance: 2, symbol: stock.symbol });
     return fine;
 }
 function processFakePermits(e, x) {
