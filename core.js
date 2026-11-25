@@ -600,7 +600,7 @@ function bidOnTender(tenderId, bidderCompany, bidPrice, bidTime) {
     const client = tender.clientCompany;
     const bidderKey = getEntityKey(bidderCompany);
 
-    if (!client || client.isBankrupt || bidderKey === getEntityKey(client)) return false;
+    if (!client || client.isBankrupt || bidderKey === getEntityKey(client) || isTenderBanned(bidderCompany, tender)) return false;
 
     const price = Number(bidPrice);
     const time = Number(bidTime);
@@ -656,6 +656,8 @@ function getBuilderCapacityScore(builder, tender = null) {
     return Math.max(0, Math.min(100, 100 * (max - active - otherBids * 0.5) / max));
 }
 
+/** 0.19.1a A12: zakaz przetargów państwa po zmowie. */
+const isTenderBanned = (bidder, tender) => Boolean(tender.infra && Number(bidder?.tenderBanUntil) > macro.quarter);
 /** Oceny cząstkowe oferty (0–100) wg kryteriów przetargu; null dla oferty nieprawidłowej. */
 function getBidCriteriaScores(bid, tender) {
     if (!bid?.bidder || !tender?.buildingType) return null;
@@ -683,7 +685,7 @@ function getBidCriteriaScores(bid, tender) {
     // Malejące korzyści z doświadczenia: 10 pkt ≈ 22, 40 pkt ≈ 63, 80 pkt ≈ 86.
     const experienceScore = clamp(100 * (1 - Math.exp(-experience / 40)));
 
-    if (tender.infra && Number(bid.bidder.tenderBanUntil) > macro.quarter) return null; // 0.19.1a A12: zakaz przetargów państwa
+    if (isTenderBanned(bid.bidder, tender)) return null;
     const scores = {
         price: clamp(100 * (1 - price / budget)),
         quality: 0.6 * timeScore + 0.4 * experienceScore,
@@ -823,7 +825,7 @@ function awardTender(tenderId) {
     const clientKey = getEntityKey(client);
     const rankedAll = (Array.isArray(tender.bids) ? tender.bids : [])
         .filter(bid =>
-            bid?.bidder &&
+            bid?.bidder && !isTenderBanned(bid.bidder, tender) &&
             getEntityKey(bid.bidder) !== clientKey &&
             Number(bid.price) > 0 &&
             Number(bid.price) <= budget &&

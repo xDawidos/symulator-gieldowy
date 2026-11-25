@@ -5071,6 +5071,7 @@ function closeModalFrom(element) {
 }
 
 function closeVisibleModals() {
+    if (bankIpoPause !== null) closeBankIPOOfferModal(); // 0.19.1a E9: Esc zdejmuje pauzę oferty IPO
     document.querySelectorAll('div[id$="-modal"]').forEach(modal => {
         if (modal instanceof HTMLElement) modal.style.display = 'none';
     });

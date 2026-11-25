@@ -18375,6 +18375,9 @@ group('0.19.1a AP Poprawki z gry', () => {
             showBankIPOOfferModal('x'); assert(isGamePaused, 'pauza po otwarciu');
             closeBankIPOOfferModal(); assert(!isGamePaused, 'wznowienie po zamknięciu');
             isGamePaused = true; currentBankIPOOffer = { bank: {}, offerCost: 1 }; showBankIPOOfferModal('x'); closeBankIPOOfferModal(); assert(isGamePaused, 'pauza gracza zostaje');
+            const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+            isGamePaused = false; currentBankIPOOffer = { bank: {}, offerCost: 1 }; showBankIPOOfferModal('x'); esc(); assert(!isGamePaused && bankIpoPause === null && !currentBankIPOOffer, 'Esc wznawia grę'); assertEq(modal.style.display, 'none');
+            isGamePaused = true; currentBankIPOOffer = { bank: {}, offerCost: 1 }; showBankIPOOfferModal('x'); esc(); assert(isGamePaused, 'Esc zostawia pauzę gracza');
         } finally { togglePauseGame = realToggle; isGamePaused = paused0; currentBankIPOOffer = null; modal.style.display = 'none'; if (!had) modal.remove(); }
     });
     test('E10: bez klientów etycznych brak uwagi o klientach etycznych w karcie funduszu', () => {
@@ -18747,6 +18750,14 @@ group('0.19.1a A12 Szara strefa na walnym', () => {
         ensureWorkforce(c); c.workforce.greySavings = [1000, 1000]; c.shadyActs = [{ id: 'hideGrey', q: macro.quarter, until: macro.quarter + 8, by: 'player' }]; const cash = c.cash, real = applyPriceEffect; let drops = 0; applyPriceEffect = (s, v, ...a) => { if (v === -0.04) drops++; return real(s, v, ...a); };
         try { const r = runLaborInspection(c, true); assertEq(drops, 1, 'jeden spadek 4%'); assertNear(cash - c.cash, r.paid, 'jedna kara', 1e-6); assertEq(r.paid, 6000); assertEq(c.affair?.id, 'hideGrey'); } finally { applyPriceEffect = real; }
         c.shadyActs = [{ id: 'hideGrey', q: macro.quarter, until: macro.quarter + 8, by: 'bot' }]; c.workforce.greySavings = [1000]; const c1 = c.cash; revealShadyAct(c, c.shadyActs[0], 'audytor ESG'); assertNear(c1 - c.cash, 3000, 'inny wykrywający wzywa inspekcję raz', 1e-6);
+    }));
+    test('W6: spółka z zakazem przetargów państwa nie wygrywa nawet jako jedyny oferent', worldS(c => {
+        const keepT = activeTenders, paused = isGamePaused; isGamePaused = false; activeTenders = [];
+        try {
+            const make = infra => ({ id: `t${infra}`, timerVersion: 2, status: 'open', infra, buildingType: { id: 'testw6', name: 'Port', durationDays: 30 }, clientCompany: makeCompany('SHK'), budget: 1e6, criteriaWeights: normalizeTenderWeights({}), bids: [{ bidder: c, price: 5e5, time: 30 }], remainingGameMs: 0, evaluatedBy: [] });
+            c.tenderBanUntil = macro.quarter + 8; const t = make(true); activeTenders.push(t); awardTender(t.id); assert(!t.winner && !t.projectId, 'bez zwycięzcy'); assertEq(t.status, 'cancelled');
+            assert(isTenderBanned(c, t) && !isTenderBanned(c, make(false)), 'tylko przetargi państwa'); t.status = 'open'; t.remainingGameMs = 10; assertEq(bidOnTender(t.id, c, 5e5, 30), false, 'oferta odrzucona'); c.tenderBanUntil = macro.quarter; assert(!isTenderBanned(c, t), 'po 8 kw.');
+        } finally { activeTenders = keepT; isGamePaused = paused; }
     }));
     test('uchwała gracza: tylko większość, idzie na walne, wycofanie, bez historii uchwał i dziennika', worldS(c => {
         assert(!submitShadyProposal('SHA', 'hideCosts'), 'bez większości'); playerPortfolio.SHA = { shares: 9000, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 9000; const n = eventLog.length;
