@@ -19051,3 +19051,26 @@ group('0.19.1b B5 Karty (makiety 43 i 44)', () => {
     test('Akademia: nierówności, zdrowie i nauka mają quiz z 3 pytaniami, przykład i ikonę SVG', withUi(() => { for (const id of ['nierownosci', 'zdrowieNauka', 'strukturaSpoleczna']) { const e = ACADEMY_ENTRIES[id]; assertEq(e.quiz.length, 3); assert(/<svg/.test(String(e.icon)) , id); e.example(); } }));
 });
 function toggleLobbyPanelState(anchor) { const u = p19Ui.lobby; u.anchor = anchor; u.kind = 'ministry'; u.ministry = anchor; u.decision = 'level'; u.tab = 'lb'; }
+
+group('0.19.1c S Skarb i pozostałości 0.19.1b', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const world = fn => () => { const keep = JSON.stringify([society, macro]), t = governmentTreasury; try { resetWorld([makeCompany('SKA', { sector: ['Obronność'] }), makeCompany('SKB', { sector: ['Budowlany'] })]); ensureAllStockSegments(); society = createSocietyState(); society.infra = initInfraState(); macro.election.ruling = 'state'; macro.election.coalition = null; governmentTreasury = 1e9; ensureMinistries(); for (const id of MINISTRY_IDS) society.ministries[id].budget = { balance: 0, alloc: 1 }; fn(society.ministries, ...stocks); } finally { [society, macro] = JSON.parse(keep); governmentTreasury = t; syncParties(); } };
+    test('S1: upaństwowienie liczy trwające wezwania państwa razem z nowym (≤ 50% skarbu)', world((m, a, b) => {
+        a.financialHealth = b.financialHealth = 2;
+        const cost = 0.51 * b.totalShares * b.price * 1.2; governmentTreasury = cost * 2.5; assert(rnd(0, () => maybeNationalize('infra')), 'bez innych wezwań'); b.tender = null; b.stateOwnershipPct = 0; m.infra.lastNationalization = null; society.nationalizationLog = [];
+        a.tender = { buyerKind: 'state', buyerId: 'state', ministry: 'defense', price: a.price, left: Math.ceil(cost / a.price), reserved: 0, until: 99 }; governmentTreasury = cost * 2.5; assertEq(rnd(0, () => maybeNationalize('infra')), null, 'dwa wezwania ponad 50%'); governmentTreasury = cost * 4.5; assert(rnd(0, () => maybeNationalize('infra')), 'oba mieszczą się w 50%');
+    }));
+    test('S1: rundy wezwania nie kupują ponad dodatni skarb i saldo ministerstwa', world((m, a) => {
+        a.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: 'defense', price: 10, left: 5000, reserved: 0, until: 1, accepted: 0, start: 0 };
+        m.defense.budget.balance = 50; governmentTreasury = 1000; assertEq(buyForState(a, 4000), 105, 'tyle, na ile starcza'); assertNear(governmentTreasury, 0, 'skarb', 1e-6); assertEq(buyForState(a, 100, true), 0, 'pusty skarb'); governmentTreasury = -5e6; endStateTender(a); assertEq(governmentTreasury, -5e6, 'ujemny skarb: bez drugiej rundy');
+    }));
+    test('S1: zakup pakietu przez państwo najwyżej za 25% skarbu', world((m, a, b) => {
+        governmentTreasury = 0.02 * Math.min(a.totalShares * a.price, b.totalShares * b.price); const t0 = governmentTreasury; let n = 0; // pakiet 5% kosztuje więcej niż cały skarb
+        for (const s of stocks) s.isStateOwned = false;
+        const r = Math.random; let i = 0; Math.random = () => [0, 0.01, 0.01][i++] ?? 0.01; try { runStateActions(); } finally { Math.random = r; }
+        n = t0 - governmentTreasury; assert(n > 0 && n <= t0 * 0.25 + 1e-6, `zakup ${n} z ${t0}`);
+    }));
+    test('S1: dotacja straty spółki państwowej najwyżej tyle, ile jest w skarbie', world((m, a) => {
+        a.isStateOwned = true; a.stateOwnershipPct = 0.6; a.fixedExpenses = 1e7; governmentTreasury = 1000; const q = computeQuarterResults(a); assert(q.netIncome < -1e6, 'strata zostaje'); assertNear(q.subsidy, 1000, 'dotacja', 1e-6); assert(governmentTreasury >= 0, `skarb ${governmentTreasury}`); governmentTreasury = -100; assertEq(computeQuarterResults(a).subsidy, 0, 'ujemny skarb');
+    }));
+});

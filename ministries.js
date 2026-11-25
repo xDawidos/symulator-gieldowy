@@ -278,7 +278,8 @@ function maybeNationalize(id) {
     if (MINISTRIES[id].noTakeover) return null;
     if (getRulingParty().nationalization < R.minProgram || macro.quarter - (m.lastNationalization?.q ?? -99) < R.every || Math.random() >= R.chance) return null;
     if ((society.nationalizationLog || []).filter(q => macro.quarter - q < R.maxQ).length >= R.max) return null; // najwyżej 3 na 20 lat (bramka)
-    const list = getNationalizationTargets(id).filter(s => (R.target - (Number(s.stateOwnershipPct) || 0)) * s.totalShares * s.price * (1 + R.premium[1]) <= Math.max(0, governmentTreasury) * 0.5);
+    const open = stocks.reduce((t, s) => t + (s.tender?.buyerKind === 'state' && !s.isBankrupt ? s.tender.left * s.tender.price : 0), 0); // 0.19.1c S1: trwające wezwania państwa
+    const list = getNationalizationTargets(id).filter(s => open + (R.target - (Number(s.stateOwnershipPct) || 0)) * s.totalShares * s.price * (1 + R.premium[1]) <= Math.max(0, governmentTreasury) * 0.5);
     return list.length ? startNationalization(id, getRandomElement(list)) : null;
 }
 /** Wezwanie Skarbu Państwa do 51%: mechanizm wezwania z grup kapitałowych (stock.tender), płaci ministerstwo, resztę skarb. */
@@ -314,9 +315,10 @@ function endStateTender(stock) {
     politicsStats.tenders.push(+pct.toFixed(3));
     logPolitics(`Koniec wezwania na ${stock.name}: Skarb Państwa ma ${formatNumberPl(pct * 100, 1)}% akcji.`, { mail: false });
 }
-/** Zakup państwa w wezwaniu: najwyżej do 51%, boty bez części zarezerwowanej dla gracza. Zwraca liczbę akcji. */
+/** Zakup państwa w wezwaniu: najwyżej do 51% i za saldo ministerstwa z dodatnim skarbem (0.19.1c S1), boty bez części zarezerwowanej dla gracza. Zwraca liczbę akcji. */
 function buyForState(child, n, player = false) {
-    const t = child.tender, count = Math.max(0, Math.min(Math.floor(n), t.left - (player ? 0 : t.reserved || 0)));
+    const t = child.tender, money = (Number(getMinistry(t.ministry).budget?.balance) || 0) + Math.max(0, governmentTreasury);
+    const count = Math.max(0, Math.min(Math.floor(n), t.left - (player ? 0 : t.reserved || 0), Math.floor(money / t.price + 1e-9)));
     if (count > 0) { t.left -= count; if (player) t.reserved = Math.max(0, (t.reserved || 0) - count); payFromMinistry(t.ministry, count * t.price); }
     return count;
 }

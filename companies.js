@@ -3320,11 +3320,10 @@ function computeQuarterResults(stock) {
     const tax = ebt > 0 ? ebt * (typeof getCompanyIncomeTaxRate === 'function' ? getCompanyIncomeTaxRate(stock) : COMPANY_INCOME_TAX_RATE) : 0;
     let netIncome = ebt - tax;
 
-    // Spółki państwowe: Skarb Państwa pokrywa 70% straty (dotacja).
+    // Spółki państwowe: Skarb Państwa pokrywa do 70% straty (dotacja).
     let subsidy = 0;
     if (stock.isStateOwned && netIncome < 0) {
-        subsidy = -netIncome * 0.7;
-        governmentTreasury -= subsidy;
+        subsidy = takeFromTreasury(-netIncome * 0.7); // 0.19.1c S1: najwyżej tyle, ile jest w skarbie
         netIncome += subsidy;
     }
 
