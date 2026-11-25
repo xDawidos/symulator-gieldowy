@@ -189,7 +189,7 @@ function routeEventToMail(text, category) {
     if (sender === 'OBSER' && importance < 3 && !STATE_KEEP_NEWS.test(text)) { addToDigest(text); return null; }
     const subject = text.split(/(?<=[.!?])\s/)[0].slice(0, 120);
     const mail = { sender, subject, body: text, importance, symbol: stock?.symbol || null };
-    if ((category !== 'state' && !/wybor/i.test(text)) || typeof politicalMail !== 'function') return addMail(mail);
+    if ((category !== 'state' && sender !== 'OBSER') || typeof politicalMail !== 'function') return addMail(mail);
     const sent = politicalMail(mail, importance >= 3, false); // 0.19.1a A7: wspólny limit maili politycznych, nadmiar do wydania gazety
     if (!sent) addToDigest(text);
     return sent;
