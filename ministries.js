@@ -124,6 +124,7 @@ function processMinistriesQuarterly() {
     for (const id of MINISTRY_IDS) if (!isPartyInPower(m[id].minister.party)) appointMinister(id);
     processMinistryLevel('infra');
     processInfraPlan(m.infra);
+    m.infra.lowSince = m.infra.level <= LIFE_RULES.infraLow ? m.infra.lowSince ?? macro.quarter : null; // 0.19.1b B4
     for (const id of SERVICE_IDS) processMinistryLevel(id); // 0.19.1b B3
     // MOiB: obrona i policja o krok w stronę programu rządu; korupcja albo mafia podnosi policję o 1
     const def = m.defense, step = Math.sign(getDefenseProgramLevel() - def.level), target = Math.min(4, getPoliceProgramLevel() + (isPoliceReinforced() ? 1 : 0)), pStep = Math.sign(target - def.police);

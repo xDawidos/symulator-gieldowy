@@ -6071,7 +6071,7 @@ group('0.17.2 E6-E9: poziom życia, OZE, atom, opinia, technologie', () => {
     const fresh = () => {
         ensureCommodityState();
         resetWorld([make('COAL', 'Energia', 'Energetyka węglowa', 5000), make('ZIEL', 'Energia', 'OZE', 3000), make('ATOM', 'Energia', 'Energetyka jądrowa', 2000), make('MEDI', 'Media', null, 4000), make('TECH', 'Technologia', null, 4000)]);
-        delete society.energy;
+        delete society.energy; delete society.health; delete society.science;
         oversight.energy = { level: 0, budget: 0 };
         const e = ensureEnergy();
         e.hist = [1]; e.price = 1; e.pollution = 40;
@@ -6084,6 +6084,7 @@ group('0.17.2 E6-E9: poziom życia, OZE, atom, opinia, technologie', () => {
         for (const value of Object.values(factors)) assert(value >= 0 && value <= 100, 'zakres');
         assert(Math.abs(getLifeQuality(e) - Object.values(factors).reduce((a, b) => a + b, 0) / 5) < 1e-9, 'średnia');
         e.pollution = 90;
+        stepPublicIndex('health', getHealthTargets()); // 0.19.1b B4: zdrowie z indeksu kwartału
         assert(getLifeFactors(e).health < factors.health, 'zdrowie');
         e.pollution = 40;
         processLifeQuality(e);
@@ -19010,5 +19011,19 @@ group('0.19.1b B3 Ministerstwa Zdrowia i Nauki', () => {
     }));
     test('zapis v27 bez ministerstw: poziom z udziału programów, wydatki i indeksy ruszają w pierwszym kwartale', world(() => {
         society.budget.programs = { families: 8e6, schools: 2e6, health: 6e6 }; society.budget.revenue = 1e8; delete society.ministries.health; delete society.ministries.science; delete society.health; delete society.science; society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(getMinistry('health').level, 4); assertEq(getMinistry('science').level, 0); society.budget.citQuarter = 1e8; advanceSocietyQuarter(); assert(society.health.index > 0 && society.science.index > 0 && society.budget.healthSpending > 0, 'kwartał');
+    }));
+});
+
+group('0.19.1b B4 Poziom życia', () => {
+    const world = fn => () => { const keep = JSON.stringify([society, macro]); try { resetWorld([makeCompany('ZYC')]); society = createSocietyState(); ensureMinistries(); society.energy = { pollution: 40, hist: [1] }; fn(society.energy); } finally { [society, macro] = JSON.parse(keep); syncParties(); } };
+    test('czynniki z nowych źródeł: zdrowie i nauka = indeksy, konsumpcja z udziału klas średnich i wyższych', world(e => {
+        const f = getLifeFactors(e); assertEq(f.health, society.health.index); assertEq(f.education, society.science.index); society.classes = { poor: 0.1, lowerMid: 0.2, mid: 0.3, upperMid: 0.22, rich: 0.14, veryRich: 0.04 }; assert(getLifeFactors(e).consumption > f.consumption, 'konsumpcja'); society.health.index = 80; assertNear(getLifeQuality(e) * 5, Object.values(getLifeFactors(e)).reduce((a, v) => a + v, 0), 'średnia', 1e-6);
+    }));
+    test('infrastruktura 0–1 przez ≥ 4 kw. odejmuje 3 punkty; głosy z poziomu życia w limicie voteMax', world(e => {
+        const m = getMinistry('infra'), q0 = macro.quarter, base = getLifeQuality(e); m.level = 1; const r = Math.random; Math.random = () => 0.99; try { processMinistriesQuarterly(); m.level = 1; assertNear(getLifeQuality(e), base, 'od razu nic', 1); assertEq(getInfraNeglectPenalty(), 0); macro.quarter += 4; assertEq(getInfraNeglectPenalty(), 3); processMinistriesQuarterly(); m.level = 2; processMinistriesQuarterly(); if (m.level > 1) assertEq(getInfraNeglectPenalty(), 0); } finally { Math.random = r; macro.quarter = q0; }
+        e.lifeHist = [90, 10]; assertEq(getLifeVoteAdj(), -LIFE_RULES.voteMax); e.lifeHist = [50, 48]; assert(getLifeVoteAdj() < 0 && getLifeVoteAdj() > -LIFE_RULES.voteMax, 'w limicie');
+    }));
+    test('zapis v27: zmiana źródeł nie rusza migracji ani głosów (punkt startowy i historia przesunięte)', world(e => {
+        Object.assign(e, { life0: 60, life: 66, lifeHist: [62, 63, 64, 65, 66] }); processLifeQuality(e); assertNear(e.life - e.life0, 6, 'odchylenie', 0.05); assertEq(getLifeVoteAdj(), 0); const l0 = e.life0; processLifeQuality(e); assertEq(e.life0, l0, 'raz');
     }));
 });
