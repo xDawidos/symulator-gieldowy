@@ -16,8 +16,8 @@ Jeden czat (dyrygent) prowadzi serię 0.19.x i uruchamia podczaty. Zakres wersji
 
 | Wersja | Planowanie | Design | Kod | Kontrola |
 |---|---|---|---|---|
-| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): wszystkie części i poprawki po kontroli gotowe (9f67d28, 1221/1221 według czatu kodu); B1–B3 sprawdzone w kodzie przez dyrygenta | ▶ etap 2 (etap 1: 4 blokujące, 8 ważnych, 20 drobnych) |
-| 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ✅ 43–44 (4cf6ca9) | ⬜ po scaleniu 0.19.1a | ⬜ |
+| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ✅ fa62606, 1226/1226 testów, **scalone do `zmiany-AI` 8f7a048** | ✅ etap 1 i 2 (`przeglad_0.19.1a.md` na gałęzi kontroli 485701a); rundę B5/W9 (fa62606) sprawdził tylko dyrygent w kodzie |
+| 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ✅ 43–44 (4cf6ca9) | ▶ kod-0191b, gałąź od `zmiany-AI` po scaleniu | ⬜ |
 | 0.19.1c Porządki z gry | ✅ `plan_0.19.1c_specyfikacja.md` (2b35506) | ✅ 61–63 (53fe5c1) | ⬜ po scaleniu 0.19.1b | ⬜ |
 | 0.19.2a Miasta | ✅ `plan_0.19.2_specyfikacja.md` (2b35506) | ✅ 47–50, 53 (0e69611) | ⬜ po scaleniu 0.19.1c | ⬜ |
 | 0.19.2b Gospodarka miast | ✅ jw. | ⬜ 51–52 (z kodem 0.19.2a) | ⬜ | ⬜ |
@@ -46,17 +46,18 @@ Zapis: 0.19.1a v27, b v28, c v29, 0.19.2a v30, b v31, c v32, d v33.
 | D7 | A0: baza | po AP (084fe52), nie 882467f | nagłówek AP w specyfikacji tak mówi, wiersz A0 był sprzeczny |
 | D8 | 0.19.1c: odchylenia makiet 61–63 i nazwy giełd wspólnych | dopisane w specyfikacji (Q4, h6, h7, Z4, Z5, Z8, ZK) | nazwy to decyzja użytkownika z 2026-11-25, reszta to drobne skutki makiet |
 | D9 | Numery późniejszych wersji | Szara strefa 2 = 0.21c, reszta Rynku pracy 2 = 0.21d, Nauka 2 = 0.19.6 | użytkownik dał wolną rękę w podstawowych decyzjach (2026-11-25); 0.22+ bez przenumerowania, do zmiany w każdej chwili |
-| D10 | Start 0.19.1b bez czekania na scalenie | gałąź 0.19.1b od gałęzi 0.19.1a po kontroli; `zmiany-AI` bez scalania | użytkownik 2026-11-25: gdy zostaną same decyzje dla niego, robić kolejną wersję; zgody na scalenie wprost nie było |
+| D10 | Start 0.19.1b | od `zmiany-AI` po scaleniu 0.19.1a (8f7a048); zgoda użytkownika na scalenie 2026-11-25 | wcześniej planowane od gałęzi bez scalania |
 | D11 | Po kontroli 0.19.1a | poprawki B1–B4, W1–W8 i większość drobnych w czacie kodu, jedna nowa seria końcowa | B1–B4 sprawdzone w kodzie przez dyrygenta |
 | D12 | 0.19.1a: strojenia poza specyfikacją | limit 3 upaństwowień zostaje; reguła 0,85 wraca do „raz na rok”, chyba że bramka ±0,3 jest nieosiągalna; modernizacja emitentów **zostaje włączona (decyzja użytkownika 2026-11-25)** | nowa mechanika to decyzja użytkownika |
 | D13 | 0.19.2a: wsparcie kandydatów | z konta prywatnego, limit ze specyfikacji | tak działa dziś (`state.js:240`) i makieta 49; **potwierdzone przez użytkownika 2026-11-25** |
 | D14 | 0.19.2a: polityka „Biznes” | **zastąpione decyzją użytkownika 2026-11-25:** podatek miejski 1%, „Biznes” −0,75 pp, od 0.19.2a (C1a, M13) | dawniej: obniżka −1 pp bez zmian do 0.19.2b |
 | D15 | 0.19.1a: bramki poza widełkami | marże −0,38 / +0,51, ESG D 15,5%, spoza rdzenia 42%, reelekcja 6,5 roku: do oceny w etapie 2 kontroli, bez nowych strojeń do tego czasu | ocena razem z całą kontrolą |
+| D16 | 0.19.1a: bramki po etapie 2 kontroli | żadna nie blokuje; partie spoza rdzenia: widełki do zmiany, nie kod; czas 20 lat mierzony parami w B0 0.19.1b; marże sektorów w 20 latach do obserwacji w następnej serii | ocena kontroli, dyrygent się zgadza |
 
 ## Upoważnienie użytkownika (2026-11-25)
 
-Wolna ręka w podstawowych decyzjach i 3 commity dyrygenta bez pytania (wykorzystane: 2 z 3). Scalenia do `zmiany-AI`, akceptacja makiet i duże decyzje zostają przy użytkowniku. Commity części w worktree kodu idą jak dotąd.
+Wolna ręka w podstawowych decyzjach i 3 commity dyrygenta bez pytania (wykorzystane: 3 z 3). Scalenia do `zmiany-AI`, akceptacja makiet i duże decyzje zostają przy użytkowniku. Commity części w worktree kodu idą jak dotąd.
 
 ## Czeka na użytkownika
 
-- Scalenie 0.19.1a do `zmiany-AI` (po etapie 2 kontroli).
+- Nic. Zmiana widełek „partie spoza rdzenia” (dziś 10–30%, baza 46%) przy bramce testowej 0.19.7.
