@@ -57,7 +57,7 @@ Stan (`core.js:1836–1905`): 8 grup, 21 sektorów. **Alkohole i Rybołówstwo t
 
 | Wersja | Zakres |
 |---|---|
-| **0.19.5a** | rejestr czterech poziomów, migracja, Finanse (banki z filiami, mennica, windykacja, lombardy), Księgowość |
+| **0.19.5a** | rejestr czterech poziomów, migracja, Finanse (banki z filiami, mennica, windykacja, lombardy), Księgowość, **skarb, obligacje i NBP** (szkic: `plan_0.19.5a_skarb_obligacje_nbp.md`, decyzje N1–N4 z 2026-11-25; mennica MEN po mechanizmie emisji) |
 | **0.19.5b** | Konsumpcja (Żywność z rybołówstwem, Napoje i alkohole, Turystyka, Media, Gaming), ustawa rolna |
 | **0.19.5c** | Surowce, Przemysł, Chemia z chemtechem, Energia, Budowlany, Transport |
 | **0.19.5d** | Medycyna, Nauka, Technologia, Nieruchomości, Obronność, Usługi, karta „Produkcja i linie” |

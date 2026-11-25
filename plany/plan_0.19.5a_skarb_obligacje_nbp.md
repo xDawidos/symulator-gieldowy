@@ -1,0 +1,143 @@
+# 0.19.5a „Skarb, obligacje i NBP” — szkic (2026-11-25)
+
+Blok wersji 0.19.5a (`plan_0.19.5_sektory_2.md`), obok banków z filiami. **Szkic, nie specyfikacja**: liczby są startowe i niemierzone. Wiersze sprawdzone na `zmiany-AI` (0a2d6d3, po scaleniu 0.19.1a).
+
+## Słowa i decyzje użytkownika (2026-11-25)
+
+Słowa: „w prawdziwym świecie też skarb państwa czasem jest ujemny. Powiążmy to z wypuszczaniem obligacji. Państwo faktycznie powinno dostawać te pieniądze i dodajmy też symulowanie obligacji. Nie tylko gracz ale też boty fundusze, boty gracze i inwestorzy mniejszościowi je wykupują. Trzeba znaleźć źródło problemu z tymi nagłymi spadkami. Wprowadzenie mennicy, która będzie mechanizmem banku państwowego, będzie sztucznie generować pieniądz dla państwa zwiększając inflację. NBP będzie tym sterował, żeby czasem walczyć a czasem stymulować inflację”.
+
+| Nr | Decyzja |
+|---|---|
+| N1 | Wersja 0.19.5a, razem z bankami |
+| N2 | **Skup + druk awaryjny:** NBP na co dzień skupuje i sprzedaje obligacje na rynku (nowy pieniądz, wpływ na inflację). Mennica drukuje wprost dla skarbu **tylko**, gdy nikt nie kupi emisji, i wtedy inflacja rośnie mocniej |
+| N3 | Rentowność rośnie z długiem; progi **55% i 60% PKB** wymuszają cięcia albo podatki; **bez bankructwa państwa** |
+| N4 | Najpierw mechanizm emisji (narzędzie NBP i karta w Gospodarce), spółka **MEN** z papierem i maszynami po nim, też w 0.19.5a (L33, `MINT_ACTIVE`) |
+
+## Stan w kodzie (sprawdzone)
+
+| Sprawa | Stan | Skutek |
+|---|---|---|
+| Zakup | `buyStateBond` (`finance.js:830`) płaci skarbowi (wiersz 837) | dobrze |
+| Kupon i wykup | `payBondCoupons` (894) i `checkBondMaturities` (917) obciążają tylko emitenta z `issuerSymbol` | **skarb nigdy nie oddaje długu, pieniądz z niczego** |
+| Bony skarbowe | `resolveTBillAuction` (`core.js` ok. 4505–4575) zabiera gotówkę kupującemu, ale **nie dodaje jej do skarbu**; `checkTBillMaturities` (4583) wypłaca 1 000 PLN z niczego | pieniądz znika i powstaje |
+| **Bony gracza** (nowe znalezisko) | zakup trafia do `allTBills` (4552), a zapadalność czyta `allBonds` (4588); `allTBills` nie ma innego użycia i nie jest w zapisie | **gracz nie dostaje wykupu bonów** |
+| **Obligacje bez spółki** (nowe) | `buyOtherBond` (872): komunalne i pozagiełdowe płacą **skarbowi państwa**, kupon i wykup z niczego | wpływ dla złego podmiotu |
+| Emisja | `issueStateBonds` (`core.js:4432`): łącznie 100–450 szt. po 1 000 PLN, losowo, pętla w `main.js:1715` | najwyżej 0,45 mln na serię, potrzeby to setki mln |
+| Nabywcy | `ai.js:1734–1760`: tylko `aiCompetitors`, według osobowości (`calm`, `whale`); `payBondOwner` (889) zna gracza i `aiCompetitors` | fundusze botów (`corporation.managers`), banki i ETF-y nie kupią ani nie dostaną kuponu |
+| **Inwestorzy mniejszościowi** | to bot `ai6`, `market_maker`, 50 000 PLN na start (`ai.js:80`), handel po 1–9 akcji (1247); jedyny dopisek pieniędzy to festyn (`player.js:1139`). Reszta drobnych akcjonariuszy nie ma konta (wolny obrót) | **nie mają z czego kupować obligacji** |
+| Rekord | jeden obiekt na sztukę (`createBondRecord` w pętli, 846); zapis je zwija (`main.js:177`) | emisja 300 mln = 300 tys. obiektów |
+| Budżet | `settleSocialBudget` (`core.js:6305`): `publicServices` na papierze; zmianą skarbu są `laborTaxes − benefits`, ministerstwa i linie programów | saldo budżetu ≠ zmiana skarbu |
+| Deficyt | `updateBudgetBalance` (6338): premia 0,25 pp po 4 kw., CIT +2 pp albo cięcie po 8 kw. | zastąpi je N3 |
+| PKB | jest tylko wzrost (`macro.gdpAnnual`), **nie ma poziomu**; `society.priceLevel` istnieje (5990) | progi 55/60% potrzebują definicji PKB |
+| Inflacja | `advanceMacroQuarter` (`core.js:5004`): `0,7 × inflacja + 0,3 × presja`, `macro.shocks.inflation` gaśnie × 0,5; granice −1% i 15% | punkt zaczepienia |
+| NBP | `getTaylorRate` (5043), cechy prezesa, `BC_RATE_LIMITS` 0,5–15%, krok 0,5 pp | stopa; brak operacji na rynku |
+| Mennica | `MINT_ACTIVE = false` (`goods.js:60`); jednostka grafu bez akcji (`core.js:6528`) | N4 |
+
+**Nagłe spadki skarbu:** raport `raporty/diagnoza_skarb_0.19.1b.md` robi czat kodu 0.19.1b. *Miejsce na wynik: przyczyna, kwoty, poprawka.* Podejrzenie: dotacja 70% strat spółek państwowych bez limitu (`companies.js:3325`). Z `kontrola_0.19.1b.md`: skarb ujemny w 4 z 22 gier (53 kw.), spadki 300–500 mln na kwartał. **Najpierw trzeba znać przyczynę:** przy takim tempie żaden popyt nie nadąży, a obligacje tylko zamienią wyciek w dług.
+
+## Model (propozycja)
+
+**PKB nominalny.** Na start `PKB = 4 × średnia wpływów (cit + laborTaxes) z 4 kw. / 0,25`; potem × (1 + realny wzrost / 4) × zmiana `priceLevel`. Kalibracja mnożnika 0,25 w części S3. Stała skala, nie suma spółek (nie skacze po debiutach i upadłościach).
+
+**Dług.** Zwijane pozycje zamiast sztuk: `stateDebt[seria] = { typ, stopa, kwartał wykupu, własność: { grupa lub id: nominał } }`. Terminy: 4, 10 i 18 kw. (dziś 10, 25 i 45 minut gry, do przeliczenia w S1). Krótkie bony zostają jako osobny, mały instrument gracza i botów, ale z przepływem do skarbu.
+
+**Potrzeby.** Na koniec kwartału: `emisja = max(0, rezerwa − skarb) + wykup następnego kwartału`, plus minimalna emisja referencyjna 0,1% PKB, żeby gracz zawsze miał co kupić. Rezerwa = 1/2 kwartału wpływów. Skarb może być ujemny w trakcie kwartału, a na koniec kwartału wraca do rezerwy dzięki emisji (wykup rolowany).
+
+**Popyt według grup** (na serię, w kolejności rosnącej stopy; rentowność i limit):
+
+| Grupa | Źródło pieniędzy | Limit |
+|---|---|---|
+| Gracz i fundusze botów (`managers`) | gotówka funduszu | ≤ 10% aktywów każdego, boty w zależności od stylu |
+| Boty-gracze (`aiCompetitors`) | gotówka powyżej 50 000 | ≤ 20% gotówki, jak dziś według osobowości |
+| Inwestorzy mniejszościowi | **konto oszczędności gospodarstw** (nowe) | ≤ 25% salda na serię |
+| Banki (z filiami) | nadpłynność ponad rezerwę | ≤ 15% aktywów (propozycja planowania) |
+| NBP | nowy pieniądz | tylko rynek wtórny, limit niżej |
+
+**Oszczędności gospodarstw** (zamknięcie obiegu): wpływ 4% kosztu pracy krajowych spółek (dziś koszt pracy znika w marży, a nic go nie odbiera), odpływ zakupy obligacji. Saldo startowe 8 kw. wpływu. Konto jest osobne od `ai6`, który handluje jak dziś. Pełny obieg płac pozostaje w 0.20 (K2): wtedy to konto się z nim łączy, bez drugiego liczenia.
+
+**Rentowność:** stopa bazowa + premia terminowa (0 / 0,25 / 0,5 pp) + premia długu + presja emisji. Premia długu: 0 do 40% PKB, liniowo do 1 pp przy 55%, do 2,5 pp przy 60%. Presja emisji 0–1 pp, gdy oferty kupujących < 1,2 × emisji. Zastępuje `bondPremium`; `infrastructure.js:384` (premia w PPP) czyta nową rentowność. Wartość starych serii nadal z `getBondValue`.
+
+**Kupon i wykup** płaci skarb (`governmentTreasury`), odbiorca zgodnie z rejestrem własności. Nie ma niewypłacalności państwa (N3).
+
+**Progi:** od **55%** ministerstwa −10% przydziału i bez nowych programów; od **60%** co 4 kw. jedno z dwóch (program partii `deficit`): cięcie ustaw społecznych albo CIT +2 pp, aż dług < 55%. Zastępują reguły po 4 i 8 kw. deficytu, żeby kara nie liczyła się dwa razy.
+
+**Operacje NBP na rynku (N2).** Skup zamienia pieniądz na obligacje posiadaczy, sprzedaż odwrotnie. Reguła co kwartał, zależna od inflacji, stopy i luki:
+- skup do 1% PKB, gdy inflacja < 1,5% i stopa przy dolnym limicie albo bezrobocie > 8%, albo premia długu > 1 pp;
+- sprzedaż do 1% PKB, gdy inflacja > 4%; między nimi brak operacji; stan NBP ≤ 10% PKB (poza drukiem awaryjnym);
+- wpływ przez `macro.shocks.inflation`: skup 1% PKB ≈ +0,3 pp szczytu, sprzedaż ≈ −0,3 pp. Cecha szoku: ok. 0,36 szoku to szczyt wpływu, więc kalibracja w S4.
+- Kupony od obligacji NBP wracają do skarbu jako zysk NBP (zero netto).
+
+**Druk awaryjny (Mennica, N2).** Dopiero gdy po 3 rundach podnoszenia rentowności część emisji zostaje niesprzedana i skarb jest poniżej rezerwy: druk na brakującą kwotę, ≤ 3% PKB na kwartał. Wpływ mocniejszy: 1% PKB ≈ +1 pp szczytu inflacji. Skutek ma trzymać się granicy 15%. Reszta niesprzedana przechodzi na następny kwartał, a skarb może wtedy zostać ujemny (nadal bez bankructwa).
+
+**Reguła Taylora i prezes.** Stopa bez zmian w kodzie; operacje i druk są drugim narzędziem i dokładają się do inflacji, którą Taylor widzi (skup przy niskiej inflacji, podwyżki po druku). Cechy: Jastrząb (sprzedaż ×1,5, skup ×0,5), Gołąb odwrotnie, Stabilizator (wszystko ×0,5), Partyjniak (25% szans na skup w kampanii), Niezależny Ekspert (reguła bez odchyleń), Etatysta (druk już po 2 rundach), Libertarianin (druk opóźniony o kwartał, w zamian cięcia od razu). Interakcja z `getPartyBankStance` i kryzysami (`getCrisisRateChange`): kryzys ma pierwszeństwo.
+
+**Zachowanie pieniądza.** Każdy zakup, kupon, wykup, skup to przelew między dwoma kontami. Nowy pieniądz powstaje tylko przez NBP i Mennicę, zapisany w `nbp.emission` (suma i kwartały). Test `checkStateMoney`: suma kont objętych obiegiem (skarb, NBP, gracz, boty, fundusze, banki, gospodarstwa) zmienia się wyłącznie o emisję NBP i o znane wpływy i wypływy poza obiegiem. Poza zakresem są anonimowy wolny obrót i handel akcjami, które dziś nie są zamknięte.
+
+**Stary zapis.** Istniejące obligacje skarbowe gracza i botów stają się serią „sprzed 0.19.5a” (nominał = dług startowy), od wczytania kupon i wykup płaci skarb. Bony z `allTBills`, których gracz nie odzyskał, zwraca się przy wczytaniu tylko, jeśli są w zapisie (dziś ich nie ma). Pozostałe obligacje bez zmian. Wersja zapisu: następna wolna po 0.19.2d (v33) i zapisach 0.19.3 i 0.19.4.
+
+## Kolejność części
+
+| Część | Zakres | Rozmiar |
+|---|---|---|
+| **S0** | baza i wyniki `diagnoza_skarb_0.19.1b.md`; pomiar skarbu, emisji, inflacji, gotówki nabywców (czy popyt wystarcza) | S |
+| **S1** | zwijane pozycje, kupony i wykup ze skarbu, bony (przepływ do skarbu, naprawa `allTBills`), obligacje komunalne i pozagiełdowe na właściwe konto; `checkStateMoney` | M |
+| **S2** | emisja z potrzeb, grupy nabywców i limity, konto oszczędności gospodarstw, rynek wtórny | L |
+| **S3** | PKB nominalny, rentowność, progi 55/60%, rolowanie, usunięcie starych reguł deficytu | M |
+| **S4** | operacje NBP, cechy prezesa, związek z Taylorem i kryzysami | M |
+| **S5** | druk awaryjny i silniejsza inflacja | S |
+| **S6** | karta „Dług i NBP” w Gospodarka → Przegląd (dług % PKB, rentowność, nabywcy, emisja, ostatnia operacja, druk), obligacje w Banku; Akademia. Bez objaśnień mechaniki w interfejsie | M |
+| **S7** | spółka MEN: banknoty (papier, maszyny) i monety (miedź, srebro, złoto), `MINT_ACTIVE`, opłata od NBP, poza giełdą (L33) | M |
+| **SK** | zapis, kontrola `raporty/kontrola_0.19.5a.md` | S |
+
+Kolejność względem banków: S0–S1 mogą iść przed przebudową banków (niezależne błędy), S2–S7 po niej (banki jako nabywcy).
+
+## Bramki (do skalibrowania w S0)
+
+| Kryterium | Widełki |
+|---|---|
+| GIG 20 lat / marże | 10–13% i ±0,3 pp od bazy / 0 ± 0,3 pp |
+| Inflacja średnia 20 lat | 2–4%; ≥ 90% kwartałów w −1…8%; > 10% najwyżej w 2% kwartałów |
+| Dług > 55% PKB / > 60% | ≤ 25% / ≤ 10% gier (20 lat) |
+| Druk awaryjny | ≤ 10% gier w 20 latach, ≤ 4 kw. z rzędu |
+| Skarb | ujemny na koniec kwartału ≤ 2% kwartałów; nigdy bez emisji albo druku |
+| Pieniądz | `checkStateMoney` odchylenie 0 (± 1 PLN na kwartał) w każdej grze |
+| Czas kroku / zapis | ≤ 900 ms/kw. i wzrost ≤ 10 ms / + ≤ 3% |
+| Błędy | 0 w 34 grach |
+
+## Ryzyka
+
+- **Popyt za mały:** gotówka nabywców (banki 2–20 mln kapitału, boty dziesiątki tysięcy) nie pokryje 100–500 mln na kwartał. Bez naprawy wycieku emisja wyląduje w druku. S0 to mierzy; jeśli popyt < 30% potrzeb, potrzebne są większe konto gospodarstw albo mniejszy deficyt, a nie większy druk.
+- **Sprzężenie:** deficyt → druk → inflacja → stopa → kupony → deficyt. Granice: druk ≤ 3% PKB, stan NBP ≤ 10%, cięcia przy 60%.
+- **GIG i inflacja:** inflacja > 4% obniża marże spółek (`inflationSqueeze`), więc S4–S5 zmieniają GIG. Każda część z osobną serią.
+- **PKB umowny** może dawać progi niepasujące do grywalnych kwot (kalibracja 0,25).
+- **Dwa razy liczone kary** (stare reguły deficytu i nowe progi) i podwójne liczenie `publicServices`.
+- **Rozmiar:** rejestr, banki z filiami, MEN i ten blok to razem więcej niż jedna wersja.
+
+## Czego NIE robić
+
+- Nie robić bankructwa państwa, waluty ani kursu złotego, długu zagranicznego ani ratingu państwa (rating audytora to 0.19.2, PP1 dla miast).
+- Nie wprowadzać pełnego obiegu płac (0.20 K2) ani wyceny wszystkich anonimowych rynków.
+- Nie dodawać nowych okien modalnych ani tekstów tłumaczących mechanikę w interfejsie.
+- Nie maskować wycieku skarbu drukiem; nie stroić GIG innymi wersjami.
+- Nie zmieniać reguły Taylora ani progów inflacji spółek w tej części.
+
+## Otwarte pytania do użytkownika
+
+1. **Usługi publiczne:** czy `publicServices` mają realnie schodzić ze skarbu (bliżej realiów, ale zmienia nadwyżki całej gry), czy nadal na papierze, a dług liczy się z rzeczywistej zmiany skarbu? *Rekomendacja: na papierze do 0.20.*
+2. **Skala:** PKB umowny z wpływów (rekomendacja) czy suma przychodów spółek?
+3. **Banki i zagranica jako nabywcy:** banki tak (rekomendacja)? Inwestorzy zagraniczni dopiero z 0.23?
+4. **Udział gracza:** czy gracz może kupować w emisjach pierwotnych bez limitu 10% aktywów i czy gra ma pokazywać stopę przetargu?
+5. **Podział wersji:** czy 0.19.5a dzielić na a1 (banki) i a2 (skarb i NBP)? *Rekomendacja: tak, gdy S0 pokaże koszt.*
+6. **Bony gracza, które przepadły:** zwrócić jednorazowo (rekomendacja: tylko, jeśli kod znajdzie je w bieżącym stanie), czy pominąć?
+
+## Decyzje planowania (drobne)
+
+| Nr | Decyzja | Uzasadnienie |
+|---|---|---|
+| S-1 | Zwijane pozycje zamiast obiektu na sztukę | 300 tys. obiektów na emisję nie mieści się w czasie kroku i zapisie |
+| S-2 | Konto oszczędności gospodarstw dla inwestorów mniejszościowych, zasilane 4% kosztu pracy | `ai6` ma 50 000 PLN; źródło to koszt, który dziś znika |
+| S-3 | Progi N3 zastępują reguły 4 i 8 kw. deficytu | brak podwójnej kary |
+| S-4 | PKB nominalny liczony umownie | w grze nie ma poziomu PKB |
+| S-5 | Druk tylko po 3 rundach rentowności; NBP nie kupuje wprost od skarbu | N2 |
+| S-6 | Naprawa bonów i obligacji bez spółki w S1 | ten sam obieg pieniądza; znalezione przy czytaniu |
+| S-7 | Kupony od obligacji NBP wracają do skarbu | inaczej NBP zarabiałby bez właściciela |
