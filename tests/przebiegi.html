@@ -1595,6 +1595,8 @@ const PROBE_SOCIETY = `(function () {
     { const f = crisisSubsidy; crisisSubsidy = function () { const r = f.apply(this, arguments); X.cri += Number(r) || 0; return r; }; }
     if (typeof payFromMinistry === 'function') { const f = payFromMinistry; payFromMinistry = function () { const r = f.apply(this, arguments); X.ten += Number(r) || 0; return r; }; }
     { const f = runStateActions; runStateActions = function () { const t = governmentTreasury, r = f.apply(this, arguments); X.pak += Math.max(0, t - governmentTreasury); return r; }; }
+    const W = T.wallet = {}, rp = recordPayment; // 0.19.1c Z1: wpływy konta prywatnego w 2 pierwszych latach
+    recordPayment = function (from, to, amount, purpose) { if (macro.quarter < 8 && to === 'player-wallet' && amount > 0) { const k = String(purpose || '').split(':')[0].slice(0, 30); W[k] = Math.round((W[k] || 0) + Number(amount)); } return rp.apply(this, arguments); };
     const takeX = () => { const last = T.q[T.q.length - 1]; if (last) { Object.assign(last, Object.fromEntries(Object.entries(X).map(([k, v]) => [k, Math.round(v)]))); last.fb = getForeignBots().reduce((m, b) => Math.max(m, Math.round(getForeignSharesValue(b.id))), 0); last.fbc = getForeignBots().reduce((m, b) => Math.min(m, Math.round(b.cash || 0)), 0); } for (const k in X) X[k] = 0; };
     const sampleS5 = s.sample; s.sample = function () { const r = sampleS5.apply(this, arguments); try { takeX(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); T.stocks = stocks.filter(x => !x.assetType).length; T.foreign = typeof getForeignIssuerList === 'function' ? getForeignIssuerList().length : null; r.soc = T; return r; };

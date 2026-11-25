@@ -3172,8 +3172,8 @@ function getCorporateGoalsView() {
     });
 }
 
-// 0.14.1 R5: premia za cel = min(5% budżetu korporacji, 1% aktywów funduszu × mnożnik stanowiska, 3000 zł) — główną nagrodą celu jest ocena zarządu.
-const CORPORATE_GOAL_PAY_CAP = 3000;
+// 0.14.1 R5: premia za cel = min(5% budżetu korporacji, 1% aktywów funduszu × mnożnik stanowiska, 1500 PLN) — główną nagrodą celu jest ocena zarządu.
+const CORPORATE_GOAL_PAY_CAP = 1500;
 function getCorporateGoalPay() {
     const byFund = (playerFund ? getFundAssets() : 0) * 0.01 * getPlayerPosition().bonusMult;
     return Math.round(Math.max(0, Math.min(corporation.budget * 0.05, byFund, CORPORATE_GOAL_PAY_CAP)));

@@ -34,40 +34,40 @@ const pct = (v, max) => ({ value: Math.max(0, Math.min(max, v)), max });
 
 /** Rejestr. check(ctx, task) → { value, max, text }; done, gdy value ≥ max. expired(ctx, task) → true, gdy fakt minął. */
 const TASKS = {
-    'start.buy': { cat: 'start', title: 'Kup pierwsze akcje', teach: 'Handel: przycisk przy spółce otwiera zlecenie.', go: ['Pokaż rynek', 'market'], reward: { pln: 50 },
+    'start.buy': { cat: 'start', title: 'Kup pierwsze akcje', teach: 'Handel: przycisk przy spółce otwiera zlecenie.', go: ['Pokaż rynek', 'market'], reward: { pln: 25 },
         check: c => ({ ...pct(c.holdings.length ? 1 : 0, 1), text: c.holdings.length ? 'masz akcje' : 'brak akcji' }) },
-    'start.three': { cat: 'start', title: 'Miej akcje 3 spółek', teach: 'Dywersyfikacja: mniejsze ryzyko jednej spółki.', go: ['Pokaż rynek', 'market'], reward: { pln: 50 }, academy: 'dywersyfikacja',
+    'start.three': { cat: 'start', title: 'Miej akcje 3 spółek', teach: 'Dywersyfikacja: mniejsze ryzyko jednej spółki.', go: ['Pokaż rynek', 'market'], reward: { pln: 25 }, academy: 'dywersyfikacja',
         check: c => ({ ...pct(c.holdings.length, 3), text: `${Math.min(3, c.holdings.length)} z 3` }) },
-    'start.deposit': { cat: 'start', title: 'Załóż lokatę w banku', teach: 'Lokaty: pewny procent za zamrożoną gotówkę.', go: ['Otwórz Bank', 'bank'], reward: { pln: 50 },
+    'start.deposit': { cat: 'start', title: 'Załóż lokatę w banku', teach: 'Lokaty: pewny procent za zamrożoną gotówkę.', go: ['Otwórz Bank', 'bank'], reward: { pln: 25 },
         check: c => ({ ...pct(c.deposits.length ? 1 : 0, 1), text: c.deposits.length ? 'lokata założona' : 'brak lokaty' }) },
-    'start.boss': { cat: 'start', title: 'Przeczytaj zadanie od szefa', teach: 'Cele zarządu decydują o ocenie i awansie.', go: ['Otwórz TeamedUP!', 'teamedup'], reward: { pln: 50 },
+    'start.boss': { cat: 'start', title: 'Przeczytaj zadanie od szefa', teach: 'Cele zarządu decydują o ocenie i awansie.', go: ['Otwórz TeamedUP!', 'teamedup'], reward: { pln: 25 },
         check: () => { const seen = Boolean(playerProfile?.tasks?.seenBoss); return { ...pct(seen ? 1 : 0, 1), text: seen ? 'przeczytane' : 'nieprzeczytane' }; } },
 
-    'market.dip': { cat: 'market', title: 'Kup tanio w spadkach', teach: 'Spadki to okazja dla cierpliwych: większa wartość akcji funduszu po niższych cenach.', go: ['Pokaż rynek', 'market'], reward: { pln: 120 },
+    'market.dip': { cat: 'market', title: 'Kup tanio w spadkach', teach: 'Spadki to okazja dla cierpliwych: większa wartość akcji funduszu po niższych cenach.', go: ['Pokaż rynek', 'market'], reward: { pln: 60 },
         when: c => c.gigPeak > 0 && c.gig <= c.gigPeak * 0.8,
         start: c => ({ base: c.shareValue, trough: c.gig }),
         fact: c => `GIG jest ${formatNumberPl((1 - c.gig / c.gigPeak) * 100, 0)}% poniżej szczytu.`,
         check: (c, t) => { const target = Math.max(1, t.base * 1.1 || 1); return { ...pct(c.shareValue, target), text: `${formatZl(c.shareValue, 0)} / ${formatZl(target, 0)}` }; },
         expired: (c, t) => { t.trough = Math.min(t.trough || c.gig, c.gig); return c.gig >= t.trough * 1.1; }, expiresText: 'do odbicia GIG o 10%' },
-    'market.secure': { cat: 'market', title: 'Zabezpiecz zyski', teach: 'Po długich wzrostach część gotówki lub obligacji chroni wynik przed korektą.', go: ['Otwórz Bank', 'bank'], reward: { pln: 120 },
+    'market.secure': { cat: 'market', title: 'Zabezpiecz zyski', teach: 'Po długich wzrostach część gotówki lub obligacji chroni wynik przed korektą.', go: ['Otwórz Bank', 'bank'], reward: { pln: 60 },
         when: c => c.gigQ.length >= 6 && c.gigQ[c.gigQ.length - 6] > 0 && c.gig >= c.gigQ[c.gigQ.length - 6] * 1.3,
         fact: c => `GIG urósł o ${formatNumberPl((c.gig / c.gigQ[c.gigQ.length - 6] - 1) * 100, 0)}% w półtora roku.`,
         check: c => { const safe = c.assets > 0 ? (c.cash + c.bonds + c.deposits.reduce((s, d) => s + (d.principal || 0), 0)) / c.assets : 0; return { ...pct(safe * 100, 15), text: `${formatNumberPl(safe * 100, 0)}% / 15% aktywów` }; },
         expired: (c, t) => c.gigPeak > 0 && c.gig <= c.gigPeak * 0.9 || c.q - t.since >= 4, expiresText: 'do korekty GIG o 10% albo 4 kw.' },
 
-    'mech.diversify': { cat: 'mech', title: 'Akcje z 5 różnych sektorów', teach: 'Uczy: dywersyfikacja sektorowa (Akademia: Dywersyfikacja).', go: ['Pokaż rynek', 'market'], reward: { pln: 100 }, academy: 'dywersyfikacja',
+    'mech.diversify': { cat: 'mech', title: 'Akcje z 5 różnych sektorów', teach: 'Uczy: dywersyfikacja sektorowa (Akademia: Dywersyfikacja).', go: ['Pokaż rynek', 'market'], reward: { pln: 50 }, academy: 'dywersyfikacja',
         when: c => c.holdings.length >= 3, check: c => ({ ...pct(c.sectors.size, 5), text: `${Math.min(5, c.sectors.size)} z 5` }) },
-    'mech.deposit8': { cat: 'mech', title: 'Lokata na co najmniej 8 tygodni', teach: 'Uczy: dłuższy termin lokaty daje wyższą stopę.', go: ['Otwórz Bank', 'bank'], reward: { pln: 80 },
+    'mech.deposit8': { cat: 'mech', title: 'Lokata na co najmniej 8 tygodni', teach: 'Uczy: dłuższy termin lokaty daje wyższą stopę.', go: ['Otwórz Bank', 'bank'], reward: { pln: 40 },
         when: c => c.deposits.length > 0, check: c => { const ok = c.deposits.some(d => (d.termWeeks || 0) >= 8); return { ...pct(ok ? 1 : 0, 1), text: ok ? 'jest' : 'brak' }; } },
-    'mech.bonds': { cat: 'mech', title: 'Kup obligacje', teach: 'Uczy: obligacje to stały kupon i mniejsze wahania niż akcje.', go: ['Otwórz Bank', 'bank'], reward: { pln: 100 },
+    'mech.bonds': { cat: 'mech', title: 'Kup obligacje', teach: 'Uczy: obligacje to stały kupon i mniejsze wahania niż akcje.', go: ['Otwórz Bank', 'bank'], reward: { pln: 50 },
         when: c => c.q >= 2, check: c => ({ ...pct(c.bonds > 0 ? 1 : 0, 1), text: c.bonds > 0 ? formatZl(c.bonds, 0) : 'brak obligacji' }) },
-    'mech.stake': { cat: 'mech', title: 'Podnieś wartość swojej spółki o 10%', teach: 'Uczy: duży udział daje głos na WZA (dywidendy, inwestycje).', go: ['Pokaż rynek', 'market'], reward: { pln: 200 }, // E4: pułap nagród ≤ 1 500 PLN na 6,5 roku
+    'mech.stake': { cat: 'mech', title: 'Podnieś wartość swojej spółki o 10%', teach: 'Uczy: duży udział daje głos na WZA (dywidendy, inwestycje).', go: ['Pokaż rynek', 'market'], reward: { pln: 100 }, // E4: pułap nagród ≤ 1 500 PLN na 6,5 roku
         when: c => c.holdings.some(([sym, h]) => { const s = c.stockOf(sym); return s?.totalShares > 0 && h.shares / s.totalShares >= 0.2; }),
         start: c => { const [sym] = c.holdings.find(([s, h]) => { const st = c.stockOf(s); return st?.totalShares > 0 && h.shares / st.totalShares >= 0.2; }); const s = c.stockOf(sym); return { symbol: sym, base: s.price * s.totalShares }; },
         check: (c, t) => { const s = c.stockOf(t.symbol); const cap = s ? s.price * s.totalShares : 0; return { ...pct(cap, t.base * 1.1), text: `${s?.name || t.symbol}: ${formatPct(t.base > 0 ? cap / t.base - 1 : 0, 1)} / +10%` }; } },
-    'mech.ipo': { cat: 'mech', title: 'Złóż zapis na IPO', teach: 'Uczy: zapisy na debiut, redukcja przy nadsubskrypcji.', go: ['Otwórz Internet', 'internet'], reward: { pln: 100 },
+    'mech.ipo': { cat: 'mech', title: 'Złóż zapis na IPO', teach: 'Uczy: zapisy na debiut, redukcja przy nadsubskrypcji.', go: ['Otwórz Internet', 'internet'], reward: { pln: 50 },
         when: () => stocks.some(s => s.stage === 'ipoOffer'), check: () => { const ok = stocks.some(s => s.stage === 'ipoOffer' && s.ipoOffer?.amount > 0) || Boolean(playerProfile?.tasks?.ipoSubscribed); return { ...pct(ok ? 1 : 0, 1), text: ok ? 'zapis złożony' : 'brak zapisu' }; } },
-    'mech.campaign': { cat: 'mech', title: 'Przeprowadź kampanię emisyjną', teach: 'Uczy: nowe udziały i klienci, lock-up transz.', go: ['Pokaż fundusz', 'fund'], reward: { pln: 150 },
+    'mech.campaign': { cat: 'mech', title: 'Przeprowadź kampanię emisyjną', teach: 'Uczy: nowe udziały i klienci, lock-up transz.', go: ['Pokaż fundusz', 'fund'], reward: { pln: 75 },
         when: c => c.q >= 1, check: () => { const ok = (playerFund?.current?.emissions || 0) > 0 || Boolean(playerFund?.subscription); return { ...pct(ok ? 1 : 0, 1), text: ok ? 'kampania ruszyła' : 'brak kampanii' }; } }
 };
 

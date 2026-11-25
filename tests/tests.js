@@ -6886,7 +6886,7 @@ group('0.14.1 R5: portfel prywatny — cele korporacji i nagroda z festynu', () 
         playerProfile.positionId = 'senior';
         assert(getCorporateGoalPay() === 160, `starszy zarządca: ${getCorporateGoalPay()}`);
         playerCash = 5_000_000;
-        assert(getCorporateGoalPay() === 3000, 'sufit 3000 zł');
+        assert(getCorporateGoalPay() === 1500, 'sufit 1500 PLN');
         corporation.budget = 20_000;
         assert(getCorporateGoalPay() === 1000, '5% budżetu korporacji');
     });
@@ -18269,10 +18269,10 @@ group('0.18.7 Progresja i onboarding', () => {
         const w0 = playerWallet.cash;
         playerPortfolio.AAA = { shares: 10, avgPrice: 100 };
         evaluateTasks(); evaluateTasks();
-        assertEq(playerWallet.cash - w0, 50, 'nagroda raz (dwa sprawdzenia)');
+        assertEq(playerWallet.cash - w0, 25, 'nagroda raz (dwa sprawdzenia)');
         assert(st.pinned.includes('start.boss'), 'wolne miejsce dopina kolejny krok');
         const saved = JSON.parse(JSON.stringify(st)); playerProfile.tasks = saved; evaluateTasks();
-        assertEq(playerWallet.cash - w0, 50, 'po wczytaniu bez drugiej nagrody');
+        assertEq(playerWallet.cash - w0, 25, 'po wczytaniu bez drugiej nagrody');
         // limit 3 przypiętych
         playerProfile.tasks.active.push({ id: 'mech.bonds', since: 0 });
         const r = toggleTaskPin('mech.bonds');
@@ -19080,4 +19080,10 @@ group('0.19.1c S Skarb i pozostałości 0.19.1b', () => {
     test('S3: podatek od bogactwa najwyżej z dostępnej gotówki; reszta zostaje u bota', world((m, a) => {
         const bot = aiCompetitors[0], keep = [bot.cash, bot.portfolio, bot.skillPoints, bot.unlockedSkills]; const others = aiCompetitors.splice(1); try { Object.assign(bot, { cash: 1000, portfolio: { SKA: { shares: a.totalShares, avgPrice: 1, assetType: 'stock' } }, skillPoints: 0, unlockedSkills: {} }); a.price = 1e6 / a.totalShares * 10; const t0 = governmentTreasury; processWealthTax(); assertNear(bot.cash, 0, 'gotówka', 1e-6); assertNear(governmentTreasury - t0, 1000, 'skarb', 1e-6); bot.cash = -500; processWealthTax(); assertEq(bot.cash, -500, 'ujemna gotówka bez podatku'); assertNear(governmentTreasury - t0, 1000, 'nic z niczego', 1e-6); } finally { [bot.cash, bot.portfolio, bot.skillPoints, bot.unlockedSkills] = keep; aiCompetitors.push(...others); }
     }));
+});
+
+group('0.19.1c Z1 Nagrody zadań', () => {
+    test('kwoty o połowę mniejsze: zadania 25–100, mentor 75, quiz 30, premia za cel najwyżej 1500', () => {
+        assertEq(Object.values(TASKS).map(t => t.reward.pln).join(), '25,25,25,25,60,60,50,40,50,100,50,75'); assertEq(MENTOR_REWARD, 75); assertEq(ACADEMY_QUIZ_REWARD, 30); assertEq(CORPORATE_GOAL_PAY_CAP, 1500);
+    });
 });

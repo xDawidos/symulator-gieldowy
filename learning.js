@@ -13,7 +13,7 @@
 // Stan w playerProfile.academy: { unlocked: { id: kwartał }, quizzes: { id: true } }.
 // =================================================================================
 
-const ACADEMY_QUIZ_REWARD = 60; // PLN do portfela prywatnego za pierwsze zaliczenie quizu
+const ACADEMY_QUIZ_REWARD = 30; // PLN do portfela prywatnego za pierwsze zaliczenie quizu
 const ACADEMY_BASE_ENTRIES = ['kapitalizacja', 'cz', 'nav', 'benchmark', 'fazy_rynku'];
 
 // ---------------------------------------------------------------------------------
@@ -1559,7 +1559,7 @@ function renderScannerWorkforceCells(work) {
 
 const MENTOR_NAME = 'Halina Wróblewska';
 const MENTOR_ACTIVE_TASKS = 3;
-const MENTOR_REWARD = 150; // PLN do portfela prywatnego za zadanie
+const MENTOR_REWARD = 75; // PLN do portfela prywatnego za zadanie
 
 const MENTOR_TRACKS = {
     analyst: { label: 'Certyfikat Analityka', icon: '📐', required: 3, position: 'projectLead' },
