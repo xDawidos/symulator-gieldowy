@@ -246,7 +246,7 @@ function renderMinistryCards() { ensureMinistries(); return renderInfraMinistryC
 /** Budżet państwa: jedna linia na ministerstwo. */
 function renderMinistryBudgetLines() {
     const b = society.budget;
-    return `<div><dt>${MINISTRIES.infra.name}</dt><dd>${formatZl(b.infrastructureSpending || 0, 0)}</dd></div><div><dt>${MINISTRIES.defense.name}</dt><dd>${formatZl((b.defense || 0) + (Number(getMinistry('defense').policeSpent) || 0), 0)}<small class="d-block text-xs text-muted">obrona ${p19Pct(getDefenseShare())} wpływów</small></dd></div><div class="p19"><dt><button type="button" class="lk" onclick="switchStateTab('overview')">Gospodarka → Przegląd: karty ministerstw</button></dt><dd></dd></div>`;
+    return `<div><dt>${MINISTRIES.infra.name}</dt><dd>${formatZl(b.infrastructureSpending || 0, 0)}</dd></div><div><dt>${MINISTRIES.defense.name}</dt><dd>${formatZl((b.defense || 0) + (Number(getMinistry('defense').policeSpent) || 0), 0)}<small class="d-block text-xs text-muted">obrona ${p19Pct(getDefenseShare())} wpływów</small></dd></div>`;
 }
 /** Karuzela kadrowa w karcie Spółki Skarbu Państwa (8 kw.). */
 function renderCarousel() {
