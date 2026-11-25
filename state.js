@@ -1050,7 +1050,7 @@ function launchTimedProject(templateId, symbol, amount) {
 }
 
 // =================================================================================
-// WIDOK: zakładka „Projekty specjalne” w oknie Miasta
+// WIDOK: zakładka Państwo → Projekty specjalne
 // =================================================================================
 
 // =================================================================================
@@ -1488,7 +1488,7 @@ function renderMarketStabilityProjectCard() {
 }
 
 function renderCitySpecialProjects() {
-    const container = document.getElementById('city-content-special');
+    const container = document.getElementById('state-projects');
     if (!container || container.contains(document.activeElement)) return;
     ensureSpecialProjects();
     const quarter = getProjectQuarter();
@@ -1917,31 +1917,17 @@ function renderOversightPanel() {
             <div class="bank-ticker-item"><span>Podejrzenia wobec funduszu</span><strong class="${suspicion.cls}">${suspicion.label}</strong></div>
             <div class="bank-ticker-item"><span>Przewinienia</span><strong>${record.strikes}/${CONVICTION_STRIKES}</strong></div>
             <div class="bank-ticker-item" title="Dotacje dla policji i KNF: kary niższe o 25%, kontrole KNF częściej kończą się czysto. Nie zmniejszają podejrzeń."><span>Przyzwoity fundusz</span><strong class="${isDecentFund() ? 'text-up' : ''}">${isDecentFund() ? '✅ tak' : `${formatZl(oversight.decentScore || 0, 0)} / ${formatZl(getDecentFundThreshold(), 0)}`}</strong></div>
-            <div class="bank-ticker-item"><span>Wpływy mafii</span><strong>${typeof getMafiaStage === 'function' ? `${getMafiaStage().icon} ${getMafiaStage().name}` : '—'}</strong></div>
         </div>
         <div class="oversight-gauge"><span style="width:${oversight.corruption}%"></span></div>
         <div class="bank-grid mt-3">
-            ${card('police', 'Policja', '🚓', 'Ściga korupcję i mafię: co kwartał zbija wpływy mafii, zatrzymuje jej ludzi w zarządach spółek, rekwiruje akcje zdobyte z pomocą „przyjaciół” i ściga fundusze, które z nimi współpracują. Przy wysokiej korupcji sama staje się skorumpowana i działa gorzej.' + (oversight.police.level >= 5 ? ' 🌟 <strong>Program dla policjantów (poz. 5)</strong>: funkcjonariusze kupują JU funduszy defensywnych z dopłatą 20%, zwiększają obrót mniejszościowy, a na rynku inwestuje Komendant Jakub.' : ''))}
-            ${card('knf', 'Komisja Nadzoru Finansowego', '🏦', 'Kontroluje fundusze — im większy fundusz, tym częściej. Czysta kontrola podnosi zaufanie klientów.')}
+            ${card('police', 'Policja', uiIcon('odznaka', 20), 'Ściga korupcję i mafię. Co jakiś czas prowadzi śledztwa, rekwiruje nielegalne aktywa i walczy z szarą strefą. Oby sama nie stała się skorumpowana.' + (oversight.police.level >= 5 ? ' <strong>Program dla policjantów (poz. 5)</strong>: funkcjonariusze kupują udziały funduszy defensywnych z dopłatą 20%, zwiększają obrót mniejszościowy, a na rynku inwestuje Komendant Jakub.' : ''))}
+            ${card('knf', 'Komisja Nadzoru Finansowego', uiIcon('bank', 20), 'Kontroluje fundusze: im większy, tym częściej. Czysta kontrola podnosi zaufanie klientów.')}
             ${card('energy', 'Urząd Energii i Ekologii', uiIcon('lisc', 20), 'Mierzy emisje, ustala limity i wydaje zgody na bloki jądrowe.')}
-            ${renderMafiaStateCard()}
         </div>
         ${typeof renderEnergyOfficeLevels === 'function' ? renderEnergyOfficeLevels() : ''}
         ${oversight.corruption >= BRIBE_CORRUPTION_THRESHOLD ? `<p class="text-sm mt-3">💼 Przy tej korupcji komendant „bywa wyrozumiały”: <button class="btn-danger" onclick="bribePolice(); updateStateModalContent();">Łapówka (${formatZl(Math.max(2000, getFundAssets() * 0.01), 0)} z funduszu)</button> — spokój na ${BRIBE_IMMUNITY_QUARTERS} kw.</p>` : ''}
         <h4>Wojny PR</h4>
-        ${typeof renderPrWars === 'function' ? renderPrWars() : ''}
-        <h4>Ostatnie wykrycia</h4>
-        <ul class="list-plain text-sm">${oversight.history.map(h => `<li>⚖️ ${escapeHtml(h.institution)}: ${escapeHtml(h.name)} — przewinienie nr ${h.strike}, kara ${formatZl(h.fine, 0)}</li>`).join('') || '<li class="text-muted">Brak.</li>'}</ul>`;
-}
-
-/** 0.13.1 (B13): mafia widoczna w zakładce Nadzór (szczegóły i usługi w „Szarej strefie”). */
-function renderMafiaStateCard() {
-    if (typeof mafia !== 'object' || typeof getMafiaStage !== 'function') return '';
-    const stage = getMafiaStage();
-    const infiltrated = stocks.filter(s => s.mafiaBoard && !s.isBankrupt).length;
-    return `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">🕶️</span><div><h4>Mafia</h4><span class="bank-card-type">${stage.icon} ${escapeHtml(stage.name)} · wpływy ${Math.round(mafia.influence || 0)}/${MAFIA_MAX_INFLUENCE}</span></div></header>
-        <p class="text-sm">Działa w tle od początku gry: przy wyższych wpływach przejmuje spółki-przykrywki i wprowadza ludzi do zarządów (${infiltrated} ${infiltrated === 1 ? 'spółka' : 'spółek'} z ich człowiekiem). Gracza dotyka dopiero po kontakcie z „przyjaciółmi” w Szarej strefie.</p>
-        <button class="btn-secondary" onclick="openGreyZone()">🕶️ Szara strefa</button></article>`;
+        ${typeof renderPrWars === 'function' ? renderPrWars() : ''}`;
 }
 
 function openGreyZone() {

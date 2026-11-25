@@ -4861,7 +4861,7 @@ group('Poprawki 0.13.1 (B1–B13)', () => {
         assertNear(getStartupClaimsTotal(startup), before, 'suma roszczeń bez zmian', 1e-9);
     });
 
-    test('B8–B13: panel dywidend, Gwardia jako fundusz, sektory, wycena holdingu, próg zaufania, mafia w Nadzorze', () => {
+    test('B8–B13: panel dywidend, Gwardia jako fundusz, sektory, wycena holdingu, próg zaufania', () => {
         const { a } = worldB();
         updateDividendTrackerButtonVisibility();
         const guard = { id: 'guard_fund', name: 'Fundusz „Gwardia”', cash: 1000, portfolio: { AAA: { shares: 100, avgPrice: 100 } }, isGuard: true, personality: 'guard' };
@@ -4877,7 +4877,6 @@ group('Poprawki 0.13.1 (B1–B13)', () => {
         assertNear(getDisplayedFairValue(holding), (1_000_000 + 100 * a.price) / 1000, 'NAV holdingu', 1e-9);
         playerFund.periods = Array.from({ length: 4 }, () => ({ fundReturn: -0.4, benchmarkReturn: 0.1, maxDrawdown: 0.5, volatility: 0.3 }));
         assert(computeTrustTarget() >= TRUST_TARGET_FLOOR, 'cel zaufania nie spada poniżej progu');
-        assert(renderMafiaStateCard().includes('Mafia'), 'mafia w zakładce Nadzór');
     });
 });
 
@@ -13475,14 +13474,14 @@ group('0.16.2', () => {
         const entry = applyShareCountChange(a, 5);
         assertEq(entry.playerBefore, 40, 'było'); assertEq(entry.playerAfter, 200, 'jest');
     });
-    test('0.16.3: cykle sektorów w Makro dopiero z umiejętnością Analityk Finansowy', () => {
+    test('0.16.3: cykle sektorów (Państwo → Przegląd, 0.19.1c) dopiero z umiejętnością Analityk Finansowy', () => {
         resetWorld([makeCompany('AAA')]);
         startNewCareer({ name: 'Test', corporation: 'Korpo', fundName: 'Fundusz Testowy' });
         skills.financialAnalyst.unlockedLevel = 0;
-        const locked = renderMacroPanel();
+        const locked = renderSectorCycles();
         assert(!locked.includes('class="macro-sector is-') && locked.includes('Analityk Finansowy'), 'bez umiejętności: podpowiedź zamiast cykli');
         skills.financialAnalyst.unlockedLevel = 1;
-        const open = renderMacroPanel();
+        const open = renderSectorCycles();
         assert(open.includes('class="macro-sector is-'), 'z umiejętnością: cykle widoczne');
         skills.financialAnalyst.unlockedLevel = 0;
     });
@@ -18893,7 +18892,7 @@ group('0.19.1a A4 i UI polityki', () => {
     }));
     test('scena polityczna: 6 wierszy z typem, rolą i słowem, pula 3, zagrożona tylko spoza rdzenia, kampania, bez drugiej listy i formularza darowizny', withUi(host => {
         host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties > li').length, 6); assertEq(host.querySelectorAll('.ps-pool > li').length, 3); assert([...host.querySelectorAll('.ps-parties > li')].every(l => /rząd|koalicja|opozycja/.test(l.textContent) && /silne|średnie|słabe|margines/.test(l.textContent)), 'role'); assertEq(host.querySelectorAll('.risk').length, 0); assertEq(host.querySelectorAll('.ps-camp').length, 0); assert(!E.test(host.textContent) && !/bezrobocie ≥|korupcja ≥/.test(host.textContent), 'bez warunków');
-        macro.election.dropWatch = { libert: 1, people: 1 }; macro.election.campaign = true; macro.election.packages = { tech: 2 }; host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties .risk').length, 1); assertEq(host.querySelectorAll('.ps-camp').length, 1); assertEq((host.textContent.match(/Twoje pakiety/g) || []).length, 1); assert(!/donation-amount/.test(renderMacroPanel()), 'bez formularza'); assertEq((renderCountryPanel().match(/class="ps-parties"/g) || []).length, 1, 'jedna lista');
+        macro.election.dropWatch = { libert: 1, people: 1 }; macro.election.campaign = true; macro.election.packages = { tech: 2 }; host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties .risk').length, 1); assertEq(host.querySelectorAll('.ps-camp').length, 1); assertEq((host.textContent.match(/Twoje pakiety/g) || []).length, 1); assert(!/donation-amount/.test(renderCountryPanel()), 'bez formularza'); assertEq((renderCountryPanel().match(/class="ps-parties"/g) || []).length, 1, 'jedna lista');
     }));
     test('panel lobbingu: sponsoring poza kampanią zablokowany z powodem, limit wyłącza start z opisem, zmiana celu przelicza', withUi(host => {
         playerCash = 1e8; p19Ui.lobby = { anchor: 'scene', tab: 'lb', kind: 'law', law: 'benefits', lawDir: 1, ministry: 'infra', decision: 'level', policy: 'rndRelief', polDir: 1, quarters: 2 }; macro.election.campaign = false; macro.election.ruling = 'market'; macro.election.coalition = null; host.innerHTML = renderLobbyPanel('scene'); assert(host.querySelector('#lob-t-sp').getAttribute('aria-disabled') === 'true' && /Sponsoring: w kampanii/.test(host.textContent), 'zakładka'); assert(!host.querySelector('#lob-start').disabled, 'start'); const before = host.querySelector('.ch').textContent; p19Ui.lobby.lawDir = -1; host.innerHTML = renderLobbyPanel('scene'); assert(host.querySelector('.ch').textContent !== before, 'przelicza');
@@ -19188,5 +19187,25 @@ group('0.19.1c Z5 Giełdy wspólne', () => {
         const host = document.createElement('div'); host.innerHTML = renderSharedExchangeCards() + renderLinksCard(); assert(!host.querySelector('.ux') && /brak połączeń/.test(host.textContent)); const e = runLinkEvent('intl', 'DE'); joinCountry('CZ'); linkCountry('CH', 'merged');
         host.innerHTML = renderSharedExchangeCards() + renderLinksCard(); const name = exchangeLinks.intl.name; assert(host.querySelector('.ux h3').textContent.startsWith(name)); assert([...host.querySelectorAll('.ux svg text')].some(t => t.textContent === name)); const label = host.querySelector('.ux svg').getAttribute('aria-label'); for (const m of exchangeLinks.intl.members) assert(label.includes(getExchangeCity(m)[0]), label);
         assertEq(host.querySelectorAll('.lk tbody tr').length, getLinkedCountries().length); for (const tr of host.querySelectorAll('.lk tbody tr')) assert(tr.cells[1].textContent.trim() && tr.cells[2].textContent.trim()); assert(host.querySelector('.lk').textContent.includes(name)); assert(e.text.startsWith(`Powstaje ${name}`)); for (const i of host.querySelectorAll('.live > i')) assert(i.parentElement.textContent.trim(), 'słowo obok kropki'); assert(!/\p{Extended_Pictographic}/u.test(host.textContent));
+    }));
+});
+
+group('0.19.1c Z6 Zakładki Państwa', () => {
+    const E = /\p{Extended_Pictographic}/u;
+    const world = fn => () => { const keep = JSON.stringify([society, macro, oversight]), host = document.body.appendChild(document.createElement('div')), tab = stateTab; try { resetWorld([makeCompany('AAA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); society = createSocietyState(); society.infra = initInfraState(); ensureMinistries(); ensurePublicIndices(); fn(host); } finally { [society, macro, oversight] = JSON.parse(keep); stateTab = tab; host.remove(); syncParties(); } };
+    test('szyna: bez Makro i Działań państwa, z Projektami specjalnymi i Historią działań; stare „macro” prowadzi do Kraju', world(() => {
+        const tabs = STATE_TAB_GROUPS.flatMap(g => g.tabs); assert(!tabs.some(([id, n]) => id === 'macro' || n === 'Makro' || n === 'Działania państwa')); assert(tabs.some(([, n]) => n === 'Projekty specjalne') && tabs.some(([, n]) => n === 'Historia działań')); switchStateTab('macro'); assertEq(stateTab, 'country');
+        assert(!/infl|stop/i.test(getStateHeadline()), getStateHeadline()); assert(/Rządzi/.test(getStateHeadline()));
+    }));
+    test('Więcej informacji: 9 wierszy z wartością i zdaniem, zwinięte, przycisk zmienia aria-expanded; w Kraju nie ma tych kart, w Banku są posiedzenia', world(host => {
+        countryInfoOpen = false; host.innerHTML = renderCountryPanel(); const rows = [...host.querySelectorAll('#country-info tbody tr')]; assertEq(rows.length, 9); for (const r of rows) assert(r.cells[1].textContent.trim() && /\.$/.test(r.cells[2].textContent), r.textContent);
+        assert(host.querySelector('#country-info').hidden); host.querySelector('#country-info-btn').click(); assert(!host.querySelector('#country-info').hidden); assertEq(host.querySelector('#country-info-btn').getAttribute('aria-expanded'), 'true'); countryInfoOpen = false;
+        assert(!E.test(host.querySelector('.more').textContent)); host.querySelector('.more').remove(); assert(!/Indeks popytu|Migracja|Niedobór specjalistów|Bezrobocie|bezrobocie/.test(host.textContent), 'główny widok'); assert(/Posiedzenia Banku Centralnego/.test(renderCentralBankMeetings()) && /Stopa referencyjna/.test(renderCentralBankMeetings()));
+    }));
+    test('Nadzór bez mafii poza opisem policji i bez „Ostatnich wykryć”; ikony SVG w instytucjach', world(host => {
+        ensureOversight(); host.innerHTML = renderOversightPanel(); const police = 'Ściga korupcję i mafię. Co jakiś czas prowadzi śledztwa, rekwiruje nielegalne aktywa i walczy z szarą strefą. Oby sama nie stała się skorumpowana.'; assert(host.textContent.includes(police), 'opis'); assert(!/mafi/i.test(host.textContent.replace(police, '')), 'bez mafii'); assert(!/Ostatnie wykrycia/.test(host.textContent)); assert(/Wojny PR/.test(host.textContent)); assertEq(host.querySelectorAll('.bank-grid .bank-card-icon svg').length >= 3, true);
+    }));
+    test('Historia działań i Projekty specjalne: wpis z datą, projekty rysują się w Państwie', world(host => {
+        host.innerHTML = '<div id="state-projects"></div>'; renderCitySpecialProjects(); assert(host.firstChild.textContent.length > 20, 'projekty'); eventLog = []; logSociety('Test działania'); assertEq(eventLog[0].q, macro.quarter);
     }));
 });

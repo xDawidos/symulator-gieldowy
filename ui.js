@@ -8413,6 +8413,8 @@ function getBankTypeClass(type) {
 
 /** Pasek wskaźników na górze okna banku. */
 function renderBankTicker() {
+    const meetings = document.getElementById('bank-meetings'); // 0.19.1c Z6
+    if (meetings) meetings.innerHTML = renderCentralBankMeetings();
     const ticker = document.getElementById('bank-ticker');
     if (!ticker) return;
     const pct = value => `${formatNumberPl((value * 100), 2)}%`;
@@ -8708,9 +8710,9 @@ function renderTicker(elementId, items) {
 let stateTab = 'overview';
 // 0.18.3 U19 (makieta 19): zakładki Państwa w bocznej szynie z grupami; grupa z jedną zakładką jest od razu zakładką.
 const STATE_TAB_GROUPS = [
-    { name: 'Gospodarka', icon: 'wykres', tabs: [['overview', 'Przegląd'], ['macro', 'Makro'], ['energy', 'Energia'], ['chains', 'Łańcuchy']] },
+    { name: 'Gospodarka', icon: 'wykres', tabs: [['overview', 'Przegląd'], ['energy', 'Energia'], ['chains', 'Łańcuchy']] },
     { name: 'Prawo', icon: 'waga', tabs: [['country', 'Kraj'], ['laws', 'Ustawy'], ['taxes', 'Podatki'], ['oversight', 'Nadzór']] },
-    { name: 'Programy', icon: 'panstwo', tabs: [['pension', 'Program emerytalny'], ['interventions', 'Działania państwa']] },
+    { name: 'Programy', icon: 'panstwo', tabs: [['pension', 'Program emerytalny'], ['projects', 'Projekty specjalne'], ['interventions', 'Historia działań']] },
     { name: 'Rynki', icon: 'rynek', tabs: [['markets', 'Rynki']] }
 ];
 let stateRailOpen = false;
@@ -8747,14 +8749,12 @@ function getBankHeadline() {
 }
 
 function getStateHeadline() {
-    const rate = (Number(centralBank?.baseInterestRate) || 0) * 100, inf = (Number(macro?.inflation) || 0) * 100, target = 2.5;
-    const infWord = inf > target + 0.5 ? 'powyżej celu' : inf < target - 1 ? 'poniżej celu' : 'blisko celu';
     const checks = typeof oversight === 'object' && oversight?.records?.player?.inspections ? ` Nadzór prowadzi kontrolę Twojego funduszu.` : '';
-    return `Stopa bazowa ${formatNumberPl(rate, 2)}%, inflacja ${formatNumberPl(inf, 1)}% (${infWord}). Rządzi: ${getRulingParty().name}.${checks}`;
+    return `Rządzi: ${getRulingParty().name}. ${macro.election.campaign ? 'Trwa kampania wyborcza.' : `Wybory za ${macro.election.quartersLeft} kw.`}${checks}`; // 0.19.1c Z6: bez stopy i inflacji
 }
 
 function switchStateTab(tab) {
-    stateTab = tab;
+    stateTab = tab === 'macro' ? 'country' : tab; // 0.19.1c Z6: zakładka Makro zniknęła
     stateRailOpen = false;
     renderStateRail();
     const main = document.getElementById('state-body');
@@ -8772,8 +8772,6 @@ function updateStateModalContent(auto = false) {
     renderTicker('state-ticker', [
         ['Skarb Państwa', formatZl(governmentTreasury, 0)],
         ['Faza koniunktury', escapeHtml(phase.name || '—')],
-        ['Stopa bazowa BC', `${formatNumberPl(((centralBank.baseInterestRate || 0) * 100), 2)}%`],
-        ['Inflacja', `${formatNumberPl((macro.inflation * 100), 1)}%`],
         ['Rząd', escapeHtml(getRulingParty().name)],
         ['Korupcja', `${formatNumberPl((oversight?.corruption || 0), 0)}/100`],
         ['Spółki państwowe', stocks.filter(s => s.isStateOwned && !s.isBankrupt).length]
@@ -8795,14 +8793,12 @@ function updateStateModalContent(auto = false) {
                     <p class="text-sm text-muted">Karze monopolistów i może zablokować skup akcji przez spółkę z Giełdy Diamentowej. Państwo samo inwestuje w rozwój urzędu.</p>${typeof renderAntitrustInterventions === 'function' ? renderAntitrustInterventions() : ''}</article>
                 <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('wykres', 20)}</span><div><h4>Koniunktura</h4><span class="bank-card-type">${escapeHtml(phase.name || '')}</span></div></header>
                     <p class="text-sm">${escapeHtml(phase.description || 'Faza cyklu gospodarczego wpływa na wyniki spółek, sektory wrażliwe na cykl i stopy procentowe.')}</p>
-                    <p class="text-sm text-muted">Wskaźnik koniunktury: ${formatNumberPl(Number(economyCycle.index || 0), 0)}/100 · zmiana PKB w kwartale: ${formatNumberPl(((economyCycle.gdpGrowth || 0) * 100), 2)}%.</p></article>
+                    <p class="text-sm text-muted">Wskaźnik koniunktury: ${formatNumberPl(Number(economyCycle.index || 0), 0)}/100.</p></article>
                 <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('fabryka', 20)}</span><div><h4>Spółki Skarbu Państwa</h4><span class="bank-card-type">nacjonalizacje i prywatyzacje · ${stocks.filter(s => s.isStateOwned && !s.isBankrupt).length}</span></div></header>
                     <ul class="list-plain text-sm" id="state-ssp-list">${stocks.filter(s => s.isStateOwned && !s.isBankrupt).sort((a, b) => (b.stateOwnershipPct || 0) - (a.stateOwnershipPct || 0) || a.name.localeCompare(b.name, 'pl')).map(s => `<li>${escapeHtml(s.name)} — ${formatNumberPl(((s.stateOwnershipPct || 0) * 100), 0)}%</li>`).join('') || '<li class="text-muted">Brak.</li>'}</ul>${renderCarousel()}</article>
             </div>
-            <div class="mt-3 p19-stack">${renderMinistryCards()}</div>`;
+            <div class="mt-3 p19-stack">${renderMinistryCards()}</div>${renderSectorCycles()}`;
         if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('ministerstwa');
-    } else if (stateTab === 'macro') {
-        body.innerHTML = renderMacroPanel();
     } else if (stateTab === 'country') {
         body.innerHTML = renderCountryPanel();
         if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('partieProgram');
@@ -8836,10 +8832,12 @@ function updateStateModalContent(auto = false) {
             </table>
             <h4>Ostatni przydział</h4>
             <p class="text-sm">${last ? last.grants.map(g => `${escapeHtml(g.name)}: ${formatZl(g.amount, 0)}`).join(' · ') : 'Jeszcze nie było przydziału.'}</p>`;
+    } else if (stateTab === 'projects') {
+        if (!document.getElementById('state-projects')) body.innerHTML = '<div id="state-projects"></div>';
+        renderCitySpecialProjects();
     } else {
         const entries = eventLog.filter(entry => entry.category === 'state').slice(0, 15);
-        body.innerHTML = `<p class="bank-lead">Rzeczywiste działania państwa w tej grze (z dziennika zdarzeń).</p>
-            <ul class="ju-tape list-plain">${entries.map(entry => `<li>${iconText(entry.text)}</li>`).join('') || '<li class="text-muted">Brak działań państwa.</li>'}</ul>`;
+        body.innerHTML = `<ul class="state-history list-plain">${entries.map(entry => `<li>${uiIcon('panstwo', 16)}<span>${escapeHtml(stripEmoji(entry.text))}</span><span class="text-xs text-muted">${Number.isFinite(entry.q) ? formatQuarterDate(entry.q) : ''}</span></li>`).join('') || '<li class="text-muted">Brak działań państwa.</li>'}</ul>`;
     }
 }
 
@@ -9502,7 +9500,7 @@ function renderGovernanceDetail(stock) {
         ${history ? `<h4>Historia uchwał</h4>${history}` : ''}`;
 }
 
-// ---------- Państwo: panel Makro (0.10.2) ----------
+// ---------- Państwo i Bank: dane makro (0.10.2; od 0.19.1c bez osobnej zakładki) ----------
 function renderSparkline(values, { width = 160, height = 36 } = {}) {
     if (values.length < 2) return '<span class="text-xs text-muted">za mało danych</span>';
     const min = Math.min(...values), max = Math.max(...values);
@@ -9511,39 +9509,46 @@ function renderSparkline(values, { width = 160, height = 36 } = {}) {
     return `<svg class="macro-spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/></svg>`;
 }
 
-function renderMacroPanel() {
-    const pct = (value, digits = 1) => `${formatNumberPl((value * 100), digits)}%`;
-    const series = key => macro.history.map(entry => entry[key]);
-    const card = (icon, title, value, sub, key) => `
-        <article class="bank-card macro-card"><header class="bank-card-head"><span class="bank-card-icon">${dataIcon(icon, 20)}</span><div><h4>${title}</h4><span class="bank-card-type">${sub}</span></div></header>
-            <div class="macro-value">${value}</div>${renderSparkline(series(key))}</article>`;
+/** Posiedzenia Banku Centralnego (Bank → Bank Centralny). */
+function renderCentralBankMeetings() {
     const decision = macro.lastDecision;
-    const election = macro.election;
-    const sectors = Object.entries(macro.sectorCycles).sort(([a], [b]) => a.localeCompare(b, 'pl'));
-    return `
-        <div class="bank-grid">
-            ${card('🔥', 'Inflacja', pct(macro.inflation), `cel BC ${pct(INFLATION_TARGET)}`, 'inflation')}
-            ${card('👷', 'Bezrobocie', pct(macro.unemployment), `naturalne ${pct(NATURAL_UNEMPLOYMENT)}`, 'unemployment')}
-            ${card('🏭', 'PKB r/r', pct(macro.gdpAnnual), escapeHtml(getEconomyPhaseInfo().name), 'gdp')}
-            ${card('🏛️', 'Stopa referencyjna', pct(centralBank.baseInterestRate, 2), `kredyty ${pct(LOAN_INTEREST_RATE, 2)} · lokaty ${pct(DEPOSIT_INTEREST_RATE, 2)}`, 'rate')}
-        </div>
-        <div class="bank-grid mt-3">
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('news', 20)}</span><div><h4>Posiedzenia Banku Centralnego</h4><span class="bank-card-type">co kwartał · prezes ${escapeHtml(centralBank.ceo?.name || '—')}</span></div></header>
-                <p class="text-sm">Ostatnia decyzja: <strong>${decision ? describeRateChange(decision.change) : '—'}</strong>${decision && Math.abs(decision.surprise) >= 0.001 ? ' <span class="text-warn">(niespodzianka)</span>' : ''}</p>
-                <p class="text-sm">Oczekiwania analityków na następne posiedzenie: <strong>${escapeHtml(macro.expectation?.label || '—')}</strong></p>
-                <p class="text-xs text-muted">Cechy prezesa: ${(centralBank.ceo?.traits || []).map(t => escapeHtml(t.name)).join(', ') || 'brak'}. Rynek reaguje mocniej na niespodziankę niż na decyzję zgodną z oczekiwaniami.</p></article>
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('glosowanie', 20)}</span><div><h4>Polityka</h4><span class="bank-card-type">${escapeHtml(getRulingParty().name)}</span></div></header>
-                <p class="text-sm">${election.campaign ? '<strong class="text-warn">Trwa kampania wyborcza.</strong>' : `Wybory za ${election.quartersLeft} kw.`}</p>
-                <p class="text-xs text-muted">Prywatyzacje ×${getRulingParty().privatization} · nacjonalizacje ×${getRulingParty().nationalization} · dotacje ×${getRulingParty().subsidies}</p>
-                ${getPoliticalFavor() ? `<p class="text-sm ${getPoliticalFavor() > 0 ? 'text-up' : 'text-down'}">${getPoliticalFavor() > 0 ? `${uiIcon('umowa', 14)} Władza jest przychylna funduszowi` : `${uiIcon('alert', 14)} Władza jest nieprzychylna funduszowi`} (${election.favor.quartersLeft} kw.)</p>` : ''}
-                <p class="text-sm"><button type="button" class="btn-ghost btn-sm" onclick="switchStateTab('country')">Prawo → Kraj: scena polityczna</button></p></article>
-        </div>
-        <h4>Cykle sektorów</h4>
-        ${getSkillLevel('financialAnalyst') < 1 ? '<p class="text-sm text-muted">Cykle sektorów (faza i czas do zmiany) odblokowuje umiejętność Analityk Finansowy (poziom 1).</p>' : ''}
-        <div class="macro-sectors">${getSkillLevel('financialAnalyst') < 1 ? '' : sectors.map(([sector, cycle]) => {
-            const phase = SECTOR_CYCLE_PHASES[cycle.phase];
-            return `<div class="macro-sector is-${cycle.phase}"><span>${dataIcon(phase.icon)} ${escapeHtml(sector)}</span><strong>${phase.name}</strong><span class="text-xs text-muted">${cycle.quartersLeft} kw.</span></div>`;
-        }).join('')}</div>`;
+    return `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('news', 20)}</span><div><h4>Posiedzenia Banku Centralnego</h4><span class="bank-card-type">co kwartał · prezes ${escapeHtml(centralBank.ceo?.name || '—')}</span></div></header>
+        <p class="text-sm">Ostatnia decyzja: <strong>${decision ? describeRateChange(decision.change) : '—'}</strong>${decision && Math.abs(decision.surprise) >= 0.001 ? ' <span class="text-warn">(niespodzianka)</span>' : ''}</p>
+        <p class="text-sm">Oczekiwania analityków na następne posiedzenie: <strong>${escapeHtml(macro.expectation?.label || '—')}</strong></p>
+        <p class="text-sm">Stopa referencyjna ${formatNumberPl(centralBank.baseInterestRate * 100, 2)}% · kredyty ${formatNumberPl(LOAN_INTEREST_RATE * 100, 2)}% · lokaty ${formatNumberPl(DEPOSIT_INTEREST_RATE * 100, 2)}%</p>
+        <p class="text-xs text-muted">Cechy prezesa: ${(centralBank.ceo?.traits || []).map(t => escapeHtml(t.name)).join(', ') || 'brak'}.</p></article>`;
+}
+/** Cykle sektorów (Państwo → Przegląd). */
+function renderSectorCycles() {
+    const locked = getSkillLevel('financialAnalyst') < 1, sectors = Object.entries(macro.sectorCycles).sort(([a], [b]) => a.localeCompare(b, 'pl'));
+    return `<h4>Cykle sektorów</h4>${locked ? '<p class="text-sm text-muted">Cykle sektorów (faza i czas do zmiany) odblokowuje umiejętność Analityk Finansowy (poziom 1).</p>' : `<div class="macro-sectors">${sectors.map(([sector, cycle]) => {
+        const phase = SECTOR_CYCLE_PHASES[cycle.phase];
+        return `<div class="macro-sector is-${cycle.phase}"><span>${dataIcon(phase.icon)} ${escapeHtml(sector)}</span><strong>${phase.name}</strong><span class="text-xs text-muted">${cycle.quartersLeft} kw.</span></div>`;
+    }).join('')}</div>`}`;
+}
+// 0.19.1c Z6 (Q1): wskaźniki schowane w Kraju, każdy z jednym zdaniem o skutku
+let countryInfoOpen = false;
+function getCountryInfoRows() {
+    const pct = (v, d = 1) => `${formatNumberPl(v * 100, d)}%`, growth = Number(society.lastGrowth) || 0, moved = Math.round(society.migration.lastPeople || 0);
+    return [
+        ['Populacja', `${formatPopulation(society.population)}, ${growth > 0 ? '▲ +' : growth < 0 ? '▼ ' : '■ '}${pct(growth, 2)} w kw.`, 'Więcej ludzi to większy popyt na towary i usługi.'],
+        ['Migracja', `${moved >= 0 ? '+' : ''}${formatInt(moved)} w kw.`, 'Napływ ludzi zwiększa populację i liczbę pracowników.'],
+        ['Edukacja', `${formatNumberPl(society.education, 0)}/100`, 'Wyższa daje więcej specjalistów.'],
+        ['Niedobór specjalistów', formatNumberPl(society.shortage, 2), 'Powyżej 1 podnosi płace specjalistów.'],
+        ['Indeks popytu', formatNumberPl(society.demandIndex, 3), 'Przyspiesza albo hamuje przychody sektorów.'],
+        ['Inflacja', pct(macro.inflation), 'Od 4% obniża marże spółek.'],
+        ['Bezrobocie', pct(macro.unemployment), 'Wysokie hamuje płace i wzmacnia opozycję.'],
+        ['PKB r/r', `${macro.gdpAnnual >= 0 ? '+' : ''}${pct(macro.gdpAnnual)}`, 'Spadek pogarsza przychody spółek i notowania rządu.'],
+        ['Stopa referencyjna', pct(centralBank.baseInterestRate, 2), 'Od niej zależą kredyty i lokaty.']
+    ];
+}
+function renderCountryInfo() {
+    return `<section class="more mt-3"><button type="button" id="country-info-btn" aria-expanded="${countryInfoOpen}" aria-controls="country-info" onclick="toggleCountryInfo()">${uiIcon('info', 16)}Więcej informacji${uiIcon('chevron-down', 16, 'chev')}</button><table class="mt" id="country-info"${countryInfoOpen ? '' : ' hidden'}><thead><tr><th scope="col">Wskaźnik</th><th scope="col">Teraz</th><th scope="col">Na co wpływa</th></tr></thead><tbody>${getCountryInfoRows().map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('')}</tbody></table></section>`;
+}
+function toggleCountryInfo() {
+    countryInfoOpen = !countryInfoOpen;
+    document.getElementById('country-info-btn')?.setAttribute('aria-expanded', String(countryInfoOpen));
+    const t = document.getElementById('country-info'); if (t) t.hidden = !countryInfoOpen;
 }
 
 // =================================================================================
@@ -9637,34 +9642,16 @@ function openCountryPanel() {
 function renderCountryPanel() {
     ensureSocietyState();
     const pct = (v, d = 1) => `${formatNumberPl((v * 100), d)}%`;
-    const series = key => society.history.map(entry => entry[key]);
-    const card = (icon, title, value, sub, key) => `
-        <article class="bank-card macro-card"><header class="bank-card-head"><span class="bank-card-icon">${dataIcon(icon, 20)}</span><div><h4>${title}</h4><span class="bank-card-type">${sub}</span></div></header>
-            <div class="macro-value">${value}</div>${key && typeof renderSparkline === 'function' ? renderSparkline(series(key)) : ''}</article>`;
-    const m = society.migration;
     const budget = society.budget;
     const wf = getWorkforceCompanies();
     const unions = wf.filter(s => s.workforce.union).length;
     const striking = wf.filter(s => s.workforce.strike);
     const sectorUnions = Object.keys(society.sectorUnions || {});
-    const lastGrowth = Number(society.lastGrowth) || 0;
     const wages = WORKFORCE_GROUPS.map(g => `<tr><td>${escapeHtml(g.name)}</td><td class="cell-number ${society.wages[g.id] > 1.005 ? 'text-down' : society.wages[g.id] < 0.995 ? 'text-up' : ''}">${formatNumberPl(society.wages[g.id], 3)}</td></tr>`).join('');
     return `
-        <p class="bank-lead">Kraj to ludzie: od struktury klas zależy popyt (sektory luksusowe kontra podstawowe), od płac i zadowolenia — koszt pracy w spółkach, od ustaw — budżet państwa i bezrobocie. Liczby płac to indeksy realne (1,00 = poziom startowy, bez inflacji).</p>
-        <div class="bank-grid">
-            ${card('👥', 'Populacja', formatPopulation(society.population), `${lastGrowth >= 0 ? '+' : ''}${formatNumberPl((lastGrowth * 100), 2)}% w kwartale`, 'population')}
-            ${card('🛒', 'Indeks popytu', formatNumberPl(society.demandIndex, 3), 'start = 1,000 · Σ udział × waga', 'demand')}
-            ${card('✈️', 'Migracja', `${(m.lastPeople || 0) >= 0 ? '+' : ''}${formatInt(Math.round(m.lastPeople || 0))}`, `atrakcyjność kraju ${formatNumberPl(Number(m.attractiveness || 0), 0)}/100${m.lowQuarters ? ` · ${uiIcon('alert', 14)} ${m.lowQuarters} kw. poniżej 40` : ''}`, 'migration')}
-            ${card('🧠', 'Niedobór specjalistów', formatNumberPl(society.shortage, 2), society.shortage > 1 ? 'popyt > podaż: płace specjalistów rosną' : 'podaż wystarcza', 'shortage')}
-        </div>
-        <div class="mt-3">${renderPartyScene()}</div>
+        <div>${renderPartyScene()}</div>
+        ${getPoliticalFavor() ? `<p class="text-sm ${getPoliticalFavor() > 0 ? 'text-up' : 'text-down'}">${uiIcon(getPoliticalFavor() > 0 ? 'umowa' : 'alert', 14)} Władza jest ${getPoliticalFavor() > 0 ? 'przychylna' : 'nieprzychylna'} funduszowi (${macro.election.favor.quartersLeft} kw.)</p>` : ''}
         ${renderSocietyCards()}
-        <div class="bank-grid mt-3">
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('teczka', 20)}</span><div><h4>Rynek pracy</h4><span class="bank-card-type">bezrobocie ${pct(macro.unemployment)} · indeksy płac realnych</span></div></header>
-                <table class="asset-mini-table w-full"><tbody>${wages}</tbody></table>
-                <p class="text-xs text-muted">Krzywa Phillipsa: niskie bezrobocie podnosi płace, wysokie je hamuje. Niedobór specjalistów zależy od edukacji i drenażu mózgów.</p>
-                <p class="text-sm">${uiIcon('piesc', 14)} Związki zakładowe: <strong>${unions}</strong>/${wf.length} spółek · sektorowe: <strong>${sectorUnions.length ? escapeHtml(sectorUnions.join(', ')) : 'brak'}</strong> · strajki teraz: <strong>${striking.length}</strong>${striking.length ? ` (${striking.slice(0, 4).map(s => escapeHtml(s.name)).join(', ')})` : ''}</p></article>
-        </div>
         <div class="bank-grid mt-3">
             <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('raport', 20)}</span><div><h4>Ustawy</h4></div></header>${renderLawsShort()}</article>
             <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('bank', 20)}</span><div><h4>Budżet państwa</h4><span class="bank-card-type">Skarb Państwa ${formatZl(governmentTreasury, 0)}</span></div></header>
@@ -9682,8 +9669,13 @@ function renderCountryPanel() {
                 <p class="p19 small"><button type="button" class="lk" onclick="switchStateTab('overview')">Gospodarka → Przegląd: karty ministerstw</button></p>
                 <p class="text-xs text-muted">Deficyt przez 4 kwartały podnosi rentowność obligacji skarbowych o 0,25 pp${budget.bondPremium ? ` (teraz: ${uiIcon('ok', 14)} premia naliczana)` : ''}. Przez 8 kwartałów — rząd podnosi CIT albo tnie ustawy (zależnie od partii).</p></article>
         </div>
+        <div class="bank-grid mt-3">
+            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('teczka', 20)}</span><div><h4>Rynek pracy</h4><span class="bank-card-type">indeksy płac realnych</span></div></header>
+                <table class="asset-mini-table w-full"><tbody>${wages}</tbody></table>
+                <p class="text-sm">${uiIcon('piesc', 14)} Związki zakładowe: <strong>${unions}</strong>/${wf.length} spółek · sektorowe: <strong>${sectorUnions.length ? escapeHtml(sectorUnions.join(', ')) : 'brak'}</strong> · strajki teraz: <strong>${striking.length}</strong>${striking.length ? ` (${striking.slice(0, 4).map(s => escapeHtml(s.name)).join(', ')})` : ''}</p></article>
+        </div>
         ${typeof renderEnergyCountryFacts === 'function' && hasEnergyState() ? `<dl class="country-facts mt-3">${renderEnergyCountryFacts()}</dl>` : ''}
-        `;
+        ${renderCountryInfo()}`;
 }
 
 // ---------- Karta spółki: Zatrudnienie ----------

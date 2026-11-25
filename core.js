@@ -5124,7 +5124,7 @@ function publishRateDecision(change, expected, note = '') {
 
 /** Wpis do dziennika zdarzeń bez osobnego maila (mail wysyła gazeta). */
 function addMacroLog(text) {
-    eventLog.unshift({ text, category: 'state' });
+    eventLog.unshift({ text, category: 'state', q: macro?.quarter });
     if (eventLog.length > MAX_LOG_ENTRIES) eventLog.pop();
 }
 
@@ -5945,7 +5945,7 @@ function getClassMobilityShift() {
 /** Wpis do dziennika bez osobnego maila (trafia do kwartalnego raportu kraju). */
 function logSociety(text, category = 'state') {
     if (typeof eventLog !== 'undefined') {
-        eventLog.unshift({ text, category });
+        eventLog.unshift({ text, category, q: macro?.quarter });
         if (typeof MAX_LOG_ENTRIES !== 'undefined' && eventLog.length > MAX_LOG_ENTRIES) eventLog.pop();
     }
     if (society) {

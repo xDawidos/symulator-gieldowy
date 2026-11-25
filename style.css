@@ -6931,3 +6931,12 @@ fieldset.sector-chips { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 @media (prefers-reduced-motion: no-preference) { .live:not(.off) i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--color-text-up); animation: live-pulse 1.8s ease-out infinite; } }
 @keyframes live-pulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(2.6); opacity: 0; } }
 @media (max-width: 860px) { .ux { grid-template-columns: minmax(0, 1fr); } .ux .art { border-right: 0; border-bottom: 1px solid var(--ink-700); } }
+
+/* 0.19.1c Z6 (makieta 63): Więcej informacji i Historia działań */
+.more { border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); }
+.more > button { display: flex; gap: 8px; align-items: center; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: 600 14px var(--font-family-sans); cursor: pointer; text-align: left; }
+.more .chev { margin-left: auto; color: var(--color-text-muted); transition: transform .15s; } .more > button[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.mt { width: 100%; border-collapse: collapse; } .mt[hidden] { display: none; } .mt th, .mt td { padding: 7px 14px; text-align: left; border-top: 1px solid var(--ink-800); font-weight: 400; vertical-align: top; } .mt thead th { font-size: 12px; color: var(--color-text-muted); } .mt td:nth-child(2) { font-family: var(--font-family-mono); white-space: nowrap; } .mt td:nth-child(3) { color: var(--color-text-secondary); }
+.state-history li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--ink-800); } .state-history svg { margin-top: 2px; color: var(--color-text-muted); }
+@media (max-width: 560px) { .mt thead { display: none; } .mt tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .mt td:nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-top: 0; } }
+@media (prefers-reduced-motion: reduce) { .more .chev { transition: none; } }
