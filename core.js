@@ -6400,7 +6400,7 @@ const SOCIAL_PROGRAM_RATE = 0.10;
 const SOCIAL_PROGRAM_CAP = 1.0;            // × kwartalna baza podatkowa (limit wydatku)
 const SOCIAL_PROGRAM_FULL = 0.5;           // × kwartalna baza podatkowa: finansowanie dające pełne skutki
 const SOCIAL_PROGRAMS = [
-    { id: 'families', name: 'Wsparcie rodzin', share: 0.40 } // 0.19.1b B3: oświatę i ochronę zdrowia przejęły Ministerstwa Nauki i Zdrowia
+    { id: 'families', name: 'Wsparcie rodzin', share: 0.20 } // najmniej 20% dawnej puli; 0.19.1b B3: oświatę i ochronę zdrowia przejęły Ministerstwa Nauki i Zdrowia
 ];
 
 /** Co kwartał: wydatki na programy socjalne ze skarbu i ich skutki (intensywność 0…1 = finansowanie / limit). */
