@@ -1323,6 +1323,13 @@ group('Poczta, miasto i państwo (etap E1)', () => {
         festival = null;
     });
 
+    test('W9: wiadomości miejskie idą osobnym mailem poza limitem maili politycznych', () => {
+        worldE1(); society.politicalMail = { q: macro.quarter, n: POLITICAL_MAIL_LIMIT, queue: [] };
+        try {
+            for (const text of ['Rusza kampania przed wyborami na prezydenta miasta: Jan Próba (Infrastruktura).', 'Miasto szuka partnera PPP do projektu: hala.', 'Miasto ogłasza projekt czasowy: lodowisko.']) { const n = mailbox.messages.length; assert(routeEventToMail(text, 'city'), text); assertEq(mailbox.messages.length, n + 1, text); }
+            assertEq(society.politicalMail.n, POLITICAL_MAIL_LIMIT, 'limit bez zmian'); const n = mailbox.messages.length; assertEq(routeEventToMail('WYBORY: zmiana władzy.', 'state'), null); assertEq(mailbox.messages.length, n, 'państwo w limicie');
+        } finally { society.politicalMail = null; }
+    });
     test('B5: pełny limit maili politycznych wstrzymuje ofertę prywatyzacyjną bez śladu, wolny daje ofertę z mailem od razu; OBSER nie bierze miejsca priorytetowego', () => {
         const { a } = worldE1(); a.isStateOwned = true; a.stateOwnershipPct = 0.8; a.exchange = 'BRONZE'; ensureMinistries();
         try {
