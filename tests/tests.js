@@ -1323,6 +1323,15 @@ group('Poczta, miasto i państwo (etap E1)', () => {
         festival = null;
     });
 
+    test('B5: pełny limit maili politycznych wstrzymuje ofertę prywatyzacyjną bez śladu, wolny daje ofertę z mailem od razu; OBSER nie bierze miejsca priorytetowego', () => {
+        const { a } = worldE1(); a.isStateOwned = true; a.stateOwnershipPct = 0.8; a.exchange = 'BRONZE'; ensureMinistries();
+        try {
+            society.politicalMail = { q: macro.quarter, n: POLITICAL_MAIL_LIMIT, queue: [] }; const n = mailbox.messages.length, log = JSON.stringify(eventLog.slice(0, 3)), p = a.price;
+            assertEq(triggerStatePrivatizationEvent(), null); assertEq(privatizationOffer, null); assertEq(mailbox.messages.length, n); assertEq(society.politicalMail.queue.length, 0, 'bez kolejki'); assertEq(JSON.stringify(eventLog.slice(0, 3)), log, 'bez wpisu'); assertEq(a.price, p);
+            society.politicalMail = { q: macro.quarter, n: 0, queue: [] }; for (let i = 0; i < 4; i++) routeEventToMail(`NACJONALIZACJA! Próba ${i}.`, 'state'); assertEq(society.politicalMail.n, 2, 'OBSER najwyżej 2');
+            assert(triggerStatePrivatizationEvent(), 'trzecie miejsce wolne'); assertEq(mailbox.messages[0].action?.type, 'privatization', 'mail od razu'); assertEq(society.politicalMail.n, 3);
+        } finally { privatizationOffer = null; society.politicalMail = null; }
+    });
     test('prywatyzacja: fundusz zapisuje się po dyskoncie, gotówka do skarbu państwa', () => {
         const { a } = worldE1();
         a.isStateOwned = true;

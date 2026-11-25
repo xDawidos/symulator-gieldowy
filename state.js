@@ -340,6 +340,7 @@ function applyFestivalSectorBoost(successScore) {
 /** Państwo sprzedaje część udziałów spółki państwowej z dyskontem; zapisy przez tydzień gry. */
 function triggerStatePrivatizationEvent() {
     if (privatizationOffer) return null;
+    if (getPoliticalMailState().n >= POLITICAL_MAIL_LIMIT) return null; // 0.19.1a: zapisy są tylko w mailu i trwają tydzień, bez maila oferta nie rusza
     const candidates = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType && (s.stateOwnershipPct || 0) > 0.4);
     if (!candidates.length) return null;
 

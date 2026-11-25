@@ -190,7 +190,7 @@ function routeEventToMail(text, category) {
     const subject = text.split(/(?<=[.!?])\s/)[0].slice(0, 120);
     const mail = { sender, subject, body: text, importance, symbol: stock?.symbol || null };
     if ((category !== 'state' && sender !== 'OBSER') || typeof politicalMail !== 'function') return addMail(mail);
-    const sent = politicalMail(mail, importance >= 3, false); // 0.19.1a A7: wspólny limit maili politycznych, nadmiar do wydania gazety
+    const sent = politicalMail(mail, false, false); // 0.19.1a A7: wspólny limit maili politycznych bez miejsca priorytetowego, nadmiar do wydania gazety
     if (!sent) addToDigest(text);
     return sent;
 }
