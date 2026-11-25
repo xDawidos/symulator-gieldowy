@@ -383,7 +383,7 @@ function workforceListed() {
 
 Object.assign(ACADEMY_ENTRIES, {
     strukturaSpoleczna: {
-        title: 'Struktura społeczna a popyt', icon: '👥',
+        title: 'Struktura społeczna a popyt', get icon() { return academyIcon('klienci'); },
         text: 'Ludzie z różnych klas wydają inaczej: zamożni więcej na turystykę, nieruchomości i finanse, biedniejsi — na żywność i podstawowe usługi. Gdy rośnie klasa średnia, rośnie popyt na dobra „wyższego rzędu”. Indeks popytu w zakładce Kraj streszcza strukturę klas w jednej liczbie (start = 1,00).',
         example: () => societyReady() ? `Dziś: klasa biedna ${formatNumberPl((society.classes.poor * 100), 1)}%, indeks popytu ${formatNumberPl(society.demandIndex, 3)}.` : '',
         quiz: [
@@ -2209,9 +2209,29 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Co robią lewe uprawnienia?', a: ['obniżają cenę dla wszystkich, ale nie emisje', 'zmniejszają emisje', 'podnoszą limit kraju'], c: 0 }
         ]
     },
+    nierownosci: {
+        title: 'Nierówności (wskaźnik Giniego)', get icon() { return academyIcon('waga'); },
+        text: 'Wskaźnik Giniego mówi, jak nierówno ludzie dzielą się dochodem: 0 to wszyscy po równo, 1 to wszystko u jednej osoby. Duże nierówności wzmacniają partie protestu i związki zawodowe, a małe pomagają rządowi. Klasy zmieniają się powoli: cel struktury rośnie razem z realnym dochodem na mieszkańca, a recesja i bezrobocie spychają ludzi w dół.',
+        example: () => societyReady() ? `Dziś wskaźnik Giniego to ${formatNumberPl(getGini(), 2)}.` : '',
+        quiz: [
+            { q: 'Co oznacza wyższy wskaźnik Giniego?', a: ['większe nierówności', 'wyższe płace', 'niższe podatki'], c: 0 },
+            { q: 'Kto zyskuje przy dużych nierównościach?', a: ['partie protestu', 'partia rządząca', 'banki'], c: 0 },
+            { q: 'Co przesuwa cel struktury klas w górę?', a: ['realny dochód na mieszkańca', 'inflacja', 'liczba spółek'], c: 0 }
+        ]
+    },
+    zdrowieNauka: {
+        title: 'Zdrowie i nauka kraju', get icon() { return academyIcon('badania'); },
+        text: 'Indeks zdrowia składa się z pieniędzy ministerstwa, dostępności leków i sprzętu, szpitali i czystego powietrza. Zdrowi ludzie pracują wydajniej. Indeks nauki tworzą ministerstwo, uczelnie, edukacja i technologie spółek. Silna nauka to więcej specjalistów, szybsze badania, lepsze szanse startupów i spin-offy, czyli nowe firmy z uczelni.',
+        example: () => society?.health && society?.science ? `Dziś: zdrowie ${formatNumberPl(society.health.index, 0)}, nauka ${formatNumberPl(society.science.index, 0)} na 100.` : 'Indeksy ruszą z pierwszym kwartałem.',
+        quiz: [
+            { q: 'Co obniża indeks zdrowia?', a: ['zanieczyszczenie', 'uczelnie', 'spin-offy'], c: 0 },
+            { q: 'Kto korzysta na silnej nauce?', a: ['startupy i spółki z badaniami', 'lombardy', 'tylko banki'], c: 0 },
+            { q: 'Czym jest spin-off uczelni?', a: ['nowym startupem z uczelni', 'podziałem akcji', 'rodzajem obligacji'], c: 0 }
+        ]
+    },
     ministerstwa: {
         title: 'Ministerstwa i pieniądze państwa', get icon() { return academyIcon('panstwo'); },
-        text: 'Ministerstwo Infrastruktury ustala finansowanie dróg, portów i kolei oraz plan na 4 kwartały, a Ministerstwo Obrony i Bezpieczeństwa zamówienia i policję. Decydują program rządu i stan kraju: słaba przepustowość, szok geopolityczny albo korupcja wymuszają zmianę. Ministerstwa mają własne budżety, mogą wspierać nowe spółki swojego sektora i wezwać do sprzedaży spółki strategicznej, żeby przejęło ją państwo.',
+        text: 'Ministerstwo Infrastruktury ustala finansowanie dróg, portów i kolei oraz plan na 4 kwartały, Ministerstwo Obrony i Bezpieczeństwa zamówienia i policję, a Ministerstwa Zdrowia i Nauki finansują szpitale i uczelnie. Decydują program rządu i stan kraju: słaba przepustowość, szok geopolityczny, korupcja, niskie zdrowie albo brak specjalistów wymuszają zmianę. Ministerstwa mają własne budżety, mogą wspierać nowe spółki swojego sektora i wezwać do sprzedaży spółki strategicznej, żeby przejęło ją państwo.',
         example: () => !ensureMinistries() ? 'Ministerstwa ruszą z grą.' : `Finansowanie infrastruktury: ${MINISTRIES.infra.levels[getMinistry('infra').level]}; obrona: ${formatNumberPl(getDefenseShare() * 100, 1)}% wpływów.`,
         quiz: [
             { q: 'Kto korzysta na wyższym poziomie infrastruktury?', a: ['spółki budowlane i transport', 'banki', 'gaming'], c: 0 },

@@ -5534,7 +5534,7 @@ function getMacroTrustPenalty(fundReturn, elapsedMs) {
 
 const SOCIETY_CLASSES = [
     { id: 'poor',     name: 'Biedna',         start: 0.22, weight: 0.6,  icon: '🥖', sectors: ['Żywność', 'Usługi'] },
-    { id: 'lowerMid', name: 'Średnia niższa', start: 0.26, weight: 0.85, icon: '🧺', sectors: ['Żywność', 'Dobra konsumpcyjne'] },
+    { id: 'lowerMid', name: 'Średnia niższa', start: 0.26, weight: 0.85, sectors: ['Żywność', 'Dobra konsumpcyjne'] },
     { id: 'mid',      name: 'Średnia',        start: 0.24, weight: 1.0,  icon: '🏠', sectors: ['Dobra konsumpcyjne', 'Gaming', 'Usługi'] },
     { id: 'upperMid', name: 'Średnia wyższa', start: 0.15, weight: 1.3,  icon: '✈️', sectors: ['Turystyka', 'Gaming', 'Nieruchomości'] },
     { id: 'rich',     name: 'Zamożna',        start: 0.10, weight: 1.8,  icon: '🛥️', sectors: ['Turystyka', 'Nieruchomości', 'Finanse'] },
@@ -5554,7 +5554,6 @@ const CLASS_SHIFT_RULES = { gdp: 0.2, gdpBase: 0.01, unemployment: 0.1, unemploy
 // 0.19.1b B1 (D3): Gini z udziałów i wag klas + stała za rozrzut wewnątrz klas; progi skutków
 const GINI_RULES = { spread: 0.08, high: 0.38, low: 0.28, protest: 50, gov: 1, strike: 1.2 };
 const EDUCATION_TARGETS = { low: 45, medium: 60, high: 75 };
-const EDUCATION_LABELS = { low: 'niski', medium: 'średni', high: 'wysoki' };
 const SPECIALIST_SHORTAGE_SECTORS = ['Technologia', 'Badania', 'Medycyna'];
 const SOCIETY_HISTORY_LIMIT = 16;
 

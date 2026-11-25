@@ -12,13 +12,13 @@ const MINISTRIES = {
         moveChance: 0.025 }, // na kwartał; tempo dawnej ustawy (1 zmiana ustaw na 4 kw., ok. 1 z 8 ruchów), żeby poziom został w ±0,3 od A0
     defense: { id: 'defense', name: 'Ministerstwo Obrony i Bezpieczeństwa', short: 'MOiB', icon: 'tarcza', sectors: ['Obronność'],
         policy: 'Wydatki na obronę', levels: ['minimalne', 'umiarkowane', 'standardowe', 'wysokie', 'bardzo wysokie'], shares: [0.015, 0.02, 0.025, 0.03, 0.035] },
-    // 0.19.1b B3 (D4): poziom 2 = udział dawnych programów zdrowia i oświaty na starcie (4,0% dochodów każdy), pozostałe proporcjonalnie
+    // 0.19.1b B3 (D4): poziom 2 = udział dawnych programów zdrowia i oświaty na starcie (pomiar B0: 4,0% dochodów każdy; 3,6%, żeby suma z rodzinami była w ±10%), pozostałe proporcjonalnie
     health: { id: 'health', name: 'Ministerstwo Zdrowia', short: 'MZ', icon: 'sektor-medycyna', sectors: ['Medycyna'], service: true,
-        policy: 'Finansowanie zdrowia', levels: ['niedofinansowane', 'oszczędne', 'standardowe', 'wysokie', 'priorytet'], shares: [0.02, 0.03, 0.04, 0.05, 0.06], start: 2,
+        policy: 'Finansowanie zdrowia', levels: ['niedofinansowane', 'oszczędne', 'standardowe', 'wysokie', 'priorytet'], shares: [0.018, 0.027, 0.036, 0.045, 0.054], start: 2,
         program: { market: -1, libert: -1, state: 1, people: 1, social: 1, commie: 1 }, moveChance: 0.025, rule: () => society.health?.index < MINISTRY_RULES.healthTrigger ? `zdrowie ${formatNumberPl(society.health.index, 0)}` : null },
     science: { id: 'science', name: 'Ministerstwo Nauki', short: 'MN', icon: 'badania', sectors: ['Badania', 'Technologia'], service: true, noTakeover: true,
-        policy: 'Finansowanie nauki', levels: ['niedofinansowane', 'oszczędne', 'standardowe', 'wysokie', 'priorytet'], shares: [0.02, 0.03, 0.04, 0.05, 0.06], start: 2,
-        program: { libert: -1, people: -1, tech: 1, social: 1, green: 1, state: 1 }, moveChance: 0.025, rule: () => society.shortage > MINISTRY_RULES.shortageTrigger ? `niedobór specjalistów ${formatNumberPl(society.shortage, 2)}` : null }
+        policy: 'Finansowanie nauki', levels: ['niedofinansowane', 'oszczędne', 'standardowe', 'wysokie', 'priorytet'], shares: [0.018, 0.027, 0.036, 0.045, 0.054], start: 2,
+        program: { market: -1, libert: -1, people: -1, tech: 1, social: 1, green: 1, state: 1 }, moveChance: 0.025, rule: () => society.shortage > MINISTRY_RULES.shortageTrigger ? `niedobór specjalistów ${formatNumberPl(society.shortage, 2)}` : null }
 };
 MINISTRIES.infra.rule = () => { const weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger); return weak ? `przepustowość ${formatNumberPl(getInfraCapacity(weak), 2)}` : null; };
 const SERVICE_IDS = ['health', 'science'];
@@ -102,6 +102,7 @@ function processMinistryLevel(id) {
     } else if (why && m.level < 4 && !(macro.quarter - (m.lastStateQ ?? -99) < MINISTRY_RULES.stateEvery)) {
         m.lastStateQ = macro.quarter;
         m.boostUntil = macro.quarter + MINISTRY_RULES.stateQuarters;
+        m.boostWhy = why;
         setMinistryLevel(id, 1, why);
     } else if (Math.random() < def.moveChance) { // partia bez programu wraca do poziomu startowego
         const step = def.program[party] || Math.sign(def.start - m.level);
@@ -185,7 +186,7 @@ function settleServiceMinistries(revenue) {
 }
 /** Odbiorcy wydatków: spółki (SZK; uczelnie) i placówki publiczne. Suma = wydatki bez programu sektora. */
 function payServiceRecipients(id, spent) {
-    const R = SERVICE_RECIPIENTS, companies = (id === 'health' ? [getClinicalHospital()].filter(Boolean) : getUniversities()).slice(0, R.companies), list = [];
+    const R = SERVICE_RECIPIENTS, companies = (id === 'health' ? [getClinicalHospital()].filter(Boolean) : getUniversities().filter(x => !x.assetType)).slice(0, R.companies), list = [];
     let left = spent;
     for (const stock of companies) {
         const revenue = Number(stock.fundamentals?.history?.at(-1)?.revenue) || 0, amount = Math.round(Math.max(0, Math.min(spent * R.share, revenue * R.revenue)));
@@ -328,13 +329,13 @@ function processMinistryInitiatives() {
 // ---------------------------------------------------------------------------------
 const INDEX_RULES = {
     keep: 0.75, // co kwartał źródło przechodzi 25% drogi do wartości docelowej
-    health: { ministry: 26, goods: 24, hospital: 7, hospitals: 2, pollution: 0.3, population: 0.00001, productivity: 0.0004, productivityMax: 0.01, demand: 0.0008, demandMax: 0.02 },
+    health: { ministry: 26, goods: 24, hospital: 7, hospitals: 2, pollution: 0.5, pollutionStart: 8, population: 0.00001, productivity: 0.0004, productivityMax: 0.01, demand: 0.0008, demandMax: 0.02 },
     science: { ministry: 24, university: 5, universityMax: 15, education: 0.3, tech: 2, techMax: 10, supply: 0.002, supplyMax: 0.1, research: 0.003, researchMax: 0.1, startupFrom: 60, startup: 0.001, startupMax: 0.04, sectors: ['Badania', 'Technologia', 'Medycyna'] },
     spinoff: { every: 4, chance: 0.10, log: 8 }
 };
 const HEALTH_GOODS = ['drugs', 'med_equipment'];
-/** Uczelnie: Kampus Technologiczny i spółki z sektora Badania. */
-const getUniversities = () => stocks.filter(x => !x.assetType && !x.isBankrupt && (x.superproject === 'techcampus' || getMainSector(x) === 'Badania'));
+/** Uczelnie: Kampus Technologiczny i spółki z sektora Badania (także instytuty, np. Uniwersytet Nadmorski). */
+const getUniversities = () => stocks.filter(x => (!x.assetType || x.assetType === 'ResearchInstitute') && !x.isBankrupt && (x.superproject === 'techcampus' || getMainSector(x) === 'Badania'));
 const getClinicalHospital = () => stocks.find(x => x.superproject === 'hospital' && !x.isBankrupt) || null;
 const getHospitalCount = () => INDEX_RULES.health.hospitals + (getClinicalHospital() ? 1 : 0);
 /** Finansowanie wobec poziomu startowego (1 = start). */
@@ -346,7 +347,7 @@ function getHealthTargets() {
     const R = INDEX_RULES.health, home = typeof getStartCountry === 'function' ? getStartCountry() : 'PL';
     const goods = HEALTH_GOODS.map(id => typeof getChainGoodView === 'function' ? getChainGoodView(id, home)?.b : null).filter(Number.isFinite);
     const b = goods.length ? goods.reduce((t, v) => t + clampValue(v, 0, 1), 0) / goods.length : 1;
-    return { ministry: R.ministry * getServiceFunding('health'), goods: R.goods * b, hospitals: R.hospital * getHospitalCount(), pollution: -R.pollution * (Number(society.energy?.pollution) || POLLUTION_RULES.start) };
+    return { ministry: R.ministry * getServiceFunding('health'), goods: R.goods * b, hospitals: R.hospital * getHospitalCount(), pollution: Math.min(0, -R.pollutionStart - R.pollution * ((Number(society.energy?.pollution) || POLLUTION_RULES.start) - POLLUTION_RULES.start)) };
 }
 function getScienceTargets() {
     const R = INDEX_RULES.science, techs = stocks.reduce((sum, x) => sum + Object.values(x.research?.completedInvestments || {}).reduce((a, v) => a + (Number(v) || 0), 0), 0);
