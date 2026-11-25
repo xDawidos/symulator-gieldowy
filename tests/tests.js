@@ -18507,7 +18507,14 @@ group('0.19.1a A3 Handel emisjami', () => {
         society.laws.climatePolicy = 0; society.laws.emissionTrading = 2; const f0 = e.fund || 0, t0 = governmentTreasury, rate = getEtsCostRate(c), m0 = getPowerResultAdj(c).marginAdj; collectClimateFee(e);
         assert(e.fund > f0 && society.ets.income > 0, 'fundusz'); assertEq(governmentTreasury, t0, 'skarb'); society.laws.emissionTrading = 0; assertNear(getPowerResultAdj(c).marginAdj - m0, rate, 'marża', 1e-9);
     }));
-    test('konwersja: po 4 kw. kosztu > 1,5% przychodu, raty, po terminie zmienia typ; bez gotówki czeka; jedna naraz', withEts((c, d, e) => {
+    test('B3: zniesienie ETS nie zatrzymuje konwersji, koniec dopiero po pełnej zapłacie; nowych nie ma', withEts((c, d, e) => {
+        processEts(e); const conv = startConversion(c, e); assert(conv, 'start'); const { due, cost } = conv; let paid = 0; const real = recordPayment; recordPayment = (from, to, n, why) => { if (to === 'external:konwersja_bloku') paid += n; return real(from, to, n, why); };
+        try {
+            macro.quarter++; processEts(e); assert(conv.spent > 0, 'rata przy ustawie'); society.laws.emissionTrading = 0; const s1 = conv.spent; macro.quarter++; processEts(e); assert(conv.spent > s1 && society.ets === null, 'rata po zniesieniu'); assertEq(d.power?.conversion, undefined, 'bez nowych');
+            macro.quarter = due; conv.spent = Math.min(conv.spent, cost / 4); const s2 = conv.spent; paid = 0; processEts(e); assertNear(paid, cost - s2, 'dopłata reszty w terminie', 1e-6); assertEq(c.power.conversion, null, 'koniec'); assert(c.power.type !== 'coal', 'blok przebudowany');
+        } finally { recordPayment = real; }
+    }));
+    test('konwersja: po 4 kw. kosztu > 0,8% przychodu, raty, po terminie zmienia typ; bez gotówki czeka; jedna naraz', withEts((c, d, e) => {
         processPollution(e); processEts(e); society.laws.emissionTrading = 2; society.ets.price = 4 * ETS_RULES.p0; c.power.etsQ = 0; e.pressure = 0; c.ceo = { name: 'X', traits: [] };
         c.cash = 0; for (let i = 0; i < 4; i++) processCoalConversions(e); assert(!c.power.conversion && c.power.convWait === 'cash', 'bez gotówki');
         c.cash = 1e8; processCoalConversions(e); const k = c.power.conversion; assert(k && k.to === 'gas' && k.quarters >= 6 && k.quarters <= 8, 'gaz 6–8 kw.'); assertEq(startConversion(c, e), null, 'druga nie');

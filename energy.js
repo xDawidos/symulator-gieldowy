@@ -640,7 +640,7 @@ function computeEtsPrice(emissions, cap, fake = 0) {
 function processEts(e) {
     e.emHist = [...(Array.isArray(e.emHist) ? e.emHist : []), e.emissions].slice(-4);
     const level = getEtsLevel(), q = getEnergyQuarter();
-    if (level < 1) { if (society.ets) society.ets = null; return null; }
+    if (level < 1) { if (society.ets) society.ets = null; processCoalConversions(e); return null; } // rozpoczęte konwersje kończą się także po zniesieniu ustawy
     let x = society.ets;
     if (!(x?.cap > 0)) {
         const year = e.emHist.reduce((a, b) => a + b, 0) / e.emHist.length * 4;
@@ -752,7 +752,7 @@ function startConversion(stock, e = society.energy) {
     return stock.power.conversion;
 }
 function payConversion(stock) {
-    const c = stock.power.conversion, part = Math.min(c.cost - c.spent, Math.ceil(c.cost / c.quarters));
+    const c = stock.power.conversion, due = getEnergyQuarter() >= c.due, part = due ? c.cost - c.spent : Math.min(c.cost - c.spent, Math.ceil(c.cost / c.quarters)); // w terminie reszta kosztu
     if (part > 0) {
         ensureCompanyCash(stock, part, 'Kredyt na konwersję bloków węglowych');
         adjustCompanyCash(stock, -part); // jak blok energetyczny: gotówka zamienia się w aktywa
@@ -760,7 +760,7 @@ function payConversion(stock) {
         if (typeof recordPayment === 'function') recordPayment(stock, 'external:konwersja_bloku', part, 'Konwersja bloków węglowych');
         if (typeof coverNegativeCash === 'function') coverNegativeCash(stock);
     }
-    if (getEnergyQuarter() < c.due) return false;
+    if (!due) return false;
     const p = stock.power;
     p.type = c.to;
     if (p.other?.[c.to]) { p.capacity = (Number(p.capacity) || 0) + p.other[c.to]; delete p.other[c.to]; }
