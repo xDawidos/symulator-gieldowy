@@ -315,7 +315,7 @@ const researchInstituteDescriptions = ["Jesteśmy inkubatorem innowacji. Nie pro
 // --- 2. LOGIKA GENERATORÓW ---
 
 /** country: kraj spółki zagranicznej (pula ogólna bez cech narodowych; cechę narodową dokłada newForeignCeo). Bez kraju: pula ogólna + cechy polskie. */
-const CEO_TRAIT_CONFLICTS = [['etyk', 'ignorant'], ['ekolog', 'konserwatysta']];
+const CEO_TRAIT_CONFLICTS = [['etyk', 'ignorant'], ['ekolog', 'konserwatysta'], ['jawny', 'oszczedny_w_slowach'], ['jawny', 'propagandysta'], ['oszczedny_w_slowach', 'propagandysta']];
 const ceoTraitConflicts = (id, assigned) => CEO_TRAIT_CONFLICTS.some(pair => pair.includes(id) && assigned.some(t => t.id !== id && pair.includes(t.id)));
 function assignCeoTraits(ceo, country = null) {
     // Sprawdzenie, czy baza danych cech jest dostępna
@@ -682,7 +682,15 @@ const MINIMUM_STARTUPS = 3;
 const TARGET_STARTUPS = 5;
 let currentBankIPOOffer = null;
 // cechy prezesów
+// 0.19.1c Z9: przejrzystość prezesa — react: siła reakcji kursu na raport, spread: rozrzut oczekiwań, forecast: zawyżona prognoza. Bez wpływu na zyski.
+const CEO_DISCLOSURE = { jawny: { react: 0.8, spread: 0.05 }, oszczedny_w_slowach: { spread: 0.15, hidden: true }, propagandysta: { react: 1.2, forecast: 1.15 } };
+const getCeoDisclosureId = stock => stock?.ceo?.traits?.find(t => CEO_DISCLOSURE[t.id])?.id || null;
+const getCeoDisclosure = stock => CEO_DISCLOSURE[getCeoDisclosureId(stock)] || {};
+
 const ceoTraits = {
+    jawny: { name: "Jawny", rarity: "common", color: "#a0a0a0", description: "Publikuje ocenę ESG i pełny raport. Mniejszy rozrzut oczekiwań przed wynikami." },
+    oszczedny_w_slowach: { name: "Oszczędny w słowach", rarity: "common", color: "#a0a0a0", description: "Ukrywa ocenę ESG, w raporcie pokazuje tylko przychód i zysk." },
+    propagandysta: { name: "Propagandysta", rarity: "common", color: "#a0a0a0", description: "Zawyża prognozy. Po wynikach kurs reaguje mocniej." },
     // === CECHY POSPOLITE (COMMON) ===
     wyjadacz: {
         name: "Wyjadacz",
@@ -3736,6 +3744,7 @@ function reactToEarningsSurprise(stock, earningsSurprise, publishedEarnings) {
             magnitude = Math.max(-0.12, Math.min(0.12, surprise * 0.12));
         }
     }
+    magnitude *= getCeoDisclosure(stock).react || 1; // 0.19.1c Z9
 
     stock.lastReport = reportResult;
     if (reportResult !== 'neutral') {
@@ -10371,6 +10380,7 @@ function renderAccountingSection(stock) {
     const history = (stock.fundamentals?.history || []).slice(-8);
     const locked = (need, label) => `<p class="text-xs text-muted mt-2">🔒 ${label} — szkolenie „Księgowy”, poziom ${need}.</p>`;
     const money = v => Number.isFinite(v) ? formatZl(v, 0) : '—';
+    if (getCeoDisclosure(stock).hidden) return ''; // 0.19.1c Z9: prezes pokazuje tylko przychód i zysk
     let html = '';
 
     // 1. Rachunek zysków i strat

@@ -4744,6 +4744,10 @@ function renderCompanyCardFinance(stock, f) {
     const shownFair = typeof getDisplayedFairValue === 'function' ? getDisplayedFairValue(stock) : f.fairValue;
     const fair = getSkillLevel('financialAnalyst') >= 1 && shownFair > 0
         ? row('Wycena analityczna', `${perShare(shownFair)} (${formatNumberPl(((shownFair / stock.price - 1) * 100), 1)}% vs kurs)${f.fairValue > 0 ? '' : stock.assetType === 'Holding' ? ' · NAV portfela' : ' · z majątku'}`, 'Wartość godziwa z zysków i majątku; holdingi i REIT-y — z wartości aktywów netto (szkolenie Analityk Finansowy).') : '';
+    if (getCeoDisclosure(stock).hidden) { // 0.19.1c Z9: tylko przychód i zysk
+        return `<div class="cc-grid"><section><h4>Wyniki (4 ostatnie kwartały)</h4><table class="asset-mini-table w-full"><tbody>${row('Przychody', f.revenueTtm > 0 ? money(f.revenueTtm) : '—', 'Sprzedaż spółki z ostatniego roku.')}${row('Zysk netto', money(f.netIncomeTtm), 'Zysk po wszystkich kosztach i podatku.')}</tbody></table>
+            <p class="text-sm text-muted">${uiIcon('blokada', 14)} Prezes oszczędny w słowach: reszty raportu spółka nie publikuje.</p></section></div>`;
+    }
     const metrics = typeof getCompanyMetrics === 'function' ? getCompanyMetrics(stock) : null;
     const pct = v => v === null || v === undefined || !Number.isFinite(v) ? '—' : `${formatNumberPl((v * 100), 1)}%`;
     const extra = metrics ? row('Marża netto', pct(metrics.margin), 'Zysk netto / przychody.') + row('ROE', pct(metrics.roe), 'Zysk netto / kapitał własny.')
@@ -4818,7 +4822,7 @@ function renderValuationSection(stock, f) {
         ] : [])
     ];
     const consensus = level >= 3 ? `
-        <p class="text-sm">${uiIcon('wykres', 14)} Konsensus na najbliższy raport: zysk na akcję ≈ <strong>${formatZl(f.expectedEps)}</strong> za kwartał.
+        <p class="text-sm">${uiIcon('wykres', 14)} Konsensus na najbliższy raport: zysk na akcję ≈ <strong>${formatZl(f.expectedEps * (getCeoDisclosure(stock).forecast || 1))}</strong> (± ${formatNumberPl((getCeoDisclosure(stock).spread || 0.10) * 100, 0)}%) za kwartał.
         ${Number.isFinite(stock.lastSurprise) ? `Ostatni raport: <span class="${stock.lastSurprise > 0 ? 'text-up' : stock.lastSurprise < 0 ? 'text-down' : ''}">${stock.lastSurprise >= 0 ? '+' : ''}${formatNumberPl((stock.lastSurprise * 100), 0)}% vs konsensus</span> — kurs reaguje na niespodziankę, nie na sam wynik.` : ''}</p>` : '';
     return `<h4 class="mt-3">Wycena (kurs ${formatZl(stock.price)})</h4>
         <table class="asset-mini-table w-full"><tbody>${rows.map(([label, value]) => `<tr><td>${label}</td><td class="cell-number">${value}</td></tr>`).join('')}</tbody></table>
@@ -4833,7 +4837,7 @@ const getEsgPenaltyRecent = stock => (stock?.esgPenalty && macro.quarter - stock
 /** Znaczek ESG w wierszu listy: ocena publiczna (pierwszeństwo), inaczej Twoje badanie; bez oceny pusto. */
 function renderEsgRowBadge(stock) {
     if (!stock || stock.assetType || stock.foreignSource || typeof getEsgRating !== 'function') return '';
-    const pub = getEsgRating(stock), study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
+    const pub = getCeoDisclosure(stock).hidden ? null : getEsgRating(stock), study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
     const grade = pub || study?.esg?.grade; if (!grade && !pen) return '';
     const mine = !pub && Boolean(study?.esg);
     const badge = grade ? (mine ? `<span class="esg g-${grade} mine"><span class="k" aria-hidden="true">ESG</span>${grade}<span class="esg-mine-w" aria-hidden="true">Twoje</span><span class="sr-only">: ocena ESG ${grade}, ${ESG_WORD[grade]}, Twoje badanie</span></span>` : esgBadge(grade)) : '';
@@ -4850,7 +4854,7 @@ function esgClaimText(stock) { return stock.ethicsClaim ? `<span class="esg-clai
 /** Skrót w Przeglądzie (prawa kolumna pod Prezesem): tylko przy ocenie publicznej albo Twoim badaniu. */
 function renderEsgShortcut(stock) {
     if (!stock || stock.foreignSource || typeof getEsgView !== 'function') return '';
-    const v = getEsgView(stock); if (!v) return '';
+    const v = getEsgView(stock); if (!v || getCeoDisclosure(stock).hidden && !v.mine) return ''; // 0.19.1c Z9
     const weakest = ['e', 's', 'g'].sort((a, b) => v[a] - v[b])[0], aud = v.mine ? 'Twoje badanie' : escapeHtml(AUDITORS.find(a => a.id === v.auditor)?.name || 'audytor');
     const until = v.mine ? getPlayerEsgStudy(stock)?.until : stock.esgRating?.until;
     return `<section class="esg-short" aria-labelledby="esg-s-${stock.symbol}"><h4 id="esg-s-${stock.symbol}">Etyka i ESG</h4>
@@ -4862,9 +4866,12 @@ function renderEsgShortcut(stock) {
 function renderEsgBlock(stock) {
     if (!stock || typeof getEsgRating !== 'function') return '';
     if (stock.foreignSource) return `<section class="esg-block" aria-label="Etyka i ESG"><h4>Etyka i ESG</h4><p class="m-0">${esgBadge(null)} <span class="text-sm text-muted">Oceny ESG są na razie krajowe.</span></p></section>`;
-    const pub = getEsgRating(stock) ? stock.esgRating : null, study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
+    const hidden = Boolean(getCeoDisclosure(stock).hidden), own = getCeoDisclosureId(stock) === 'jawny' ? getEsgTrue(stock) : null; // 0.19.1c Z9: prezes ukrywa albo sam publikuje ocenę
+    const pub = !hidden && getEsgRating(stock) ? stock.esgRating : null, study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
     const aud = id => escapeHtml(AUDITORS.find(a => a.id === id)?.name || id);
     const main = pen && pen.official && !pub ? '' : pub ? `<div class="esg-main">${esgBadge(pub.grade, { big: true })}<div><b>${ESG_WORD[pub.grade]}</b>, wynik ${Math.round(getEsgScoreOf(pub))} pkt<br><span class="text-xs text-muted">${pen?.official ? 'ocena urzędu (UEiE)' : aud(pub.auditor)}, ${escapeHtml(formatQuarterDate(pub.q))}, ważna do ${escapeHtml(formatQuarterDate(pub.until))}</span></div><span class="esg-claim-w">${esgClaimText(stock)}</span></div>${Number.isFinite(pub.e) ? renderEsgPillarList(pub) : ''}`
+        : hidden ? `<div class="esg-main">${esgBadge(null)}<div>${uiIcon('blokada', 14)} Prezes oszczędny w słowach: spółka nie publikuje oceny ESG.</div></div>`
+        : own ? `<div class="esg-main">${esgBadge(own.grade, { big: true })}<div><b>${ESG_WORD[own.grade]}</b>, wynik ${Math.round(own.score)} pkt<br><span class="text-xs text-muted">ocena własna spółki (jawny prezes)</span></div><span class="esg-claim-w">${esgClaimText(stock)}</span></div>${renderEsgPillarList(own)}`
         : `<div class="esg-main">${esgBadge(null)}<div>${esgClaimText(stock)}<br><span class="text-xs text-muted">Oceniane są spółki z Platynowej i elitarnych, ze Złotej co rok, a niższe, gdy same zamówią ocenę albo ogłoszą etykę.</span></div></div><p class="text-sm m-0"><a href="#" onclick="event.preventDefault(); rateuView.tab = 'order'; rateuView.symbol = '${stock.symbol}'; openInternetPage('rateu')">Zamów badanie w RateU</a></p>`;
     let mine = '';
     if (study?.esg) {

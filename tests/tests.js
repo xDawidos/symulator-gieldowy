@@ -19178,3 +19178,18 @@ group('0.19.1c Z8 Bez Włoskiej Giełdy (zapis v29)', () => {
         const again = applySaveSnapshot(JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })))); assert(again.ok && !again.warnings.some(w => /Włoska Giełda/.test(w)), 'raz');
     });
 });
+
+group('0.19.1c Z9 Przejrzystość prezesów', () => {
+    const world = fn => () => { const keep = [skills.financialAnalyst.unlockedLevel]; try { const a = makeCompany('CEA'), b = makeCompany('CEB'); resetWorld([a, b]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); for (const s of [a, b]) { s.price = 100; s.ceo = { name: 'P', age: 50, traits: [] }; initializeFundamentals(s, true); s.balanceSheet = { assets: 1e6, liabilities: 1e5, retainedEarnings: 0 }; } fn(a, b, id => { a.ceo.traits = [{ id, name: ceoTraits[id].name, rarity: 'common' }]; }); } finally { [skills.financialAnalyst.unlockedLevel] = keep; } };
+    test('trzy cechy w puli, wykluczają się; siła reakcji 0,8 / 1 / 1,2, średni efekt zero przy symetrycznych niespodziankach, zyski bez zmian', world((a, b, set) => {
+        for (const id of Object.keys(CEO_DISCLOSURE)) { assert(ceoTraits[id]?.description && ceoTraits[id].rarity === 'common', id); for (const other of Object.keys(CEO_DISCLOSURE)) if (other !== id) assert(ceoTraitConflicts(id, [{ id: other }]), `${id} i ${other}`); }
+        const orig = applyPriceEffect, seen = []; applyPriceEffect = (s, m) => seen.push(m); try { for (const [id, k] of [['jawny', 0.8], ['oszczedny_w_slowach', 1], ['propagandysta', 1.2]]) { set(id); seen.length = 0; for (const s of [0.6, -0.6]) reactToEarningsSurprise(a, s, 1000); assertNear(seen[0], 0.072 * k, id, 1e-9); assertNear(seen[0] + seen[1], 0, 'średnia zero', 1e-9); } } finally { applyPriceEffect = orig; }
+        const net = id => { const c = JSON.parse(JSON.stringify(a)); c.ceo.traits = [{ id }]; let r; withSeededRandom(7, () => { r = computeQuarterResults(c).netIncome; }); return r; }; assertNear(net('propagandysta'), net('jawny'), 'zysk', 1e-6);
+    }));
+    test('karta spółki: oszczędny ukrywa ESG i bilans, jawny publikuje ocenę, propagandysta zawyża prognozę', world((a, b, set) => {
+        const f = a.fundamentals; Object.assign(f, { revenueTtm: 1000, netIncomeTtm: 100, expectedEps: 10 }); a.esgRating = { grade: 'A', e: 80, s: 80, g: 80, q: macro.quarter, until: macro.quarter + 8, auditor: AUDITORS[0].id };
+        set('oszczedny_w_slowach'); let html = renderCompanyCardFinance(a, f); assert(/Przychody/.test(html) && /Zysk netto/.test(html) && !/Aktywa|EBITDA|Zobowiązania/.test(html), 'tylko przychód i zysk'); assert(/nie publikuje oceny ESG/.test(renderEsgBlock(a)) && renderEsgRowBadge(a) === '' && renderEsgShortcut(a) === '', 'ESG ukryte');
+        a.esgRating = null; set('jawny'); html = renderEsgBlock(a); assert(/ocena własna spółki/.test(html), 'jawny'); a.ceo.traits = []; assert(!/ocena własna|nie publikuje oceny/.test(renderEsgBlock(a)), 'bez cechy');
+        skills.financialAnalyst.unlockedLevel = 3; const line = id => { if (id) set(id); else a.ceo.traits = []; return renderValuationSection(a, f); }; assert(line(null).includes(formatZl(10)) && /± 10%/.test(line(null))); assert(line('propagandysta').includes(formatZl(11.5))); assert(/± 5%/.test(line('jawny'))); for (const t of [renderEsgBlock(a), line('jawny')]) assert(!/\p{Extended_Pictographic}/u.test(t));
+    }));
+});
