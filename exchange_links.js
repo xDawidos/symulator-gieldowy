@@ -107,9 +107,6 @@ function applyTakeoverDrop() {
     return drop;
 }
 
-/** Ostatnio podpięty kraj (ostatni w kolejności dołączenia z flagą link). */
-function countryLastLinked() { return getLinkedCountries().sort((a, b) => countryState[a].joinedQ - countryState[b].joinedQ || (a < b ? -1 : 1)).pop(); }
-
 function pickLinkKind() {
     const weights = { ...LINK_RULES.weights, ...(exchangeLinks.intl || exchangeLinks.community ? { taken: 0 } : {}) }; // 0.19.1c h2: zjednoczonej giełdy nikt nie przejmie
     let roll = Math.random() * Object.values(weights).reduce((a, b) => a + b, 0);
@@ -138,8 +135,8 @@ function runLinkEvent(kind = pickLinkKind(), country = null) {
         text = `Nasza giełda przejmuje giełdę ${ex}: spółki kraju ${name} są u nas notowane bez biletu, z prowizją krajową.`;
     } else if (kind === 'intl') {
         for (let i = getRandomIntInRange(0, LINK_RULES.maxIntlAtStart); i > 0; i--) {
-            const rest = getLinkCandidates();
-            if (rest.length && linkCountry(getRandomElement(rest), 'intl')) entry.members.push(countryLastLinked());
+            const rest = getLinkCandidates(), id = rest.length ? getRandomElement(rest) : null;
+            if (id && linkCountry(id, 'intl')) entry.members.push(id); // 0.19.1c: dawniej ostatni według kwartału, przy remisie dwa razy ten sam kraj
         }
         exchangeLinks.intl = { members: ['PL', ...entry.members], startedQ: macro.quarter, ...createSharedExchangeName(entry.members) };
         entry.name = exchangeLinks.intl.name;
@@ -213,7 +210,7 @@ function applyLinksSnapshot(snapshot) {
     exchangeLinks.chance = Math.min(LINK_RULES.maxChance, Math.max(LINK_RULES.startChance, Number(snapshot.chance) || LINK_RULES.startChance));
     exchangeLinks.lastQ = Number.isFinite(Number(snapshot.lastQ)) ? Number(snapshot.lastQ) : -99;
     exchangeLinks.history = Array.isArray(snapshot.history) ? snapshot.history.slice(-12) : [];
-    exchangeLinks.intl = snapshot.intl && Array.isArray(snapshot.intl.members) ? { members: snapshot.intl.members.filter(m => m === 'PL' || COUNTRY_DEFS[m]), startedQ: Number(snapshot.intl.startedQ) || 0, name: snapshot.intl.name || null, short: snapshot.intl.short || null } : null;
+    exchangeLinks.intl = snapshot.intl && Array.isArray(snapshot.intl.members) ? { members: [...new Set([...snapshot.intl.members.filter(m => m === 'PL' || COUNTRY_DEFS[m]), ...getLinkedCountries().filter(id => countryState[id].link === 'intl')])], startedQ: Number(snapshot.intl.startedQ) || 0, name: snapshot.intl.name || null, short: snapshot.intl.short || null } : null;
     exchangeLinks.takenBy = snapshot.takenBy && COUNTRY_DEFS[snapshot.takenBy] ? snapshot.takenBy : null;
     exchangeLinks.community = Boolean(snapshot.community);
     exchangeLinks.goldenQ = Number.isFinite(Number(snapshot.goldenQ)) ? Number(snapshot.goldenQ) : -99;

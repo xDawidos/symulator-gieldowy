@@ -19135,6 +19135,10 @@ group('0.19.1c Z5 Giełdy wspólne', () => {
         joinCountry('CZ'); joinCountry('SE'); joinCountry('FR'); checkEuropeanCommunity(); assert(exchangeLinks.communityName && exchangeLinks.communityName !== name && exchangeLinks.communityShort !== short);
         const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())), cn = exchangeLinks.communityName; applyCountriesSnapshot(snap); assertEq(exchangeLinks.intl.name, name); assertEq(exchangeLinks.communityName, cn); assertEq(countryState[e2].linkQ, 34);
     }));
+    test('giełda międzynarodowa: każdy kraj raz, lista członków = kraje podpięte', world(() => {
+        for (let i = 0; i < 30; i++) { resetCountriesState(); initFxState(); resetForeignBots(); const e = runLinkEvent('intl', 'DE'); assertEq(new Set(e.members).size, e.members.length, e.members.join()); assertEq([...e.members].sort().join(), getLinkedCountries().sort().join()); }
+        const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())); snap.links.intl.members = ['PL', 'DE', 'DE']; applyCountriesSnapshot(snap); assertEq(exchangeLinks.intl.members.filter(m => m !== 'PL').sort().join(), getLinkedCountries().sort().join(), 'naprawa starego zapisu');
+    }));
     test('stary zapis z giełdą międzynarodową dostaje nazwę raz i kwartały połączeń', world(() => {
         runLinkEvent('intl', 'DE'); const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())); delete snap.links.intl.name; delete snap.links.intl.short; snap.links.community = true; delete snap.links.communityName; for (const s of Object.values(snap.state)) delete s.linkQ;
         applyCountriesSnapshot(snap); const n = exchangeLinks.intl.name; assert(named(n) && named(exchangeLinks.communityName), n); assertEq(countryState.DE.linkQ, 30); applyCountriesSnapshot(JSON.parse(JSON.stringify(getCountriesSnapshot()))); assertEq(exchangeLinks.intl.name, n, 'nie losuje drugi raz');
