@@ -19073,4 +19073,8 @@ group('0.19.1c S Skarb i pozostałości 0.19.1b', () => {
     test('S1: dotacja straty spółki państwowej najwyżej tyle, ile jest w skarbie', world((m, a) => {
         a.isStateOwned = true; a.stateOwnershipPct = 0.6; a.fixedExpenses = 1e7; governmentTreasury = 1000; const q = computeQuarterResults(a); assert(q.netIncome < -1e6, 'strata zostaje'); assertNear(q.subsidy, 1000, 'dotacja', 1e-6); assert(governmentTreasury >= 0, `skarb ${governmentTreasury}`); governmentTreasury = -100; assertEq(computeQuarterResults(a).subsidy, 0, 'ujemny skarb');
     }));
+    test('S2: saldo i rezerwa ministerstw liczone od przydziału nominalnego; kwartał bez CIT zeruje wydatki usług', world(m => {
+        for (const id of SERVICE_IDS) m[id].budget = { balance: 1e6, alloc: 3.6e6 }; governmentTreasury = -1; const extra = settleServiceMinistries(1e8); assertNear(extra, 0, 'saldo nie poprawia się przez pusty skarb', 1e-6); for (const id of SERVICE_IDS) assertNear(m[id].budget.balance, 1e6, 'rezerwa zostaje', 1e-6); assertEq(governmentTreasury, -1);
+        governmentTreasury = 1e9; settleServiceMinistries(1e8); assert(society.budget.healthSpending > 0); society.budget.citQuarter = 0; settleSocialBudget(); assertEq(society.budget.healthSpending, 0); assertEq(society.budget.scienceSpending, 0);
+    }));
 });

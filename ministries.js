@@ -162,11 +162,11 @@ function getDefenseOrderPlan() {
 // ---------------------------------------------------------------------------------
 // A10: własny budżet, upaństwowienie spółek strategicznych, program finansowania sektora
 // ---------------------------------------------------------------------------------
-/** Rozliczenie kwartału: przydział (po cięciu przy deficycie), wydatki, saldo do 4 przydziałów; nadwyżka wraca do skarbu. Zwraca kwotę obciążającą budżet. */
-function settleMinistryBudget(id, amount) {
+/** Rozliczenie kwartału: przydział (po cięciu przy deficycie), wydatki, saldo do 4 przydziałów; nadwyżka wraca do skarbu. Zwraca kwotę obciążającą budżet. nominal: przydział bez przycięcia do skarbu (limit rezerwy, 0.19.1c S2). */
+function settleMinistryBudget(id, amount, nominal = amount) {
     const m = getMinistry(id), R = MINISTRY_BUDGET, cut = (Number(society.budget?.deficitQuarters) || 0) >= R.deficitQuarters, alloc = Math.max(0, amount) * (cut ? 1 - R.deficitCut : 1);
     const b = m.budget || (m.budget = { balance: 0 }), carried = Number(b.balance) || 0, program = payMinistryProgram(m, alloc, carried + alloc * R.reserve);
-    const spent = alloc * (1 - R.reserve) + program, limit = R.maxAllocs * alloc, raw = carried + alloc - spent, balance = Math.min(limit, Math.max(0, raw)), surplus = Math.max(0, raw - limit);
+    const spent = alloc * (1 - R.reserve) + program, limit = R.maxAllocs * Math.max(0, nominal) * (cut ? 1 - R.deficitCut : 1), raw = carried + alloc - spent, balance = Math.min(limit, Math.max(0, raw)), surplus = Math.max(0, raw - limit);
     m.budget = { alloc, spent, carried, balance, cut, surplus };
     governmentTreasury += surplus - alloc;
     return alloc;
@@ -176,11 +176,11 @@ function settleServiceMinistries(revenue) {
     let extra = 0;
     for (const id of SERVICE_IDS) {
         const m = getMinistry(id), def = MINISTRIES[id], rev = Math.max(0, revenue), base = rev * def.shares[def.start];
-        const alloc = settleMinistryBudget(id, Math.min(rev * def.shares[m.level], Math.max(0, governmentTreasury)));
+        const nominal = rev * def.shares[m.level], alloc = settleMinistryBudget(id, Math.min(nominal, Math.max(0, governmentTreasury)), nominal);
         m.funding = base > 0 ? alloc / base : 1;
         society.budget[`${id}Spending`] = alloc;
         payServiceRecipients(id, alloc * (1 - MINISTRY_BUDGET.reserve));
-        extra += alloc - base;
+        extra += nominal * (m.budget.cut ? 1 - MINISTRY_BUDGET.deficitCut : 1) - base; // 0.19.1c S2: pusty skarb nie poprawia salda
     }
     return extra;
 }

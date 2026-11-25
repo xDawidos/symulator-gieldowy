@@ -6353,7 +6353,7 @@ function settleSocialBudget() {
     governmentTreasury += laborTaxes - benefits;
     budget.socialSpending = benefits + extra;
     budget.laborTaxes = laborTaxes;
-    if (!(cit > 0)) return;
+    if (!(cit > 0)) { for (const id of SERVICE_IDS) budget[`${id}Spending`] = 0; return; } // 0.19.1c S2
     const revenue = cit + laborTaxes;
     const baseline = cit + laborTaxesGross;
     if (!(budget.publicServices > 0)) budget.publicServices = baseline * 0.97;
