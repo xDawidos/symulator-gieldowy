@@ -62,8 +62,9 @@ function newForeignCeo(i) {
 /** CIT i dotacja państwowa idą do skarbu kraju spółki, nie do skarbu PL (`computeQuarterResults` dolicza je globalnie). */
 function withCountryTreasury(st, fn) {
     const g0 = governmentTreasury, c0 = typeof society === 'object' && society?.budget ? society.budget.citQuarter : undefined;
+    governmentTreasury = 1e12; // 0.19.1c S1: dotacja przycinana do skarbu nie może zależeć od skarbu PL; liczy się tylko różnica
     try { return fn(); } finally {
-        if (st) st.treasury += governmentTreasury - g0;
+        if (st) st.treasury += governmentTreasury - 1e12;
         governmentTreasury = g0;
         if (c0 !== undefined) society.budget.citQuarter = c0;
     }

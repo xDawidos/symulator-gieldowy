@@ -19036,6 +19036,10 @@ group('0.19.1c S Skarb i pozostałości 0.19.1b', () => {
     test('S1: dotacja straty spółki państwowej najwyżej tyle, ile jest w skarbie', world((m, a) => {
         a.isStateOwned = true; a.stateOwnershipPct = 0.6; a.fixedExpenses = 1e7; governmentTreasury = 1000; const q = computeQuarterResults(a); assert(q.netIncome < -1e6, 'strata zostaje'); assertNear(q.subsidy, 1000, 'dotacja', 1e-6); assert(governmentTreasury >= 0, `skarb ${governmentTreasury}`); governmentTreasury = -100; assertEq(computeQuarterResults(a).subsidy, 0, 'ujemny skarb');
     }));
+    test('S1: dotacja spółki zagranicznej nie zależy od polskiego skarbu i go nie zmienia', world((m, a) => {
+        a.isStateOwned = true; a.fixedExpenses = 1e7; const run = g => { governmentTreasury = g; const st = { treasury: 0 }, c = JSON.parse(JSON.stringify(a)); let q; withSeededRandom(3, () => { q = withCountryTreasury(st, () => computeQuarterResults(c)); }); assertEq(governmentTreasury, g, 'polski skarb'); return { q, st }; };
+        const full = run(1e9), empty = run(-5); assert(full.q.subsidy > 1e6); assertNear(empty.q.subsidy, full.q.subsidy, 'ta sama dotacja', 1e-3); assertNear(empty.st.treasury, full.st.treasury, 'skarb kraju', 1e-3);
+    }));
     test('S1: dopłata do prądu najwyżej 15% bazy podatkowej i najwyżej tyle, ile jest w skarbie; niepokryta część wraca do ceny', world((m, a) => {
         const p = makeCompany('PRD', { sector: ['Energia'] }); stocks.push(p); p.power = { type: 'coal', mw: 100 }; p.segments = null; ensureAllStockSegments(); p.fundamentals = { ...(p.fundamentals || {}), revenue: 1e8 }; assert(getPowerSegment(p), 'producent prądu');
         const share = getPowerSegment(p).share, e = { price: 1.15 }, due = Math.round((1 - 1.15 / 2.3) * 1e8 * share); society.budget.taxBase = 1e8; governmentTreasury = 1e9; let t0 = governmentTreasury; const paid = settleEnergySubsidy(e, 2.3); assertNear(paid, 1.5e7, 'limit 15%', 1); assertNear(t0 - governmentTreasury, paid, 'skarb', 1e-6); assertNear(e.price, 2.3 - 1.15 * paid / due, 'cena', 1e-3); assertEq(e.subsidy, paid);
