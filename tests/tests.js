@@ -19087,3 +19087,37 @@ group('0.19.1c Z1 Nagrody zadań', () => {
         assertEq(Object.values(TASKS).map(t => t.reward.pln).join(), '25,25,25,25,60,60,50,40,50,100,50,75'); assertEq(MENTOR_REWARD, 75); assertEq(ACADEMY_QUIZ_REWARD, 30); assertEq(CORPORATE_GOAL_PAY_CAP, 1500);
     });
 });
+
+group('0.19.1c Z2 Pozycje funduszu', () => {
+    const num = s => Number(String(s).replace('−', '-').replace(/[^0-9,-]/g, '').replace(',', '.'));
+    const world = fn => () => {
+        const host = document.body.appendChild(document.createElement('div')), keep = [playerPortfolio, positionsUi.groups, positionsUi.sectors, activeTradingAccount, etfs.length];
+        try {
+            resetWorld([makeCompany('POA', { sector: ['Energia'] }), makeCompany('POB', { sector: ['Energia'] }), makeCompany('POC', { sector: ['Budowlany'] })]); ensureAllStockSegments();
+            startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+            positionsUi.groups = new Set([EQUITY_GROUP]); positionsUi.sectors = new Set(); activeTradingAccount = 'fund';
+            playerPortfolio = { POA: { shares: 100, avgPrice: 50, assetType: 'stock' }, POB: { shares: 10, avgPrice: 200, assetType: 'stock', lockedShares: 4 }, POC: { shares: 7, avgPrice: 100, assetType: 'stock', lockedShares: 7 }, STX: { investedAmount: 5000, assetType: 'Startup' }, GIG: { shares: 2, avgPrice: 10, assetType: 'index' } };
+            host.innerHTML = '<table id="my-stocks-list"><thead></thead></table><table><tbody id="stock-table-body"></tbody></table><span id="mkpi-active"></span>';
+            fn(host, host.querySelector('#my-stocks-list'));
+        } finally { closeOpenStockDrawer(); host.remove(); [playerPortfolio, positionsUi.groups, positionsUi.sectors, activeTradingAccount] = keep; }
+    };
+    test('suma grup = suma pozycji, suma sektorów = grupa akcji (wartość i wynik); bez emoji', world((host, t) => {
+        displayPortfolio(); const groups = getPositionGroups(false), eq = groups[0];
+        for (const k of ['value', 'pl']) assertNear(sumPositions(eq.sectors.flatMap(s => s.items), k), sumPositions(eq.items, k), k, 1e-9);
+        const heads = [...t.querySelectorAll('.g1')]; assertEq(heads.length, groups.length); heads.forEach((h, i) => assertEq(num(h.querySelector('.n').textContent), Math.round(sumPositions(groups[i].items, 'value'))));
+        assertNear(sumPositions(eq.items, 'value'), 100 * getStockBySymbol('POA') + 10 * getStockBySymbol('POB') + 7 * getStockBySymbol('POC') + 5000 + 2 * (marketIndexes.find(i => i.id === 'GIG')?.value || 0), 'wartość', 1e-6);
+        assert(!/\p{Extended_Pictographic}/u.test(t.textContent), 'emoji'); assertEq([...t.querySelectorAll('.g2 .gb')].map(b => b.dataset.s).join(), 'Budowlany,Energia,ETF i indeksy,Startupy');
+        activeTradingAccount = 'private'; displayPortfolio(); assert(!/POA|Lokaty|Pula/.test(t.textContent), 'konto prywatne ma swoje grupy');
+        function getStockBySymbol(s) { return stocks.find(x => x.symbol === s).price; }
+    }));
+    test('aria-expanded zgodne z hidden, klawiatura zmienia stan, fokus zostaje po przerysowaniu', world((host, t) => {
+        displayPortfolio(); const btn = () => t.querySelector('[data-s="Energia"]'), ok = () => { for (const b of t.querySelectorAll('.gb')) for (const id of b.getAttribute('aria-controls').split(' ')) assertEq(b.getAttribute('aria-expanded') === 'true' && !(b.dataset.s && !positionsUi.groups.has(EQUITY_GROUP)), !document.getElementById(id).hidden, id); };
+        ok(); btn().focus(); btn().click(); ok(); assertEq(btn().getAttribute('aria-expanded'), 'true'); assertEq(document.activeElement, btn(), 'fokus'); t.querySelector('[data-g]').click(); ok(); assert(btn().closest('tbody').hidden, 'grupa zwinięta'); assertEq(btn().tagName, 'BUTTON');
+    }));
+    test('„Zamknij” wypełnia szufladę wolną pozycją i niczego nie sprzedaje; zastaw i startup nieaktywne z powodem', world((host, t) => {
+        displayPortfolio(); const close = s => t.querySelector(`[data-close="${s}"]`);
+        assert(close('POC').disabled && /zastaw w lombardzie: 7 szt\./.test(close('POC').closest('tr').textContent), 'zastaw'); assert(close('STX').disabled && /startup/.test(close('STX').closest('tr').textContent), 'startup');
+        assert(/zablokowane: 4 szt\./.test(close('POB').closest('tr').textContent)); close('POB').click(); assertEq(document.getElementById('dqty-POB')?.value, '6', 'wolne akcje'); close('POA').click(); assertEq(document.getElementById('dqty-POA')?.value, '100'); assertEq(playerPortfolio.POA.shares, 100, 'bez sprzedaży'); assert(!document.getElementById('dqty-POB'), 'jedna szuflada');
+        closeOpenStockDrawer(); ownedOnlyFilter = false; setSectorFilter({ sector: 'Budowlany' }); assert(!document.querySelector('#stock-table-body tr[data-symbol="POA"]'), 'odfiltrowana'); try { close('POA').click(); assertEq(document.getElementById('dqty-POA')?.value, '100', 'mimo filtra'); } finally { setSectorFilter({ sector: 'all' }); }
+    }));
+});

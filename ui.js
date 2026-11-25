@@ -2570,92 +2570,136 @@ const skillCategoryDefinitions = {
 
 // Ta funkcja jest z ui.js (baza), zachowujemy ją, ponieważ obsługuje bankowość komercyjną
 /** Pozycje portfela jako wiersze tabeli: fundusz albo konto prywatne (przełącznik kont). */
-function displayPortfolio() {
-    const body = document.getElementById('my-stocks-list');
-    if (!body) return;
-    const isPrivate = typeof activeTradingAccount !== 'undefined' && activeTradingAccount === 'private';
-    const portfolio = isPrivate ? (playerWallet?.portfolio || {}) : playerPortfolio;
-    const fmt = value => formatZl(value, 0);
-    const rows = [];
-    let totalPL = 0, positionsValue = 0;
-
-    const section = title => rows.push(`<tr class="portfolio-group-row"><td colspan="4">${title}</td></tr>`);
-    const row = (name, share, cost, result, cls = '', title = '') =>
-        rows.push(`<tr class="${cls}"${title ? ` title="${escapeHtml(title)}"` : ''}><td>${name}</td><td class="cell-number">${share}</td><td class="cell-number">${cost}</td><td class="cell-number">${result}</td></tr>`);
-
-    // Akcje, ETF-y, indeksy, startupy
-    const equity = Object.entries(portfolio).filter(([, h]) => h && (h.assetType === 'Startup' ? h.investedAmount > 0 : h.shares > 0));
-    if (equity.length) section('Akcje i fundusze');
-    for (const [symbol, holding] of equity) {
+// 0.19.1c Z2 (makieta 61): pozycje w rozwijanych grupach, akcje także według sektorów. Stan rozwinięcia do końca sesji.
+const EQUITY_GROUP = 'Akcje i fundusze';
+const positionsUi = { groups: new Set([EQUITY_GROUP]), sectors: new Set() };
+/** Powód, dla którego pozycji nie da się zamknąć z panelu (pusty = można). */
+function getPositionBlock(symbol, holding) {
+    if (holding.assetType === 'Startup') return 'startup: bez notowań';
+    if (holding.lockedShares > 0 && holding.shares - holding.lockedShares < 1) return `zastaw w lombardzie: ${formatInt(holding.lockedShares)} szt.`;
+    if (!holding.assetType || holding.assetType === 'stock') { const s = stocks.find(x => x.symbol === symbol); if (!s || s.isTradeLocked || s.isBeingMerged || s.canBeTraded === false) return 'handel wstrzymany'; }
+    return '';
+}
+/** Pozycje konta w grupach: { name, items, sectors? }; pozycja: name, share, cost, value, pl, sub, note, a dla portfela symbol i holding. */
+function getPositionGroups(isPrivate) {
+    const portfolio = isPrivate ? (playerWallet?.portfolio || {}) : playerPortfolio, groups = [], bySector = {};
+    const put = (sector, icon, item) => (bySector[sector] = bySector[sector] || { name: sector, icon, items: [] }).items.push(item);
+    for (const [symbol, holding] of Object.entries(portfolio)) {
+        if (!holding || !(holding.assetType === 'Startup' ? holding.investedAmount > 0 : holding.shares > 0)) continue;
+        const base = { symbol, holding, block: getPositionBlock(symbol, holding) };
         if (holding.assetType === 'Startup') {
-            const startup = stocks.find(s => s.symbol === symbol);
-            positionsValue += holding.investedAmount;
-            row(`${uiIcon('rakieta', 14)} ${escapeHtml(startup?.name || symbol)}`, 'startup', fmt(holding.investedAmount), holding.isInsured ? `${uiIcon('tarcza', 14)} ubezp.` : '—');
+            put('Startupy', 'rakieta', { ...base, name: stocks.find(s => s.symbol === symbol)?.name || symbol, share: 'startup', cost: formatZl(holding.investedAmount, 0), value: holding.investedAmount, pl: 0, note: holding.isInsured ? `${uiIcon('tarcza', 12)} ubezpieczony` : '' });
             continue;
         }
-        let market, price = 0, name = symbol, pct = '';
-        if (holding.assetType === 'etf') { market = etfs.find(e => e.symbol === symbol); price = market?.price || 0; name = market?.name || symbol; }
-        else if (holding.assetType === 'index') { market = marketIndexes.find(i => i.id === symbol); price = market?.value || 0; name = market?.name || symbol; }
-        else {
-            market = stocks.find(s => s.symbol === symbol);
-            price = market?.price || 0; name = market?.name || symbol;
-            if (market?.totalShares > 0) pct = `${formatNumberPl((holding.shares / market.totalShares * 100), 2)}%`;
-        }
+        const etf = holding.assetType === 'etf', index = holding.assetType === 'index';
+        const market = etf ? etfs.find(e => e.symbol === symbol) : index ? marketIndexes.find(i => i.id === symbol) : stocks.find(s => s.symbol === symbol);
         if (!market) continue;
-        const value = price * holding.shares;
-        const pl = value - holding.avgPrice * holding.shares;
-        positionsValue += value;
-        totalPL += pl;
-        const locked = holding.lockedShares > 0 ? ` ${uiIcon('klodka', 12)}${holding.lockedShares}` : '';
-        row(`${escapeHtml(name)} <span class="text-xs text-muted">${escapeHtml(symbol)} · ${formatInt(holding.shares)} szt.${locked}</span>`,
-            pct || '—', formatNumberPl(holding.avgPrice, 2),
-            `<span class="${pl > 0 ? 'profit' : pl < 0 ? 'loss' : ''}">${pl >= 0 ? '+' : ''}${fmt(pl)}</span><span class="text-xs text-muted d-block">${fmt(value)}</span>`,
-            holding.lockedShares > 0 ? 'dimmed' : '', holding.lockedShares > 0 ? `${holding.lockedShares} akcji zablokowanych (zastaw)` : '');
+        const value = ((index ? market.value : market.price) || 0) * holding.shares, sector = etf || index ? 'ETF i indeksy' : getMainSector(market) || 'Inne';
+        put(sector, etf || index ? 'wykres' : sector, { ...base, name: market.name || symbol, shares: holding.shares, share: !etf && !index && market.totalShares > 0 ? `${formatNumberPl(holding.shares / market.totalShares * 100, 2)}%` : '—', cost: formatNumberPl(holding.avgPrice, 2), value, pl: value - holding.avgPrice * holding.shares });
     }
+    const last = ['ETF i indeksy', 'Startupy'], sectors = Object.values(bySector).sort((x, y) => last.indexOf(x.name) - last.indexOf(y.name) || x.name.localeCompare(y.name, 'pl'));
+    if (sectors.length) groups.push({ name: EQUITY_GROUP, sectors, items: sectors.flatMap(s => s.items) });
+    if (isPrivate) return groups;
 
-    if (!isPrivate) {
-        // Lokaty, PPP, obligacje projektowe, pożyczki pomostowe
-        const deposits = typeof getFundDeposits === 'function' ? getFundDeposits() : [];
-        const ppp = playerFund?.ppp || [];
-        const projectBonds = typeof getProjectBonds === 'function' && typeof specialProjects === 'object' && specialProjects ? getProjectBonds() : [];
-        if (deposits.length || ppp.length || projectBonds.length) section('Lokaty i finansowanie projektów');
-        for (const d of deposits) row(`${uiIcon('bank', 14)} Lokata · ${escapeHtml(d.bankName)}`, `${formatNumberPl((d.rate * 100), 1)}%/r`, fmt(d.principal), `<span class="profit">+${fmt(d.accrued)}</span><span class="text-xs text-muted d-block">${d.weeksLeft} tyg.</span>`);
-        for (const st of ppp) row(`${st.icon || '🏙️'} PPP · ${escapeHtml(st.name)}`, `${formatNumberPl((st.rate * 100), 1)}%/r`, fmt(st.principal), `${st.unpaid > 0 ? '<span class="loss">zaległe odsetki</span>' : '—'}<span class="text-xs text-muted d-block">${st.weeksLeft} tyg.</span>`);
-        for (const b of projectBonds) row(`${uiIcon('raport', 14)} Obligacje projektu · ${escapeHtml(b.name)}`, `${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}%/r`, fmt(b.principal), `<span class="profit">+${fmt(b.interestPaid || 0)}</span>`);
-        positionsValue += deposits.reduce((sum, d) => sum + d.principal + d.accrued, 0) + ppp.reduce((sum, st) => sum + st.principal, 0) + projectBonds.reduce((sum, b) => sum + b.principal, 0);
-
-        // Obligacje i bony
-        const bonds = allBonds.filter(b => b.ownerId === 'player' && !b.isTBill);
-        if (bonds.length) {
-            section('Obligacje');
-            const groups = {};
-            for (const bond of bonds) {
-                const key = `${bond.issuerName}_${bond.type}`;
-                const g = groups[key] || (groups[key] = { name: bond.issuerName, type: bond.type, rate: bond.interestRate, count: 0, value: 0, cost: 0, defaulted: 0, next: Infinity });
-                g.count++; g.value += getBondValue(bond); g.cost += bond.purchasePrice || bond.faceValue || 0;
-                g.next = Math.min(g.next, Number(bond.remainingGameMs) || 0);
-                if (bond.defaulted) g.defaulted++;
-            }
-            for (const g of Object.values(groups)) {
-                positionsValue += g.value;
-                row(`${uiIcon('raport', 14)} ${escapeHtml(g.name)} <span class="text-xs text-muted">${escapeHtml(g.type)} · ${g.count} szt.</span>`, `${formatNumberPl((g.rate * 100), 1)}%/r`, fmt(g.cost),
-                    `${g.defaulted ? `<span class="loss">${uiIcon('alert', 14)} niewypłacalny</span>` : fmt(g.value)}<span class="text-xs text-muted d-block">zapada za ~${Math.ceil(g.next / 60000)} min gry</span>`);
-            }
-        }
-        const tBills = allBonds.filter(b => b.ownerId === 'player' && b.isTBill);
-        if (tBills.length) { section('Bony skarbowe'); row(`${uiIcon('raport', 14)} Bony skarbowe · ${tBills.length} szt.`, '—', '—', '—'); }
-        // 0.14.1 R4: dwie pozycje puli, zgodne z NAV (niezainwestowane nominalnie, wkłady w żyjące startupy po koszcie)
-        const poolFree = Number(investmentPool?.contributors?.player) || 0;
-        const poolInvested = getPoolInvestedInStartups('player');
-        if (poolFree + poolInvested > 0) {
-            section('Pula inwestycyjna');
-            if (poolFree > 0) row(`${uiIcon('pula', 14)} Pula — niezainwestowane`, '—', fmt(poolFree), `${fmt(poolFree)}<span class="text-xs text-muted d-block">do wycofania (opłata 2%)</span>`);
-            if (poolInvested > 0) row(`${uiIcon('pula', 14)} Pula — w startupach`, '—', fmt(poolInvested), `${fmt(poolInvested)}<span class="text-xs text-muted d-block">po koszcie, do debiutu lub końca startupu</span>`);
-            positionsValue += poolFree + poolInvested;
-        }
+    const add = (name, items) => { if (items.length) groups.push({ name, items }); };
+    const deposits = typeof getFundDeposits === 'function' ? getFundDeposits() : [];
+    const projectBonds = typeof getProjectBonds === 'function' && typeof specialProjects === 'object' && specialProjects ? getProjectBonds() : [];
+    add('Lokaty i finansowanie projektów', [
+        ...deposits.map(d => ({ icon: 'bank', name: `Lokata · ${d.bankName}`, share: `${formatNumberPl(d.rate * 100, 1)}%/r`, cost: formatZl(d.principal, 0), value: d.principal + d.accrued, pl: d.accrued, sub: `${d.weeksLeft} tyg.` })),
+        ...(playerFund?.ppp || []).map(st => ({ icon: 'umowa', name: `PPP · ${st.name}`, share: `${formatNumberPl(st.rate * 100, 1)}%/r`, cost: formatZl(st.principal, 0), value: st.principal, pl: 0, sub: `${st.weeksLeft} tyg.`, note: st.unpaid > 0 ? '<span class="loss">zaległe odsetki</span>' : '' })),
+        ...projectBonds.map(b => ({ icon: 'raport', name: `Obligacje projektu · ${b.name}`, share: `${formatNumberPl(PROJECT_BOND_RATE * 100, 0)}%/r`, cost: formatZl(b.principal, 0), value: b.principal, pl: 0, sub: `odsetki ${formatZl(b.interestPaid || 0, 0)}` }))
+    ]);
+    const kinds = {};
+    for (const bond of allBonds.filter(b => b.ownerId === 'player' && !b.isTBill)) {
+        const key = `${bond.issuerName}_${bond.type}`, g = kinds[key] || (kinds[key] = { icon: 'raport', name: bond.issuerName, type: bond.type, rate: bond.interestRate, count: 0, value: 0, paid: 0, bad: 0, next: Infinity });
+        g.count++; g.value += getBondValue(bond); g.paid += bond.purchasePrice || bond.faceValue || 0; g.next = Math.min(g.next, Number(bond.remainingGameMs) || 0);
+        if (bond.defaulted) g.bad++;
     }
+    add('Obligacje', Object.values(kinds).map(g => ({ ...g, share: `${formatNumberPl(g.rate * 100, 1)}%/r`, cost: formatZl(g.paid, 0), pl: g.value - g.paid, sub: `${g.type} · ${g.count} szt. · zapada za ~${Math.ceil(g.next / 60000)} min gry`, note: g.bad ? `<span class="loss">${uiIcon('alert', 12)} niewypłacalny</span>` : '' })));
+    const tBills = allBonds.filter(b => b.ownerId === 'player' && b.isTBill), bills = sumPositions(tBills.map(b => ({ v: getBondValue(b) })), 'v'), billsCost = sumPositions(tBills.map(b => ({ v: b.purchasePrice || b.faceValue || 0 })), 'v');
+    add('Bony skarbowe', tBills.length ? [{ icon: 'raport', name: `Bony skarbowe · ${tBills.length} szt.`, share: '—', cost: formatZl(billsCost, 0), value: bills, pl: bills - billsCost }] : []);
+    // 0.14.1 R4: dwie pozycje puli, zgodne z NAV (niezainwestowane nominalnie, wkłady w żyjące startupy po koszcie)
+    const free = Number(investmentPool?.contributors?.player) || 0, invested = getPoolInvestedInStartups('player');
+    add('Pula inwestycyjna', [
+        free > 0 && { icon: 'pula', name: 'Niezainwestowane', share: '—', cost: formatZl(free, 0), value: free, pl: 0, sub: 'do wycofania (opłata 2%)' },
+        invested > 0 && { icon: 'pula', name: 'W startupach', share: '—', cost: formatZl(invested, 0), value: invested, pl: 0, sub: 'po koszcie, do debiutu lub końca startupu' }
+    ].filter(Boolean));
+    return groups;
+}
+function sumPositions(items, key) { return items.reduce((t, i) => t + (Number(i[key]) || 0), 0); }
+function positionResult(pl) { const r = Math.round(pl); return `<span class="${r > 0 ? 'profit' : r < 0 ? 'loss' : ''}">${r > 0 ? '▲ +' : r < 0 ? '▼ ' : '■ '}${formatZl(r, 0)}</span>`; }
+function renderPositionRow(p) {
+    const name = escapeHtml(p.name), sub = [p.symbol, p.shares ? `${formatInt(p.shares)} szt.` : '', p.sub].filter(Boolean).join(' · ');
+    const why = p.block || (p.holding?.lockedShares > 0 ? `zablokowane: ${formatInt(p.holding.lockedShares)} szt.` : '');
+    const acts = p.holding ? `<span class="pa"><button type="button" class="bs" data-close="${escapeHtml(p.symbol)}" aria-label="Zamknij pozycję: ${name}"${p.block ? ' disabled' : ''}>Zamknij</button></span>` : '';
+    return `<tr class="${p.holding ? 'p1' : 'p0'}"><td>${p.icon ? `${uiIcon(p.icon, 14)} ` : ''}${name}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}${p.note ? `<small>${p.note}</small>` : ''}${why ? `<span class="why">${uiIcon('klodka', 12)} ${escapeHtml(why)}</span>` : ''}</td>`
+        + `<td class="n">${p.share}</td><td class="n">${p.cost}</td><td><span class="n">${formatZl(p.value, 0)}</span><small class="n">${positionResult(p.pl)}</small>${acts}</td></tr>`;
+}
+function renderPositionGroups(groups) {
+    const key = s => s.toLowerCase().replace(/[^a-ząćęłńóśźż]+/g, '-');
+    const head = (cls, kind, g, open, controls, icon = '') => `<tr class="${cls}"><td colspan="3"><button type="button" class="gb" data-${kind}="${escapeHtml(g.name)}" aria-expanded="${open}" aria-controls="${controls}">${uiIcon('chevron-right', 14, 'chev')}${icon}${escapeHtml(g.name)} <span class="cnt">${g.items.length}</span></button></td><td><span class="n">${formatZl(sumPositions(g.items, 'value'), 0)}</span><small class="n">${positionResult(sumPositions(g.items, 'pl'))}</small></td></tr>`;
+    return groups.map(g => {
+        const open = positionsUi.groups.has(g.name), id = `pos-${key(g.name)}`;
+        if (!g.sectors) return `<tbody>${head('g1', 'g', g, open, id)}</tbody><tbody id="${id}"${open ? '' : ' hidden'}>${g.items.map(renderPositionRow).join('')}</tbody>`;
+        return `<tbody>${head('g1', 'g', g, open, g.sectors.map(s => `pos-h-${key(s.name)}`).join(' '))}</tbody>` + g.sectors.map(s => {
+            const sOpen = positionsUi.sectors.has(s.name), sid = `pos-s-${key(s.name)}`;
+            return `<tbody id="pos-h-${key(s.name)}"${open ? '' : ' hidden'}>${head('g2', 's', s, sOpen, sid, SECTOR_ICON_PATHS[s.icon] ? sectorIcon(s.icon) : uiIcon(UI_ICON_PATHS[s.icon] ? s.icon : 'firma', 14))}</tbody><tbody id="${sid}"${open && sOpen ? '' : ' hidden'}>${s.items.map(renderPositionRow).join('')}</tbody>`;
+        }).join('');
+    }).join('');
+}
+/** Klik w pozycjach: rozwinięcie grupy albo sektora, „Zamknij”. */
+function onPositionsClick(e) {
+    const b = e.target.closest('[data-g],[data-s],[data-close]');
+    if (!b || b.disabled) return;
+    const { g, s, close } = b.dataset, flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
+    if (close !== undefined) { closePositionInDrawer(close); return; }
+    if (g !== undefined) flip(positionsUi.groups, g); else flip(positionsUi.sectors, s);
+    displayPortfolio();
+}
+/** „Zamknij”: szuflada zlecenia z całą wolną pozycją (bez sprzedaży). */
+function closePositionInDrawer(symbol) {
+    const portfolio = activeTradingAccount === 'private' ? (playerWallet?.portfolio || {}) : playerPortfolio, holding = portfolio[symbol];
+    if (!holding || getPositionBlock(symbol, holding)) return false;
+    const isStock = !holding.assetType || holding.assetType === 'stock';
+    if (isStock) {
+        showStockRow(symbol);
+        if (openStockDrawerSymbol !== symbol || !document.getElementById('drawer-' + symbol)) { closeOpenStockDrawer(); openStockDrawerSymbol = symbol; renderStockDrawer(symbol); }
+    }
+    const input = document.getElementById(isStock ? `dqty-${symbol}` : holding.assetType === 'etf' ? `quantity-${symbol}` : `quantity-index-${symbol}`);
+    if (!input) return false;
+    input.value = holding.shares - (holding.lockedShares || 0);
+    if (isStock) updateDrawerImpact(symbol);
+    input.scrollIntoView?.({ block: 'center' });
+    input.focus({ preventScroll: true });
+    return true;
+}
+/** Pokazuje wiersz spółki na liście: jej rynek, a gdy filtry ją chowają, to także bez filtrów. */
+function showStockRow(symbol) {
+    const row = () => document.querySelector(`#stock-table-body tr[data-symbol="${symbol}"]`), stock = stocks.find(s => s.symbol === symbol);
+    const draw = () => displayStocks(typeof getCurrentInputValues === 'function' ? getCurrentInputValues() : {});
+    if (row() || !stock) return row();
+    selectedMarketOperator = getStockMarket(stock) || 'GPW';
+    draw();
+    if (row()) return row();
+    ownedOnlyFilter = favoritesOnlyFilter = false;
+    currentMarketLevel = 'ALL';
+    document.querySelectorAll('.market-level-tab').forEach(t => { const all = t.dataset.level === 'ALL'; t.classList.toggle('active', all); if (all) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current'); });
+    setSectorFilter({ sector: 'all', type: 'all' });
+    return row();
+}
 
-    body.innerHTML = rows.length ? rows.join('') : renderEmptyState({ icon: 'teczka', colspan: 4, title: `Nie masz jeszcze pozycji${isPrivate ? ' na koncie prywatnym' : ''}.`, text: `Wybierz spółkę z listy i kliknij przycisk handlu.${isPrivate ? '' : ' Zaufanie klientów spada, gdy cały fundusz leży w gotówce.'}`, action: { label: 'Pokaż rynek', onclick: "window.scrollTo({ top: 0, behavior: 'smooth' })" } }); // 0.18.6 O2
+function displayPortfolio() {
+    const table = document.getElementById('my-stocks-list');
+    if (!table) return;
+    const isPrivate = typeof activeTradingAccount !== 'undefined' && activeTradingAccount === 'private';
+    const portfolio = isPrivate ? (playerWallet?.portfolio || {}) : playerPortfolio;
+    const groups = getPositionGroups(isPrivate), positionsValue = sumPositions(groups.flatMap(g => g.items), 'value');
+    const totalPL = sumPositions(groups.find(g => g.name === EQUITY_GROUP)?.items || [], 'pl');
+    const focus = table.contains(document.activeElement) ? document.activeElement : null, attr = focus && ['id', 'data-g', 'data-s', 'data-close'].find(a => focus.hasAttribute(a)), key = attr && focus.getAttribute(attr); // fokus zostaje po przerysowaniu
+    table.querySelectorAll('tbody').forEach(b => b.remove());
+    table.insertAdjacentHTML('beforeend', groups.length ? renderPositionGroups(groups) : `<tbody>${renderEmptyState({ icon: 'teczka', colspan: 4, title: `Nie masz jeszcze pozycji${isPrivate ? ' na koncie prywatnym' : ''}.`, text: `Wybierz spółkę z listy i kliknij przycisk handlu.${isPrivate ? '' : ' Zaufanie klientów spada, gdy cały fundusz leży w gotówce.'}`, action: { label: 'Pokaż rynek', onclick: "window.scrollTo({ top: 0, behavior: 'smooth' })" } })}</tbody>`); // 0.18.6 O2
+    if (!table.dataset.bound) { table.dataset.bound = '1'; table.addEventListener('click', onPositionsClick); }
+    if (attr) table.querySelector(`[${attr}="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 
     // Pasywa
     const liabilities = document.getElementById('my-liabilities-list');
@@ -3049,6 +3093,7 @@ function displayEtfs() {
 
     etfSection.style.display = 'block';
 
+    const typed = Object.fromEntries([...etfTableBody.querySelectorAll('input[id]')].map(i => [i.id, i.value])); // wpisana liczba zostaje po odświeżeniu
     etfTableBody.innerHTML = '';
 
     etfs.forEach(etf => {
@@ -3066,7 +3111,7 @@ function displayEtfs() {
         const quantityInput = document.createElement('input');
         quantityInput.type = 'number';
         quantityInput.min = '1';
-        quantityInput.value = '1';
+        quantityInput.value = typed[`quantity-${etf.symbol}`] || '1';
         quantityInput.classList.add('w-xs');
         quantityInput.id = `quantity-${etf.symbol}`;
         actionsCell.appendChild(quantityInput);
@@ -3101,6 +3146,7 @@ function displayMarketIndexes() {
     }
 
     indexesPanel.style.display = 'block';
+    const typed = Object.fromEntries([...indexesContainer.querySelectorAll('input[id]')].map(i => [i.id, i.value]));
     indexesContainer.innerHTML = '';
 
     const canTradeIndexes = getSkillLevel('indexAnalystLvl1') >= 2;
@@ -3128,7 +3174,7 @@ function displayMarketIndexes() {
             const actionsDiv = document.createElement('div');
             actionsDiv.className = 'index-actions';
             actionsDiv.innerHTML = `
-                <input type="number" min="1" value="1" id="quantity-index-${index.id}">
+                <input type="number" min="1" value="${escapeHtml(typed[`quantity-index-${index.id}`] || '1')}" id="quantity-index-${index.id}" aria-label="Liczba jednostek ${escapeHtml(index.name)}">
                 <button onclick="buyIndex('${index.id}', document.getElementById('quantity-index-${index.id}').valueAsNumber)">Kup</button>
                 <button onclick="sellIndex('${index.id}', document.getElementById('quantity-index-${index.id}').valueAsNumber)">Sprzedaj</button>
             `;
