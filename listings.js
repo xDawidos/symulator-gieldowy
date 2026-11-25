@@ -1,12 +1,11 @@
 // listings.js — 0.15.6 „Giełdy wejścia”: wymogi wejścia i utrzymania na GPW, rynek NewHorizons (NH, państwowy operator)
-// i Włoska Giełda (PRV). Rynki NH i PRV są wpisane w MARKET_OPERATOR_DEFS (finance.js, flaga `entry`), nie mają spółki-operatora,
-// nie liczą się do limitu spółek krajowych (GPW), ale liczą się do łącznego sufitu (LISTING_TOTAL_CAP).
+// (Włoska Giełda usunięta w 0.19.1c). NH jest wpisany w MARKET_OPERATOR_DEFS (finance.js, flaga `entry`), nie ma spółki-operatora,
+// nie liczy się do limitu spółek krajowych (GPW), ale liczy się do łącznego sufitu (LISTING_TOTAL_CAP).
 // Stan spółki (pola opcjonalne, zapis v15): market, marketSinceQ, belowReqQ. Progi z diagnozy plany/raporty/diagnoza_0.15.6.md.
 
 const LISTING_REQUIREMENTS = {
     GPW: { cap: 90000, freeFloat: 0.30, profit: true },
-    NH:  { cap: 24000, freeFloat: 0.20, profit: true, innovativeExempt: true },
-    PRV: { cap: 5000,  freeFloat: 0.10, profit: false }
+    NH:  { cap: 24000, freeFloat: 0.20, profit: true, innovativeExempt: true }
 };
 const LISTING_INNOVATIVE_SECTORS = ['Technologia', 'Medycyna', 'Badania', 'Gaming'];
 const LISTING_MULT_FROM = 100;          // spółek krajowych: do tylu mnożnik wymogów GPW = 1,0
@@ -24,9 +23,9 @@ function getListingRequirementMultiplier() {
     return 1 + (LISTING_MULT_MAX - 1) * Math.max(0, Math.min(1, (domestic - LISTING_MULT_FROM) / (LISTING_MULT_TO - LISTING_MULT_FROM)));
 }
 
-/** Wymogi wejścia na rynek (GPW z mnożnikiem; NH i PRV stałe). */
+/** Wymogi wejścia na rynek (GPW z mnożnikiem; NH stałe). */
 function getListingRequirements(marketId, stock = null) {
-    const base = LISTING_REQUIREMENTS[marketId] || LISTING_REQUIREMENTS.PRV;
+    const base = LISTING_REQUIREMENTS[marketId] || LISTING_REQUIREMENTS.NH;
     const mult = marketId === 'GPW' ? getListingRequirementMultiplier() * (typeof getKnfListingMult === 'function' ? getKnfListingMult(stock) : 1) : 1; // 0.18.7 E0d: × mnożnik KNF
     return { ...base, cap: base.cap * mult, freeFloat: Math.min(0.5, base.freeFloat * mult), mult };
 }
@@ -51,14 +50,14 @@ function getEntryMarketCount(marketId) {
 }
 
 function hasEntryMarketSlot(marketId) {
-    const capacity = marketId === 'NH' ? NH_CAPACITY : marketId === 'PRV' ? Math.max(3, Math.floor(PRV_SHARE_CAP * getTotalCompanyCount())) : Infinity;
+    const capacity = marketId === 'NH' ? NH_CAPACITY : Infinity;
     return getEntryMarketCount(marketId) < capacity && hasFreeTotalListingSlot();
 }
 
 /** 0.16.6 S2: spółka państwowa nie opuszcza GPW (ani zagranicznego przejęcia); spółki miejskie startują na NH i mogą tylko awansować na GPW. */
 function isStateGpwOnly(stock) { return Boolean(stock?.isStateOwned); }
 
-/** Przeniesienie spółki na inny rynek (NH / PRV / GPW) z komunikatem; zwraca true, gdy przeniesiona. */
+/** Przeniesienie spółki na inny rynek (NH / GPW) z komunikatem; zwraca true, gdy przeniesiona. */
 function moveStockToMarket(stock, marketId, reason, priceEffect = 0) {
     const from = getStockMarket(stock);
     if (from === marketId) return false;
@@ -67,7 +66,6 @@ function moveStockToMarket(stock, marketId, reason, priceEffect = 0) {
     stock.marketSinceQ = typeof macro === 'object' ? macro.quarter : 0;
     delete stock.belowReqQ;
     if (marketId === 'NH' && typeof unlockAcademyEntry === 'function' && isStockOwnedByPlayer(stock)) unlockAcademyEntry('rynekGlownyAlternatywny', `${stock.name}: zmiana rynku`);
-    if (marketId === 'PRV' && typeof unlockAcademyEntry === 'function' && isStockOwnedByPlayer(stock)) unlockAcademyEntry('gieldaPrywatna', `${stock.name}: Włoska Giełda`);
     if (priceEffect) applyPriceEffect(stock.symbol, priceEffect, priceEffect > 0 ? 'positive' : 'negative', 'company');
     const text = `🔀 ${stock.name} (${stock.symbol}) przechodzi z ${getMarketLabel(from)} na ${getMarketLabel(marketId)}${reason ? ` — ${reason}` : ''}.`;
     logEvent(text, 'market');
@@ -108,10 +106,9 @@ function processListingMaintenanceQuarterly() {
 
 // --- E2: NewHorizons (państwowy operator) — ryzyko, ograniczenia inwestorów, płynność ---
 // Zmienność ×1,45 (środek widełek planu 1,3–1,6) i szansa upadku ×3 (góra widełek 2–3: spółki NH i tak są selekcją słabszych, a pomiar 20 lat dał ≈ 1,7× upadków GPW z bazy przy ×2,5), ale co kwartał szansa „przełomu” (większy potencjał wzrostu).
-// Ograniczenia: boty wg osobowości, zarządcy botów wg stylu, gracz wg stanowiska (playerAccessLevel). PRV: reguły tej samej tabeli (E3).
+// Ograniczenia: boty wg osobowości, zarządcy botów wg stylu, gracz wg stanowiska (playerAccessLevel).
 const ENTRY_MARKET_RULES = {
-    NH:  { volatility: 1.45, failure: 3, playerAccess: 2, blockedBots: ['calm', 'banker', 'dividend_chaser'], blockedManagers: ['cautious', 'dividend'] },
-    PRV: { volatility: 1.2, failure: 1.5, playerAccess: 3, allowedBots: ['yolo_trader', 'reckless'], allowedManagers: ['aggressive', 'momentum'] }
+    NH:  { volatility: 1.45, failure: 3, playerAccess: 2, blockedBots: ['calm', 'banker', 'dividend_chaser'], blockedManagers: ['cautious', 'dividend'] }
 };
 const NH_BREAKTHROUGH_CHANCE = 0.04;    // co kwartał, dla spółki w dobrej kondycji
 const NH_BREAKTHROUGH_RANGE = [0.15, 0.40];
@@ -132,9 +129,7 @@ function getMarketFailureFactor(stock) {
 }
 
 function isPersonalityAllowed(rules, kind, personality) {
-    const allowed = rules[`allowed${kind}`], blocked = rules[`blocked${kind}`];
-    if (allowed) return allowed.includes(personality);
-    return !(blocked || []).includes(personality);
+    return !(rules[`blocked${kind}`] || []).includes(personality);
 }
 
 /** Czy bot (osobowość ai.personality) może kupować akcje tej spółki. */
@@ -149,7 +144,7 @@ function canManagerInvestIn(manager, stock) {
     return !rules || isPersonalityAllowed(rules, 'Managers', manager?.personality);
 }
 
-/** Czy gracz ma stanowisko dające dostęp do rynku spółki (NH od poziomu 2, Włoska Giełda od 3). */
+/** Czy gracz ma stanowisko dające dostęp do rynku spółki (NH od poziomu 2). */
 function canPlayerTradeMarket(stock) {
     const rules = getEntryRules(stock);
     return !rules || playerAccessLevel >= rules.playerAccess;
@@ -171,21 +166,13 @@ function processNewHorizonsQuarterly() {
     return supported;
 }
 
-// --- E3: ścieżka startupu i Włoska Giełda ---
-// Debiut: kapitalizacja ≥ wymóg GPW → GPW (gdy brak miejsca: czeka w inkubatorze); ≥ wymóg NH → NH; poniżej → Włoska Giełda.
-// NH → po NH_PROMOTE_MIN_AGE kw.: awans na ${getMarketLabel('GPW')} (spełnia wymogi), a słabe spółki: Włoska Giełda albo firma prywatna (wykup).
-// Włoska Giełda: szansa startu oszustwa ×5 względem GPW (kwartalnie), wykrycie później (4–10 kw.), mocniejszy spadek po ujawnieniu,
-// upadek ×1,5 (ENTRY_MARKET_RULES), pojemność ≤ 10% spółek, gracz najwyżej 20% wartości funduszu.
+// --- E3: ścieżka startupu ---
+// Debiut: kapitalizacja ≥ wymóg GPW → GPW (gdy brak miejsca: czeka w inkubatorze); ≥ wymóg NH → NH; poniżej czeka w inkubatorze.
+// NH → po NH_PROMOTE_MIN_AGE kw.: awans na GPW (spełnia wymogi), a słabe spółki wychodzą z giełdy jako firmy prywatne (wykup).
 const LISTING_RULES = { debutRouting: true };   // testy starsze od 0.15.6 wyłączają w resetWorld (debiut zawsze na GPW)
-const PRV_SHARE_CAP = 0.10;
-const PRV_FRAUD_FACTOR = 5;
-const PRV_DETECTION_RANGE = [4, 10];
-const PRV_REVEAL_PENALTY = 0.15;
-const PRV_PLAYER_LIMIT = 0.20;
 const NH_PROMOTE_MIN_AGE = 8;           // kwartały na NH przed awansem / rozwidleniem
 const NH_PROMOTE_CHANCE = 0.35;         // co kwartał dla spółki spełniającej wymogi GPW
 const NH_FORK_CHANCE = 0.15;            // co kwartał dla słabej spółki NH
-const NH_FORK_PRIVATE_SHARE = 0.4;      // z rozwidlenia: firma prywatna (wykup); reszta — Włoska Giełda
 
 function isDebutRoutingActive() {
     return LISTING_RULES.debutRouting;
@@ -194,39 +181,27 @@ function isDebutRoutingActive() {
 /** Rynek debiutu startupu o danej kapitalizacji; null = czeka w inkubatorze (brak miejsca). */
 function chooseDebutMarket(cap) {
     if (cap >= getListingRequirements('GPW').cap) return hasFreeListingSlot() ? 'GPW' : null;
-    if (cap >= getListingRequirements('NH').cap) return hasEntryMarketSlot('NH') ? 'NH' : null;
-    return hasEntryMarketSlot('PRV') ? 'PRV' : null;
+    return cap >= getListingRequirements('NH').cap && hasEntryMarketSlot('NH') ? 'NH' : null;
 }
 
-function getMarketFraudFactor(stock) {
-    return getStockMarket(stock) === 'PRV' ? PRV_FRAUD_FACTOR : 1;
+/** Zapis sprzed v29 (0.19.1c Z8): spółki Włoskiej Giełdy przechodzą na NH albo wychodzą z giełdy z rozliczeniem po kursie. */
+function migratePrivateMarket() {
+    const moved = [], left = [];
+    for (const stock of stocks.filter(s => s.market === 'PRV')) {
+        if (stock.isBankrupt || stock.assetType || meetsListingRequirements(stock, 'NH').ok) { stock.market = 'NH'; moved.push(stock.symbol); continue; }
+        left.push(stock.symbol);
+        if (delistWithBuyout(stock, 'wychodzi z giełdy i zostaje firmą prywatną: Włoska Giełda kończy działalność', 0) === null) { delistStockAtPrice(stock, stock.price); purgeSymbolHolders(stock.symbol); }
+    }
+    if (marketOperators) delete marketOperators.PRV;
+    const academy = playerProfile && typeof getAcademy === 'function' ? getAcademy() : null;
+    if (academy) for (const key of ['unlocked', 'quizzes']) if (academy[key]) delete academy[key].gieldaPrywatna;
+    return { moved, left };
 }
 
-function getFraudDetectionRange(stock) {
-    return getStockMarket(stock) === 'PRV' ? PRV_DETECTION_RANGE : [3, 7];
-}
-
-function getMarketRevealPenalty(stock) {
-    return getStockMarket(stock) === 'PRV' ? PRV_REVEAL_PENALTY : 0;
-}
-
-/** Limit gracza na Włoskiej Giełdzie: tekst odmowy albo null. */
-function checkPrivateMarketLimit(stock, value) {
-    if (getStockMarket(stock) !== 'PRV') return null;
-    if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('gieldaPrywatna');
-    const held = Object.entries(playerPortfolio || {}).reduce((sum, [symbol, holding]) => {
-        const other = stocks.find(s => s.symbol === symbol);
-        return sum + (other && getStockMarket(other) === 'PRV' ? (holding.shares || 0) * other.price : 0);
-    }, 0);
-    const nav = typeof getFundAssets === 'function' ? getFundAssets() : 0; // aktywa funduszu (nie NAV na jednostkę)
-    if (!(nav > 0) || held + value <= nav * PRV_PLAYER_LIMIT) return null;
-    return `Włoska Giełda: wysokie ryzyko oszustwa i słaby nadzór — fundusz może tam trzymać najwyżej ${PRV_PLAYER_LIMIT * 100}% wartości (${formatZl(nav * PRV_PLAYER_LIMIT, 0)}).`;
-}
-
-/** E3: co kwartał — spółki NH po 8 kw.: awans na GPW albo (słabe) Włoska Giełda / firma prywatna. */
+/** E3: co kwartał — spółki NH po 8 kw.: awans na GPW albo (słabe) wyjście z giełdy jako firma prywatna. */
 function processNhPathQuarterly() {
     const quarter = typeof macro === 'object' ? macro.quarter : 0;
-    const result = { promoted: 0, toPrivateMarket: 0, wentPrivate: 0 };
+    const result = { promoted: 0, wentPrivate: 0 };
     for (const stock of stocks.slice()) {
         if (getStockMarket(stock) !== 'NH' || !hasListingMoveGuards(stock, true)) continue;
         if (stock.marketSinceQ === undefined) stock.marketSinceQ = quarter;
@@ -237,9 +212,7 @@ function processNhPathQuarterly() {
         }
         const weak = getMarketCapValue(stock) < getListingRequirements('NH').cap * LISTING_RETAIN_FACTOR || (Number(stock.financialHealth) || 0) <= 0;
         if (!weak || Math.random() >= NH_FORK_CHANCE) continue;
-        if (Math.random() >= NH_FORK_PRIVATE_SHARE && hasEntryMarketSlot('PRV')) {
-            if (moveStockToMarket(stock, 'PRV', 'słaba spółka szuka łagodniejszych wymogów (większe ryzyko oszustwa)', -0.03)) result.toPrivateMarket++;
-        } else if (delistWithBuyout(stock, 'wychodzi z giełdy i zostaje firmą prywatną') !== null) result.wentPrivate++;
+        if (delistWithBuyout(stock, 'wychodzi z giełdy i zostaje firmą prywatną') !== null) result.wentPrivate++;
     }
     return result;
 }
@@ -259,7 +232,7 @@ function processMunicipalPromotionQuarterly() {
 
 // --- E6 (0.16.4): minimalna opłata za notowanie, profile giełd prywatnych, zostawanie na NewHorizons ---
 // Każda spółka płaci giełdzie co kwartał: procent kapitalizacji (finance.js), ale nie mniej niż minimum rynku. NH = 0 (państwowy operator, bez opłat).
-const MARKET_MIN_FEE = { GPW: 1000, NH: 0, PRV: 0, other: 100 }; // PRV (Włoska Giełda): bez opłaty — nie ma operatora, a ryzyko oszustw ×5 już ją obciąża
+const MARKET_MIN_FEE = { GPW: 1000, NH: 0, other: 100 };
 const MARKET_PROFILE_CHANCE = 0.6;      // giełda internetowa dostaje profil z tą szansą (reszta przyjmuje każdą spółkę)
 const NH_STAY_CHANCE = 0.4;             // część spółek NH nie chce na GPW (stała cecha spółki, losowana raz)
 const NH_PROMOTE_FEE_MULT = 4;          // awans na GPW: zysk kwartalny i gotówka ≥ 4 × minimalna opłata GPW
@@ -514,8 +487,7 @@ function processMediaDaughtersQuarterly() {
 
 // --- E7: widoki (komponenty 0.14.5: bank-card, bank-grid, list-plain; ryzyko zawsze słowem, nie samym kolorem; bez nowych okien) ---
 const ENTRY_MARKET_NOTES = {
-    NH: 'Rynek wejścia (państwowy operator) — ryzyko podwyższone',
-    PRV: 'Rynek wejścia — ryzyko oszustwa bardzo wysokie, słaby nadzór'
+    NH: 'Rynek wejścia (państwowy operator) — ryzyko podwyższone'
 };
 
 function getEntryMarketNote(id) {
@@ -526,7 +498,6 @@ function getEntryMarketNote(id) {
 function getMarketBadgeText(stock) {
     const id = getStockMarket(stock);
     if (id === 'NH') return stock.assetType === 'Municipal' ? 'rynek NH' : 'rynek NH · ryzyko podwyższone';
-    if (id === 'PRV') return 'Włoska Giełda · ryzyko oszustwa';
     return `członek rynku ${getMarketLabel(id)}`;
 }
 
@@ -546,18 +517,17 @@ function renderAntitrustInterventions() {
 
 /** Zakładka „Rynki”: ścieżka spółki, wymogi wejścia i ryzyko każdego rynku (karty bank-card). */
 function renderListingPathPanel() {
-    const gpw = getListingRequirements('GPW'), nh = getListingRequirements('NH'), prv = getListingRequirements('PRV');
+    const gpw = getListingRequirements('GPW'), nh = getListingRequirements('NH');
     const money = v => formatZl(v, 0), pct = v => `${Math.round(v * 100)}%`;
     const card = (icon, title, type, rows, note) => `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon(icon, 20)}</span><div><h4>${escapeHtml(title)}</h4><span class="bank-card-type">${escapeHtml(type)}</span></div></header>
         <dl class="bank-card-rates">${rows.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join("")}</dl><p class="text-sm">${escapeHtml(note)}</p></article>`;
     const profit = (req, exempt) => req.profit ? (exempt ? 'zysk (bez wymogu dla spółek innowacyjnych)' : 'dodatni zysk') : 'brak wymogu';
     return `<h4 class="mt-3">Ścieżka spółki i wymogi wejścia</h4>
         <ol class="list-plain text-sm"><li>Start-up w inkubatorze (pula) → debiut: kapitalizacja co najmniej ${money(gpw.cap)} → <strong>główny parkiet ${getMarketLabel('GPW')}</strong>; mniej, ale co najmniej ${money(nh.cap)} → <strong>NewHorizons</strong>.</li>
-        <li>Z NewHorizons po ${NH_PROMOTE_MIN_AGE} kw.: awans na GPW (spełnia wymogi), a słaba spółka — <strong>Włoska Giełda</strong> albo wyjście z giełdy jako firma prywatna.</li>
+        <li>Z NewHorizons po ${NH_PROMOTE_MIN_AGE} kw.: awans na GPW (spełnia wymogi), a słaba spółka wychodzi z giełdy jako firma prywatna.</li>
         <li>GPW: spółka poniżej ${pct(LISTING_RETAIN_FACTOR)} wymogu kapitalizacji przez ${LISTING_BELOW_QUARTERS} kw. schodzi na NewHorizons zamiast upadać.</li></ol>
         <div class="bank-grid">${card("rynek", "GPW", "główny parkiet", [["Kapitalizacja", "≥ " + money(gpw.cap)], ["Wolny obrót", "≥ " + pct(gpw.freeFloat)], ["Zysk", profit(gpw)], ["Mnożnik wymogów", "×" + gpw.mult.toFixed(2)]], "Wymogi rosną, gdy rynek jest zatłoczony: ×1,0 do 100 spółek krajowych, ×1,5 przy 125. Ryzyko: standardowe.")}
-        ${card("rakieta", "NewHorizons", "rynek wejścia, państwowy operator", [["Kapitalizacja", "≥ " + money(nh.cap)], ["Wolny obrót", "≥ " + pct(nh.freeFloat)], ["Zysk", profit(nh, true)], ["Spółek", String(getEntryMarketCount("NH")) + "/" + NH_CAPACITY]], "Ryzyko podwyższone: zmienność ×" + ENTRY_MARKET_RULES.NH.volatility + ", upadki ×" + ENTRY_MARKET_RULES.NH.failure + ", ale zdarzają się przełomy. Nie inwestują tu ostrożne boty i fundusze; płynność podtrzymuje państwo.")}
-        ${card("alert", "Włoska Giełda", "rynek wejścia, ryzyko oszustwa bardzo wysokie", [["Kapitalizacja", "≥ " + money(prv.cap)], ["Wolny obrót", "≥ " + pct(prv.freeFloat)], ["Zysk", profit(prv)], ["Spółek", String(getEntryMarketCount("PRV"))]], "Oszustwa ok. " + PRV_FRAUD_FACTOR + "× częstsze niż na GPW, wykrywane później (" + PRV_DETECTION_RANGE.join("–") + " kw.). Fundusz może tu trzymać najwyżej " + Math.round(PRV_PLAYER_LIMIT * 100) + "% wartości.")}</div>`;
+        ${card("rakieta", "NewHorizons", "rynek wejścia, państwowy operator", [["Kapitalizacja", "≥ " + money(nh.cap)], ["Wolny obrót", "≥ " + pct(nh.freeFloat)], ["Zysk", profit(nh, true)], ["Spółek", String(getEntryMarketCount("NH")) + "/" + NH_CAPACITY]], "Ryzyko podwyższone: zmienność ×" + ENTRY_MARKET_RULES.NH.volatility + ", upadki ×" + ENTRY_MARKET_RULES.NH.failure + ", ale zdarzają się przełomy. Nie inwestują tu ostrożne boty i fundusze; płynność podtrzymuje państwo.")}</div>`;
 }
 
 /** Jeden kwartalny punkt wejścia modułu (main.js). */

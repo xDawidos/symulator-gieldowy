@@ -1762,7 +1762,7 @@ function restoreEtfs(saved) {
 // GPW to główny operator: notowana spółka, na której są wszystkie dotychczasowe spółki. XTD i PLU5
 // rodzą się jako startupy — bardzo drogie, rozwijają się powoli, ale mogą nagle zyskać sponsora, który
 // wchodzi na giełdę jako „członek rynku XTD”. Gdy operator zadebiutuje, na jego rynek wchodzi 5–10
-// nowych spółek z istniejących sektorów. Euronext jest widoczny, ale nieaktywny.
+// nowych spółek z istniejących sektorów. Eurograd (klucz EURONEXT) jest nieaktywny.
 // Operatorzy pobierają prowizję od transakcji na swoim rynku i opłatę za notowanie, inwestują w swoje
 // spółki członkowskie i podpisują umowy na wyłączność. Zamknięcie operatora usuwa jego spółki z widoku
 // gracza — posiadacze akcji są rozliczani po ostatniej cenie.
@@ -1771,10 +1771,9 @@ const MARKET_OPERATOR_DEFS = {
     GPW:      { name: 'Giełda Papierów Wartościowych', short: 'GPW', commission: 0.003, color: '#1f6feb', main: true },
     XTD:      { name: 'XTD Markets', short: 'XTD', commission: 0.002, color: '#8957e5' },
     PLU5:     { name: 'PLU5 Exchange', short: 'PLU5', commission: 0.0015, color: '#d29922' },
-    EURONEXT: { name: 'Euronext', short: 'Euronext', commission: 0.0025, color: '#3fb950', dormantForever: true },
-    // 0.15.6: rynki wejścia bez spółki-operatora (listings.js): NewHorizons (państwowy operator, młode i ryzykowne spółki) i Włoska Giełda
-    NH:       { name: 'NewHorizons', short: 'NH', commission: 0, color: '#2dd4bf', entry: true },
-    PRV:      { name: 'Włoska Giełda', short: 'PRV', commission: 0, color: '#94a3b8', entry: true }
+    EURONEXT: { name: 'Eurograd Markets', short: 'Eurograd', commission: 0.0025, color: '#3fb950', dormantForever: true },
+    // 0.15.6: rynek wejścia bez spółki-operatora (listings.js): NewHorizons (państwowy operator, młode i ryzykowne spółki)
+    NH:       { name: 'NewHorizons', short: 'NH', commission: 0, color: '#2dd4bf', entry: true }
 };
 const OPERATOR_STARTUP_GOAL = [300000, 600000];  // bardzo drogie startupy
 const OPERATOR_STARTUP_SLOWDOWN = 0.25;         // rozwój 4× wolniej niż zwykły startup
@@ -1822,7 +1821,7 @@ const INTERNET_MARKET_POOL = [
     { short: 'KLIK', name: 'KlikMarket', color: '#ec4899' }, { short: 'CHMR', name: 'Chmura Kapitału', color: '#22c55e' }
 ];
 
-/** Definicja rynku: stała (GPW, XTD, PLU5, Euronext) albo zapisana przy rynku powstałym w trakcie gry. */
+/** Definicja rynku: stała (GPW, XTD, PLU5, Eurograd) albo zapisana przy rynku powstałym w trakcie gry. */
 /** 0.16.12 D4: giełda macierzysta (wewnętrzny klucz 'GPW') pod nazwą z danych kraju startowego: DAX/WSE/PX…; przy PL bez zmian. */
 function getHomeMarketDef() {
     const base = MARKET_OPERATOR_DEFS.GPW, country = typeof getStartCountry === 'function' ? getStartCountry() : 'PL', op = typeof COUNTRY_DEFS === 'object' ? COUNTRY_DEFS[country]?.operator : null;
@@ -1839,7 +1838,7 @@ function isInternetMarket(id) {
     return Boolean(def && !def.main && !def.dormantForever && !def.entry);
 }
 
-/** 0.15.6: rynek wejścia (NH, Włoska Giełda) — bez operatora, poza limitem spółek krajowych. */
+/** 0.15.6: rynek wejścia (NH) — bez operatora, poza limitem spółek krajowych. */
 function isEntryMarket(id) {
     return Boolean(getMarketDef(id)?.entry);
 }
@@ -2306,7 +2305,7 @@ function renderMarketsPanel() {
             <dl class="bank-card-rates">
                 <div><dt>Prowizja</dt><dd>${formatNumberPl((def.commission * 100), 2)}%</dd></div>
                 <div><dt>Spółki</dt><dd>${operator.members}</dd></div>
-                ${typeof getMarketMinFee === 'function' ? `<div><dt>Opłata minimalna</dt><dd>${getMarketMinFee(operator.id) > 0 ? `${formatZl(getMarketMinFee(operator.id), 0)} / kw.` : operator.id === 'PRV' ? 'brak (nie ma operatora; ryzyko oszustw ×5 już ją obciąża)' : 'brak'}</dd></div>` : ''}
+                ${typeof getMarketMinFee === 'function' ? `<div><dt>Opłata minimalna</dt><dd>${getMarketMinFee(operator.id) > 0 ? `${formatZl(getMarketMinFee(operator.id), 0)} / kw.` : 'brak'}</dd></div>` : ''}
                 ${typeof describeMarketProfile === 'function' && isInternetMarket(operator.id) ? `<div><dt>Profil giełdy</dt><dd>${escapeHtml(describeMarketProfile(operator.id))}</dd></div>` : ''}
             </dl>
             ${startup ? `<p class="text-sm">Finansowanie startupu: ${formatZl(startup.currentFunding, 0)} / ${formatZl(startup.fundingGoal, 0)} · sponsorzy: ${operator.sponsors.length}</p>` : ''}

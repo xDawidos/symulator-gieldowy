@@ -30,8 +30,9 @@ const LEGACY_SAVE_KEYS = ['gra_inwestycyjna_dawid_save_v2', 'gra_inwestycyjna_da
 // zatrudnienie według giełdy, polityka według cech prezesa, związki tylko w spółkach państwowych (30%).
 // v16: waluty i kantor (kursy, gotówka w walutach), kwity depozytowe GDR. Zapis v15 migruje: kursy startowe, bez walut i GDR.
 // v28 (0.19.1b): society.classTarget, society.income, history.classes/gini (B1); society.health, society.science (B2); society.ministries.health/science (B3). Zapis v27: cel = start, indeksy z czynników poziomu życia, poziomy ministerstw z udziału programów.
-const SAVE_FORMAT_VERSION = 28; // 0.19.1a: macro.election.parties, dropWatch, donations według id (A1); kolejne części dopisują: society.ministries (A2, A10), laws.emissionTrading i society.ets (A3, A11), sectorPolicies, playerProfile.lobby (A5), playerProfile.nepotism (A6), stock.shady (A12), countryState[id].pol (A8); v26 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
-const SUPPORTED_SAVE_VERSIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];
+// v29 (0.19.1c): playerPortfolio/playerWallet.portfolio[].sl, tp (Z3); exchangeLinks.intl.name/short, communityName/communityShort/communityQ, countryState[id].linkQ (Z5); bez Włoskiej Giełdy (Z8). Zapis v28: nazwy giełd wspólnych i kwartały połączeń dopisane raz, spółki PRV na NH albo poza giełdę.
+const SAVE_FORMAT_VERSION = 29; // 0.19.1a: macro.election.parties, dropWatch, donations według id (A1); kolejne części dopisują: society.ministries (A2, A10), laws.emissionTrading i society.ets (A3, A11), sectorPolicies, playerProfile.lobby (A5), playerProfile.nepotism (A6), stock.shady (A12), countryState[id].pol (A8); v26 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
+const SUPPORTED_SAVE_VERSIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29];
 
 let lastSaveReport = null;
 let saveDisabledUntilReload = false;
@@ -851,6 +852,7 @@ function applySaveSnapshot(snapshot) {
     try { reconciled = reconcileSharesHeld(); } finally { ghostTrimSource = 'game'; } // audyt A1: akcje w obrocie = suma posiadaczy
     if (reconciled) report.warnings.push(`Uzgodniono akcje w obrocie w ${reconciled} spółkach (audyt A1).`);
 
+    { const prv = migratePrivateMarket(); if (prv.moved.length + prv.left.length) report.warnings.push(`Włoska Giełda kończy działalność (migracja v29): ${prv.moved.length} spółek przechodzi na NewHorizons, ${prv.left.length} wychodzi z giełdy z rozliczeniem po kursie.`); } // 0.19.1c Z8
     restoreIndexLevels(snapshot.indexes); // 0.17.1: po funduszu i spółkach (stary zapis bierze poziom z tygodni okresu funduszu)
     syncGameChartClock(); // 0.15.4 P2: zegar osi wykresów nie cofa się za zapisane punkty
     report.ok = true;

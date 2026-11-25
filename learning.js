@@ -2143,16 +2143,6 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Dlaczego wymogi GPW rosną, gdy spółek jest dużo?', a: ['by ograniczyć zatłoczenie i wpuszczać tylko mocniejsze spółki', 'bo rośnie prowizja', 'bez powodu'], c: 0 }
         ]
     },
-    gieldaPrywatna: {
-        title: 'Włoska Giełda i ryzyko oszustwa', get icon() { return academyIcon('alert'); },
-        text: 'Włoska Giełda ma najłagodniejsze wymogi i najsłabszy nadzór. Dlatego przyciąga spółki, które nie dostałyby się gdzie indziej — także takie, które ukrywają problemy. W grze oszustwa księgowe zdarzają się tam ok. 5 razy częściej niż na GPW i są wykrywane później, a ujawnienie boli mocniej: odpis, spadek kursu i zmiana zarządu. Zasada ostrożności: mała pozycja, dywersyfikacja, audyt przed większym zakupem. Fundusz może mieć na Włoskiej Giełdzie najwyżej 20% swojej wartości.',
-        example: () => { const p = stocks.filter(s => getStockMarket(s) === 'PRV' && !s.isBankrupt); return p.length ? `Na Włoskiej Giełdzie notowanych jest ${p.length} spółek; trwających oszustw: ${p.filter(s => s.fraud).length} (widoczne dopiero po audycie lub ujawnieniu).` : 'Na Włoskiej Giełdzie nie ma jeszcze żadnej spółki — trafiają tu słabe spółki z NewHorizons.'; },
-        quiz: [
-            { q: 'Jak często oszustwa zdarzają się na Włoskiej Giełdzie względem GPW?', a: ['ok. 5 razy częściej', 'tak samo często', 'rzadziej'], c: 0 },
-            { q: 'Jak ograniczyć ryzyko na Włoskiej Giełdzie?', a: ['mała pozycja, dywersyfikacja i audyt', 'jedna duża pozycja', 'kupować na kredyt'], c: 0 },
-            { q: 'Co grozi spółce po ujawnieniu oszustwa?', a: ['odpis, spadek kursu i zmiana zarządu', 'premia od nadzoru', 'nic'], c: 0 }
-        ]
-    },
     antymonopol: {
         title: 'Urząd antymonopolowy', get icon() { return academyIcon('waga'); },
         text: 'Urząd antymonopolowy pilnuje, by żadna firma nie zdominowała rynku. Patrzy na udział spółki w przychodach sektora (gdy szybko rośnie), w przetargach i w kapitalizacji całego rynku. Im wyższy poziom urzędu (rozwijany wydatkami państwa), tym niższe progi interwencji. Najpierw jest kara (kilka procent rocznych przychodów), potem nakaz podziału (wydzielenie segmentu: akcjonariusze dostają akcje nowej spółki, więc wartość się nie traci) albo zakaz przejęć. Urząd może też zablokować fuzję, która dałaby zbyt duży udział w rynku.',

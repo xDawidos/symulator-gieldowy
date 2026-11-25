@@ -6188,7 +6188,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 28, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -11806,15 +11806,15 @@ function world156(count, cap = 1_000_000) {
 }
 
 group('0.15.6 E1: wymogi wejścia na GPW, zejście na NewHorizons', () => {
-    test('E1: rynki NH i PRV są aktywne, bez operatora, nie są rynkami internetowymi i nie liczą się do spółek krajowych', () => {
+    test('E1: rynek NH jest aktywny, bez operatora, nie jest rynkiem internetowym i nie liczy się do spółek krajowych', () => {
         const list = world156(5);
         ensureMarketOperators();
-        for (const id of ['NH', 'PRV']) {
+        for (const id of ['NH']) {
             assertEq(marketOperators[id].status, 'active', `${id} aktywny`);
             assert(!isInternetMarket(id) && isEntryMarket(id), `${id}: rynek wejścia, nie internetowy`);
         }
-        list[0].market = 'NH'; list[1].market = 'PRV';
-        assertEq(getListedCompanyCount(), 3, 'NH i PRV poza limitem spółek krajowych');
+        list[0].market = 'NH'; list[1].market = 'NH';
+        assertEq(getListedCompanyCount(), 3, 'NH poza limitem spółek krajowych');
         assertEq(getTotalCompanyCount(), 5, 'ale w łącznym sufitcie');
         processMarketsQuarterly();
         assertEq(marketOperators.NH.status, 'active', 'kwartał nie zamyka rynku bez operatora');
@@ -11973,7 +11973,7 @@ group('0.15.6 E2: NewHorizons (ryzyko, ograniczenia inwestorów, płynność)', 
     });
 });
 
-group('0.15.6 E3: ścieżka startupu, awans z NewHorizons, Włoska Giełda', () => {
+group('0.15.6 E3: ścieżka startupu, awans z NewHorizons', () => {
     const debut = (worldCount, fundingGoal, mult = 1) => {
         world156(worldCount, 1_000_000);
         const startup = generateNewStartup();
@@ -11984,16 +11984,13 @@ group('0.15.6 E3: ścieżka startupu, awans z NewHorizons, Włoska Giełda', () 
         return startup;
     };
 
-    test('E3: debiut startupu wg kapitalizacji — duży na GPW, średni na NH, mały na Włoską Giełdę', () => {
+    test('E3: debiut startupu wg kapitalizacji — duży na GPW, średni na NH, mały czeka w inkubatorze (0.19.1c Z8)', () => {
         const big = debut(5, 3_000_000);
         assert(!big.assetType && getStockMarket(big) === 'GPW', 'duży debiutuje na GPW');
         const mid = debut(5, 40_000);
         assert(!mid.assetType && getStockMarket(mid) === 'NH' && mid.marketSinceQ !== undefined, `średni na NH (${getStockMarket(mid)}, kap. ${getMarketCapValue(mid)})`);
         assertEq(getListedCompanyCount(), 5, 'NH nie zajmuje miejsc na GPW');
-        world156(5); // minimalny debiut to 1000 akcji po 25–50 zł, więc Włoska Giełda to głównie ścieżka z NH; wybór rynku dla bardzo małej kapitalizacji:
-        assertEq(chooseDebutMarket(10_000), 'PRV', 'poniżej wymogu NH → Włoska Giełda');
-        const saved = hasEntryMarketSlot; hasEntryMarketSlot = () => false;
-        try { assertEq(chooseDebutMarket(10_000), null, 'Włoska Giełda pełna → czeka'); } finally { hasEntryMarketSlot = saved; }
+        world156(5); assertEq(chooseDebutMarket(10_000), null, 'poniżej wymogu NH czeka');
     });
 
     test('E3: kwalifikujący się na GPW czeka w inkubatorze, gdy GPW pełny; NH pełny blokuje debiut na NH', () => {
@@ -12025,53 +12022,15 @@ group('0.15.6 E3: ścieżka startupu, awans z NewHorizons, Włoska Giełda', () 
         assertEq(getListedCompanyCount(), 4, 'awansowana wraca do spółek krajowych (3 pozostałe GPW + 1)');
     });
 
-    test('E3: słaba spółka NH po 8 kw. — Włoska Giełda albo firma prywatna (wykup), bez ujemnej gotówki i duchów', () => {
+    test('E3: słaba spółka NH po 8 kw. wychodzi z giełdy jako firma prywatna (wykup; 0.19.1c Z8: bez Włoskiej Giełdy), bez ujemnej gotówki i duchów', () => {
         const list = world156(24, 1_000_000);
         const weak = list.slice(0, 20);
         weak.forEach((s, i) => { s.market = 'NH'; s.marketSinceQ = macro.quarter - 10; s.financialHealth = -1; s.price = 1; s.sharesHeld = 100; aiCompetitors[0].portfolio[s.symbol] = { shares: 100, avgPrice: 1 }; });
-        let toPrv = 0, wentPrivate = 0;
-        for (let q = 0; q < 60; q++) { const r = processNhPathQuarterly(); toPrv += r.toPrivateMarket; wentPrivate += r.wentPrivate; }
-        assert(toPrv >= 1 && wentPrivate >= 1, `oba kierunki zdarzają się (PRV ${toPrv}, prywatne ${wentPrivate})`);
-        assert(getEntryMarketCount('PRV') <= Math.max(3, Math.floor(PRV_SHARE_CAP * 24)), 'pojemność Włoskiej Giełdy ≤ 10% spółek (min. 3)');
+        let wentPrivate = 0;
+        for (let q = 0; q < 60; q++) { const r = processNhPathQuarterly(); wentPrivate += r.wentPrivate; }
+        assert(wentPrivate >= 1, `wyjścia z giełdy: ${wentPrivate}`);
         for (const s of weak) if (!stocks.includes(s)) assert(!aiCompetitors[0].portfolio[s.symbol], `bez ducha posiadacza ${s.symbol}`);
         assert(stocks.every(s => !(s.cash < 0)) && governmentTreasury >= 0 && checkWorldInvariants().length === 0, 'gotówka, skarb i niezmienniki');
-    });
-
-    test('E3: oszustwa na Włoskiej Giełdzie ok. 5× częstsze niż na GPW, wykrycie później', () => {
-        const list = world156(60, 1_000_000);
-        list.forEach(s => { s.fundamentals = s.fundamentals || {}; });
-        list.slice(30).forEach(s => { s.market = 'PRV'; });
-        assertEq(getMarketFraudFactor(list[0]), 1, 'GPW ×1'); assertEq(getMarketFraudFactor(list[40]), 5, 'PRV ×5');
-        assert(getFraudDetectionRange(list[40])[1] > getFraudDetectionRange(list[0])[1], 'wykrycie PRV później');
-        let gpw = 0, prv = 0;
-        for (let q = 0; q < 400; q++) {
-            list.forEach(s => { s.fraud = null; });
-            // na kwartał: dokładnie ta sama pętla co w grze, ale bez limitu 5% (liczymy starty)
-            const saved = FRAUD_MAX_SHARE;
-            processAccountingQuarterly();
-            list.forEach((s, i) => { if (s.fraud) { if (i < 30) gpw++; else prv++; } });
-        }
-        assert(gpw >= 5 && prv >= 3 * gpw, `PRV wyraźnie częściej (GPW ${gpw}, PRV ${prv})`);
-    });
-
-    test('E3: ujawnienie oszustwa na PRV mocniej obniża kurs; wykrycie przez audytora w czasie jak dla spółki GPW', () => {
-        const [a, b] = world156(2, 1_000_000); b.market = 'PRV';
-        for (const s of [a, b]) { s.fraud = { start: 0, correctAt: 1, total: 0 }; s.price = 100; }
-        revealFraud(a, 'audytor'); revealFraud(b, 'audytor');
-        assert(b.price < a.price, `kurs PRV niższy po ujawnieniu (${b.price} vs ${a.price})`);
-        assertEq(a.fraud, null, 'ujawnione'); assertEq(b.fraud, null, 'ujawnione');
-    });
-
-    test('E3: gracz może mieć na Włoskiej Giełdzie najwyżej 20% wartości funduszu', () => {
-        const [a, b] = world156(2, 1_000_000); b.market = 'PRV'; playerCash = 100_000;
-        const nav = getFundAssets();
-        assert(nav > 0, 'fundusz ma wartość');
-        assertEq(checkPrivateMarketLimit(a, nav), null, 'GPW bez limitu');
-        assertEq(checkPrivateMarketLimit(b, nav * 0.1), null, '10% w limicie');
-        assert(/20%/.test(checkPrivateMarketLimit(b, nav * 0.3) || ''), '30% ponad limitem — komunikat z limitem');
-        playerPortfolio[b.symbol] = { shares: Math.floor(nav * 0.15 / b.price), avgPrice: b.price, assetType: 'stock' };
-        const nav2 = getFundAssets();
-        assert(checkPrivateMarketLimit(b, nav2 * 0.1) !== null, 'istniejąca pozycja wlicza się do limitu');
     });
 
     test('E3: migracja — istniejące spółki bez pola rynku zostają na GPW; zapis zachowuje rynek i znacznik wieku', () => {
@@ -12335,31 +12294,30 @@ group('0.15.6 E6: media-córka jako gazeta matki', () => {
 });
 
 group('0.15.6 E7: interfejs i Akademia', () => {
-    test('E7: panel Rynki — ścieżka spółki, wymogi i ryzyko słowem (NH, Włoska Giełda) tylko w debugu (0.19.1c Z7), bez kursu operatora', () => {
-        const list = world156(3); list[0].market = 'NH'; list[1].market = 'PRV';
+    test('E7: panel Rynki — ścieżka spółki, wymogi i ryzyko słowem (NH) tylko w debugu (0.19.1c Z7), bez kursu operatora', () => {
+        const list = world156(3); list[0].market = 'NH';
         ensureMarketOperators();
         const debug = isDebugMode; let html; try { isDebugMode = () => false; html = renderMarketsPanel(); assert(!html.includes('Ścieżka spółki') && !/Kurs operatora|Prowizje łącznie/.test(html), 'zwykła gra'); isDebugMode = () => true; html = renderMarketsPanel(); } finally { isDebugMode = debug; }
-        for (const word of ['Ścieżka spółki i wymogi wejścia', 'NewHorizons', 'Włoska Giełda', 'ryzyko oszustwa', 'Ryzyko podwyższone', 'najwyżej 20%']) assert(html.includes(word), `panel zawiera „${word}”`);
-        assert(!/Kup koncesję/.test(html), 'rynki wejścia bez koncesji');
+        for (const word of ['Ścieżka spółki i wymogi wejścia', 'NewHorizons', 'Ryzyko podwyższone']) assert(html.includes(word), `panel zawiera „${word}”`);
+        assert(!/Kup koncesję|Włoska Giełda|Euronext/.test(html), 'rynki wejścia bez koncesji, bez Włoskiej Giełdy');
         { const host = document.createElement('div'); host.innerHTML = html; const dots = [...host.querySelectorAll('.live')]; assert(dots.length >= 1 && dots.every(d => /aktywny/.test(d.textContent)), 'kropka ze słowem'); assert(/Połączone rynki/.test(host.textContent)); }
         const op = Object.values(marketOperators).find(o => o.id === 'GPW'), keep = { ...op }; op.symbol = list[2].symbol; op.commissionsTotal = 1284; op.feesTotal = 310; assert(/Prowizje od transakcji<\/dt><dd>1/.test(renderOperatorIncome(list[2], v => String(v))) && /310/.test(renderOperatorIncome(list[2], v => String(v))), 'finanse operatora'); assertEq(renderOperatorIncome(list[1], String), ''); Object.assign(op, keep);
     });
 
     test('E7: znacznik rynku spółki — ryzyko słowem, nie samym kolorem; spółki miejskie bez ostrzeżenia', () => {
-        const [a, b, c] = world156(3); a.market = 'NH'; b.market = 'PRV'; c.market = 'NH'; c.assetType = 'Municipal';
+        const [a, , c] = world156(3); a.market = 'NH'; c.market = 'NH'; c.assetType = 'Municipal';
         assertEq(getMarketBadgeText(a), 'rynek NH · ryzyko podwyższone', 'NH'); assertEq(getMarketBadgeText(c), 'rynek NH', 'miejska na NH');
-        assert(/ryzyko oszustwa/.test(getMarketBadgeText(b)), 'Włoska Giełda: ryzyko oszustwa słowem');
-        assert(renderDividendBadges(a).includes('ryzyko podwyższone') && renderDividendBadges(b).includes('ryzyko oszustwa'), 'plakietka przy spółce niesie ryzyko słowem');
+        assert(renderDividendBadges(a).includes('ryzyko podwyższone'), 'plakietka przy spółce niesie ryzyko słowem');
     });
 
-    test('E7: tabela spółek z wybranym rynkiem NH i PRV renderuje się bez błędów; nagłówek rynku opisuje rynek wejścia zamiast koncesji', () => {
-        const list = world156(4); list[0].market = 'NH'; list[1].market = 'PRV';
+    test('E7: tabela spółek z wybranym rynkiem NH renderuje się bez błędów; nagłówek rynku opisuje rynek wejścia zamiast koncesji', () => {
+        const list = world156(4); list[0].market = 'NH';
         ensureMarketOperators();
         let body = document.getElementById('stock-table-body');
         if (!body) { const table = document.createElement('table'); body = document.createElement('tbody'); body.id = 'stock-table-body'; table.appendChild(body); document.body.appendChild(table); }
         const saved = { market: selectedMarketOperator, level: currentMarketLevel, owned: ownedOnlyFilter };
         try {
-            for (const id of ['NH', 'PRV']) {
+            for (const id of ['NH']) {
                 selectedMarketOperator = id; currentMarketLevel = 'ALL'; ownedOnlyFilter = false;
                 displayStocks();
                 assert(body.querySelectorAll('tr.stock-row').length === 1, `${id}: jedna spółka w tabeli`);
@@ -12379,8 +12337,8 @@ group('0.15.6 E7: interfejs i Akademia', () => {
         } finally { antitrustOffice.level = saved; antitrustLog = log; }
     });
 
-    test('E7: Akademia — trzy nowe hasła z quizem (3 pytania) i działającym przykładem; odblokowują się przy zdarzeniach', () => {
-        for (const id of ['rynekGlownyAlternatywny', 'gieldaPrywatna', 'antymonopol']) {
+    test('E7: Akademia — dwa hasła z quizem (3 pytania) i działającym przykładem; odblokowują się przy zdarzeniach', () => {
+        for (const id of ['rynekGlownyAlternatywny', 'antymonopol']) {
             const e = ACADEMY_ENTRIES[id];
             assert(e && e.title && e.text.length > 100 && e.quiz.length === 3 && e.quiz.every(q => q.a.length === 3 && q.c === 0), `${id}: hasło i quiz`);
             world156(2); assert(typeof e.example() === 'string' && e.example().length > 10, `${id}: przykład`);
@@ -12390,8 +12348,6 @@ group('0.15.6 E7: interfejs i Akademia', () => {
         const academy = getAcademy();
         moveStockToMarket(a, 'NH', 'test');
         assert('rynekGlownyAlternatywny' in academy.unlocked, 'zmiana rynku posiadanej spółki odblokowuje hasło');
-        moveStockToMarket(a, 'PRV', 'test');
-        assert('gieldaPrywatna' in academy.unlocked, 'Włoska Giełda odblokowuje hasło');
     });
 });
 
@@ -12399,7 +12355,7 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
     test('E8: pola 0.15.6 (rynek, wiek rynku, baza udziału, urząd, dziennik) dodają < 0,3% do zapisu', () => {
         const list = world156(100, 1_000_000);
         list.slice(0, 20).forEach(s => { s.market = 'NH'; s.marketSinceQ = 12; });
-        list.slice(20, 25).forEach(s => { s.market = 'PRV'; s.marketSinceQ = 30; });
+        list.slice(20, 25).forEach(s => { s.market = 'NH'; s.marketSinceQ = 30; });
         list.forEach(s => { s.sectorBase = { q: 8, v: 0.123 }; });
         antitrustOffice.level = 3; antitrustLog = Array.from({ length: 5 }, (_, i) => ({ quarter: i, symbol: 'AAA' + i, kind: 'fine', amount: 123456 }));
         try {
@@ -12414,9 +12370,9 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
         } finally { antitrustOffice.level = 0; antitrustLog = []; }
     });
 
-    test('E8: zapis i wczytanie w trakcie interwencji urzędu (obserwacja, kara, zakaz przejęć) i na rynkach NH/PRV zachowują stan', () => {
+    test('E8: zapis i wczytanie w trakcie interwencji urzędu (obserwacja, kara, zakaz przejęć) i na rynku NH zachowują stan', () => {
         const list = world156(6, 1_000_000);
-        list[0].market = 'NH'; list[0].marketSinceQ = 4; list[1].market = 'PRV'; list[1].marketSinceQ = 6; list[1].fraud = { start: 2, correctAt: 9, total: 500 };
+        list[0].market = 'NH'; list[0].marketSinceQ = 4; list[1].market = 'NH'; list[1].marketSinceQ = 6; list[1].fraud = { start: 2, correctAt: 9, total: 500 };
         list[2].antitrust = { watch: 3, stage: 1, clean: 0, fineQ: 5 }; list[2].antitrustBanUntilQ = macro.quarter + 10; list[2].sectorBase = { q: 3, v: 0.4 };
         antitrustOffice.level = 2; antitrustLog = [{ quarter: 5, symbol: list[2].symbol, kind: 'fine', amount: 99 }];
         const raw = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })));
@@ -12425,7 +12381,7 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
         assert(report.ok, `wczytanie: ${(report.errors || []).join('; ')}`);
         const back = sym => stocks.find(s => s.symbol === sym);
         assertEq(getStockMarket(back(list[0].symbol)), 'NH', 'NH po wczytaniu'); assertEq(back(list[0].symbol).marketSinceQ, 4, 'wiek rynku');
-        assertEq(getStockMarket(back(list[1].symbol)), 'PRV', 'PRV po wczytaniu'); assertEq(back(list[1].symbol).fraud.correctAt, 9, 'ukryte oszustwo zachowane');
+        assertEq(getStockMarket(back(list[1].symbol)), 'NH', 'NH po wczytaniu'); assertEq(back(list[1].symbol).fraud.correctAt, 9, 'ukryte oszustwo zachowane');
         const t = back(list[2].symbol);
         assertEq(t.antitrust.stage, 1, 'etap interwencji'); assertEq(t.sectorBase.v, 0.4, 'baza udziału'); assert(isUnderAntitrustBan(t), 'zakaz przejęć trwa');
         assertEq(antitrustOffice.level, 2, 'poziom urzędu'); assertEq(antitrustLog.length, 1, 'dziennik interwencji');
@@ -12457,9 +12413,9 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
         assert(!ai.portfolio[weak.symbol] && ai.cash >= 0, 'bez ducha posiadacza, gotówka nieujemna');
     });
 
-    test('E8: 40 kwartałów symulacji na rynkach NH/PRV z urzędem na poziomie 3 — bez wyjątków, ujemnej gotówki i duchów posiadaczy', () => {
+    test('E8: 40 kwartałów symulacji na rynku NH z urzędem na poziomie 3 — bez wyjątków, ujemnej gotówki i duchów posiadaczy', () => {
         const list = world156(40, 800_000);
-        list.forEach((s, i) => { s.fundamentals = s.fundamentals || {}; if (i % 5 === 0) s.market = 'NH'; if (i % 13 === 0) s.market = 'PRV'; s.marketSinceQ = macro.quarter - (i % 12); });
+        list.forEach((s, i) => { s.fundamentals = s.fundamentals || {}; if (i % 5 === 0) s.market = 'NH'; if (i % 13 === 0) s.market = 'NH'; s.marketSinceQ = macro.quarter - (i % 12); });
         antitrustOffice.level = 3;
         try {
             for (let q = 0; q < 40; q++) { macro.quarter++; processListingsQuarterly(); }
@@ -14310,7 +14266,7 @@ group('0.16.6 Domknięcie', () => {
     test('S2: spółka państwowa nie opuszcza GPW (przeniesienie, wyłączność, zejście na NH, zagraniczne przejęcie); miejska może awansować na GPW', () => {
         fresh();
         const gov = stocks.find(s => s.isStateOwned && !s.assetType) || (() => { const s = mk156('GOV', { price: 100, isStateOwned: true, stateOwnershipPct: 0.6 }); stocks.push(s); return s; })();
-        for (const m of ['NH', 'PRV', 'XTD']) assert(!moveStockToMarket(gov, m, 'test') && getStockMarket(gov) === 'GPW', `odmowa ${m}`);
+        for (const m of ['NH', 'XTD']) assert(!moveStockToMarket(gov, m, 'test') && getStockMarket(gov) === 'GPW', `odmowa ${m}`);
         assert(!getListingMoveTargets(gov).length, 'brak celów przenosin');
         assert(!pickForeignTakeoverTarget() || pickForeignTakeoverTarget() !== gov, 'nie cel przejęcia');
         const city = mk156('MUN', { price: 100, isStateOwned: true, stateOwnershipPct: 0.6, market: 'NH' }); stocks.push(city);
@@ -14569,7 +14525,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 28, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15067,7 +15023,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 28); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 29); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -19208,4 +19164,17 @@ group('0.19.1c Z6 Zakładki Państwa', () => {
     test('Historia działań i Projekty specjalne: wpis z datą, projekty rysują się w Państwie', world(host => {
         host.innerHTML = '<div id="state-projects"></div>'; renderCitySpecialProjects(); assert(host.firstChild.textContent.length > 20, 'projekty'); eventLog = []; logSociety('Test działania'); assertEq(eventLog[0].q, macro.quarter);
     }));
+});
+
+group('0.19.1c Z8 Bez Włoskiej Giełdy (zapis v29)', () => {
+    test('rynek, wymogi i hasło zniknęły; operator EURONEXT ma zmyśloną nazwę', () => {
+        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assert(SUPPORTED_SAVE_VERSIONS.includes(28) && SUPPORTED_SAVE_VERSIONS.includes(29));
+    });
+    test('migracja v28: spółka PRV z wymogami NH przechodzi na NH, słaba wychodzi z giełdy, fundusz i bot dostają kurs, bez duchów', () => {
+        const [good, weak] = world156(3, 1_000_000); for (const s of [good, weak]) { s.quarterlyEarnings = 20_000; s.market = 'PRV'; s.marketSinceQ = 3; } weak.price = 1; weak.cash = 1e6; weak.sharesHeld = 300; governmentTreasury = 1e6;
+        playerPortfolio = { [weak.symbol]: { shares: 200, avgPrice: 5, assetType: 'stock' } }; aiCompetitors[0].portfolio[weak.symbol] = { shares: 100, avgPrice: 5 }; playerCash = 1000;
+        const raw = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 }))); raw.version = 28; raw.marketOperators = { ...(raw.marketOperators || {}), PRV: { id: 'PRV', status: 'active' } };
+        const report = applySaveSnapshot(raw); assert(report.ok, (report.errors || []).join()); assertEq(getStockMarket(stocks.find(s => s.symbol === good.symbol)), 'NH'); assert(!stocks.some(s => s.symbol === weak.symbol), 'poza giełdą'); assertNear(playerCash, 1000 + 200 * 1, 'rozliczenie po kursie', 1e-6); assert(!playerPortfolio[weak.symbol] && !aiCompetitors[0].portfolio[weak.symbol], 'bez duchów'); assert(!marketOperators?.PRV); assert(report.warnings.some(w => /Włoska Giełda/.test(w)), report.warnings.join()); assertEq(checkWorldInvariants().length, 0, checkWorldInvariants().join('; ')); assert(governmentTreasury >= 0);
+        const again = applySaveSnapshot(JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })))); assert(again.ok && !again.warnings.some(w => /Włoska Giełda/.test(w)), 'raz');
+    });
 });

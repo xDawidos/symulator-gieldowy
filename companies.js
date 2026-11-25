@@ -3177,8 +3177,8 @@ function getDelistCandidates() {
 }
 
 /** Wycofanie z wykupem: posiadacze dostają gotówkę po kursie +10%, płaci spółka, resztę skarb państwa. Zwraca wypłaconą kwotę (null = odmowa: skarb nie wystarcza). */
-function delistWithBuyout(stock, reason = null) {
-    const offer = stock.price * (1 + LISTING_DELIST_PREMIUM);
+function delistWithBuyout(stock, reason = null, premium = LISTING_DELIST_PREMIUM) {
+    const offer = stock.price * (1 + premium);
     const cost = getTrackedHeldShares(stock) * offer;
     const fromCompany = Math.min(cost, Math.max(0, Number(stock.cash) || 0));
     const fromTreasury = cost - fromCompany;
@@ -3656,7 +3656,7 @@ function updateDividendTimers(deltaTime) {
 function resolveQuarterlyBankruptcy(stock) {
     const equity = stock.balanceSheet.assets - stock.balanceSheet.liabilities;
     if ((equity <= 0 || stock.financialHealth <= -5 || isCullCandidate(stock)) && !stock.isBankrupt) {
-         let bankruptcyChance = 0.30 * (typeof getMarketFailureFactor === 'function' ? getMarketFailureFactor(stock) : 1); // 0.15.6: NH i Włoska Giełda — większa szansa upadku
+         let bankruptcyChance = 0.30 * (typeof getMarketFailureFactor === 'function' ? getMarketFailureFactor(stock) : 1); // 0.15.6: NH — większa szansa upadku
          if (typeof isProtectedMarketOperator === 'function' && isProtectedMarketOperator(stock)) {
              // D1 (decyzja 2): ratunek operatora rynku internetowego finansują spółki członkowskie z własnej gotówki,
              // proporcjonalnie do kapitalizacji. Pełny ratunek = brak upadku; niepełny — mniejsza ochrona i słabsza kondycja.
@@ -9679,7 +9679,7 @@ function handleSuccessfulIPO(startup, successMultiplier) {
 
     const totalShares = Math.max(1000, Math.floor(base * successMultiplier * cycleValuationMultiplier / ipoPrice));
     const debutMarket = routing && !startup.operatorStartup ? chooseDebutMarket(ipoPrice * totalShares, startup) : 'GPW';
-    if (!debutMarket) { parkStartupForListing(startup, successMultiplier); return; } // kwalifikuje się na GPW, ale brak miejsca (albo NH i Włoska Giełda pełne)
+    if (!debutMarket) { parkStartupForListing(startup, successMultiplier); return; } // kwalifikuje się na GPW, ale brak miejsca (albo NH pełne)
     purgeSymbolHolders(symbol); // P3: symbol mógł należeć do usuniętej spółki — bez cudzych „duchów” w nowej; 0.17 S0b: dopiero po wyborze rynku, bo czyści też roszczenia botów (ai.portfolio) czekającego startupu
     const investorShares = Math.floor(totalShares * STARTUP_INVESTORS_SHARE * (startup.operatorStartup ? 1 : getStartupTermsFactor())); // D2: gorsze warunki na nasyconym rynku
     let sharesHeld = 0;
@@ -10224,9 +10224,7 @@ function processAccountingQuarterly() {
         if (!stock.hiddenChecked) rollHiddenLiabilities(stock);
         else if (stock.hiddenLiabilities > 0 && Math.random() < HIDDEN_LIABILITY_SPONTANEOUS) revealHiddenLiabilities(stock, 'sprawa sądowa');
     }
-    const isRisky = s => typeof getMarketFraudFactor === 'function' && getMarketFraudFactor(s) > 1; // 0.15.6 E3: Włoska Giełda ma własny limit oszustw (wspólny 5% blokowałby jej ×5)
-    let active = listed.filter(s => s.fraud && !isRisky(s)).length, activeRisky = listed.filter(s => s.fraud && isRisky(s)).length;
-    const riskyCount = listed.filter(isRisky).length;
+    let active = listed.filter(s => s.fraud).length;
     const knf = typeof getInstitutionEffectiveness === 'function' && typeof oversight === 'object' ? getInstitutionEffectiveness(oversight.knf) : 0.3;
 
     for (const stock of listed) {
@@ -10238,12 +10236,11 @@ function processAccountingQuarterly() {
             if (early || quarter >= stock.fraud.correctAt) revealFraud(stock, early ? 'KNF' : 'audytor');
             continue;
         }
-        const risky = isRisky(stock);
-        if (!isFraudEligible(stock) || (risky ? activeRisky >= Math.max(1, Math.floor(riskyCount * 0.8)) : active >= Math.max(1, Math.floor(listed.length * FRAUD_MAX_SHARE)))) continue;
-        let chance = FRAUD_START_CHANCE * (typeof getMarketFraudFactor === 'function' ? getMarketFraudFactor(stock) : 1); // 0.15.6 E3: Włoska Giełda ×5
+        if (!isFraudEligible(stock) || active >= Math.max(1, Math.floor(listed.length * FRAUD_MAX_SHARE))) continue;
+        let chance = FRAUD_START_CHANCE;
         if ((Number(stock.financialHealth) || 0) < 0) chance *= 2;
         if (stock.ceo?.traits?.some(t => ['skorumpowany', 'sklonny_do_korupcji', 'chciwy'].includes(t.id))) chance *= 3;
-        if (Math.random() < chance) { stock.fraud = { start: quarter, correctAt: quarter + getRandomIntInRange(...(typeof getFraudDetectionRange === 'function' ? getFraudDetectionRange(stock) : [3, 7])), total: 0 }; if (risky) activeRisky++; else active++; }
+        if (Math.random() < chance) { stock.fraud = { start: quarter, correctAt: quarter + getRandomIntInRange(3, 7), total: 0 }; active++; }
     }
 
     // Zlecone audyty: wynik po kwartale.
@@ -10257,7 +10254,7 @@ function revealFraud(stock, by) {
     if (!fraud) return;
     const writeOff = Math.min(fraud.total, Math.max(0, Number(stock.balanceSheet?.assets) || 0));
     if (writeOff > 0) adjustBalanceSheet(stock, { assets: -writeOff, retainedEarnings: -writeOff });
-    const drop = 0.2 + Math.min(0.2, writeOff / Math.max(1, getMarketCapValue(stock))) + (typeof getMarketRevealPenalty === 'function' ? getMarketRevealPenalty(stock) : 0);
+    const drop = 0.2 + Math.min(0.2, writeOff / Math.max(1, getMarketCapValue(stock)));
     applyPriceEffect(stock.symbol, -drop, 'negative', 'company');
     if (typeof onCooperationPartnerShock === 'function') onCooperationPartnerShock(stock, drop, 'korekta wyników'); // T5: ryzyko kontrahenta
     stock.financialHealth = Math.max(-5, (Number(stock.financialHealth) || 0) - 1.5);
