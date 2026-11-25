@@ -16,10 +16,10 @@ Jeden czat (dyrygent) prowadzi serię 0.19.x i uruchamia podczaty. Zakres wersji
 
 | Wersja | Planowanie | Design | Kod | Kontrola |
 |---|---|---|---|---|
-| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): AP gotowe (084fe52), wszystkie części na gałęzi (842536b), ▶ poprawki po kontroli, potem seria końcowa i raport | ◐ etap 1: nie scalać bez poprawek (4 blokujące, 8 ważnych, 20 drobnych); etap 2 po raporcie kodu |
+| 0.19.1a Polityka | ✅ `plan_0.19.1_specyfikacja.md` (2bbc258) | ✅ 31–32, 37–42, 45, 46 (ff8a798) | ▶ `claude/impl-0191a-polityka-f40d7d` (sesja kod-0191a): wszystkie części i poprawki po kontroli gotowe (9f67d28, 1221/1221 według czatu kodu); B1–B3 sprawdzone w kodzie przez dyrygenta | ▶ etap 2 (etap 1: 4 blokujące, 8 ważnych, 20 drobnych) |
 | 0.19.1b Społeczeństwo | ✅ (ta sama specyfikacja) | ✅ 43–44 (4cf6ca9) | ⬜ po scaleniu 0.19.1a | ⬜ |
 | 0.19.1c Porządki z gry | ✅ `plan_0.19.1c_specyfikacja.md` (2b35506) | ✅ 61–63 (53fe5c1) | ⬜ po scaleniu 0.19.1b | ⬜ |
-| 0.19.2a Miasta | ✅ `plan_0.19.2_specyfikacja.md` (2b35506) | ◐ 47–50, 53 gotowe, niezacommitowane, czekają na akceptację użytkownika | ⬜ po scaleniu 0.19.1c | ⬜ |
+| 0.19.2a Miasta | ✅ `plan_0.19.2_specyfikacja.md` (2b35506) | ✅ 47–50, 53 (0e69611) | ⬜ po scaleniu 0.19.1c | ⬜ |
 | 0.19.2b Gospodarka miast | ✅ jw. | ⬜ 51–52 (z kodem 0.19.2a) | ⬜ | ⬜ |
 | 0.19.2c Projekty i eventy miejskie | ✅ jw. | ⬜ 54–57 (z kodem 0.19.2b) | ⬜ | ⬜ |
 | 0.19.2d Budynki i działki | ✅ jw. | ⬜ 58–60 (z kodem 0.19.2c) | ⬜ | ⬜ |
@@ -48,20 +48,15 @@ Zapis: 0.19.1a v27, b v28, c v29, 0.19.2a v30, b v31, c v32, d v33.
 | D9 | Numery późniejszych wersji | Szara strefa 2 = 0.21c, reszta Rynku pracy 2 = 0.21d, Nauka 2 = 0.19.6 | użytkownik dał wolną rękę w podstawowych decyzjach (2026-11-25); 0.22+ bez przenumerowania, do zmiany w każdej chwili |
 | D10 | Start 0.19.1b bez czekania na scalenie | gałąź 0.19.1b od gałęzi 0.19.1a po kontroli; `zmiany-AI` bez scalania | użytkownik 2026-11-25: gdy zostaną same decyzje dla niego, robić kolejną wersję; zgody na scalenie wprost nie było |
 | D11 | Po kontroli 0.19.1a | poprawki B1–B4, W1–W8 i większość drobnych w czacie kodu, jedna nowa seria końcowa | B1–B4 sprawdzone w kodzie przez dyrygenta |
-| D12 | 0.19.1a: strojenia poza specyfikacją | limit 3 upaństwowień zostaje; reguła 0,85 wraca do „raz na rok”, chyba że bramka ±0,3 jest nieosiągalna; modernizacja emitentów za przełącznikiem do decyzji użytkownika | nowa mechanika to decyzja użytkownika |
-| D13 | 0.19.2a: wsparcie kandydatów | z konta prywatnego, limit ze specyfikacji | tak działa dziś (`state.js:240`) i makieta 49 |
-| D14 | 0.19.2a: polityka „Biznes” | obniżka −1 pp bez zmian; przegląd w 0.19.2b razem z podatkiem do miast | istniejące zachowanie, a kalibracja 0.18 je zawiera |
-
-## Do uzupełnienia przed kodem 0.19.2a (planowanie)
-
-Liczba skutku tagu „Centrum finansowe”, wzór „zadowolenia” miasta, limit darowizny na miasto („limit dzisiejszy” nie istnieje w kodzie), licznik wkładu na dekadę, kontury DE/US/CZ i pola `dx`, `dy`, `lab` w `cities_data.js` (z makiet 47–53).
+| D12 | 0.19.1a: strojenia poza specyfikacją | limit 3 upaństwowień zostaje; reguła 0,85 wraca do „raz na rok”, chyba że bramka ±0,3 jest nieosiągalna; modernizacja emitentów **zostaje włączona (decyzja użytkownika 2026-11-25)** | nowa mechanika to decyzja użytkownika |
+| D13 | 0.19.2a: wsparcie kandydatów | z konta prywatnego, limit ze specyfikacji | tak działa dziś (`state.js:240`) i makieta 49; **potwierdzone przez użytkownika 2026-11-25** |
+| D14 | 0.19.2a: polityka „Biznes” | **zastąpione decyzją użytkownika 2026-11-25:** podatek miejski 1%, „Biznes” −0,75 pp, od 0.19.2a (C1a, M13) | dawniej: obniżka −1 pp bez zmian do 0.19.2b |
+| D15 | 0.19.1a: bramki poza widełkami | marże −0,38 / +0,51, ESG D 15,5%, spoza rdzenia 42%, reelekcja 6,5 roku: do oceny w etapie 2 kontroli, bez nowych strojeń do tego czasu | ocena razem z całą kontrolą |
 
 ## Upoważnienie użytkownika (2026-11-25)
 
-Wolna ręka w podstawowych decyzjach i 3 commity dyrygenta bez pytania (wykorzystane: 1 z 3). Scalenia do `zmiany-AI`, akceptacja makiet i duże decyzje zostają przy użytkowniku. Commity części w worktree kodu idą jak dotąd.
+Wolna ręka w podstawowych decyzjach i 3 commity dyrygenta bez pytania (wykorzystane: 2 z 3). Scalenia do `zmiany-AI`, akceptacja makiet i duże decyzje zostają przy użytkowniku. Commity części w worktree kodu idą jak dotąd.
 
 ## Czeka na użytkownika
 
-- Scalenie 0.19.1a do `zmiany-AI` (po poprawkach i etapie 2 kontroli).
-- Akceptacja makiet 47–50 i 53, w tym zamiana kropek miast w 16 na tabelę i przycisk „Mapa kraju”.
-- Modernizacja emitentów w ETS (`processEtsAbatement`, spoza specyfikacji): zostaje czy wypada.
+- Scalenie 0.19.1a do `zmiany-AI` (po etapie 2 kontroli).
