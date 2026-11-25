@@ -105,7 +105,7 @@ Wszystkie znaleziska potwierdziły się przy czytaniu kodu; nieprawdziwych nie b
 | średnia wszystkich | 52,4 (SE 5,1) | 65,7 (SE 5,2) | 69,1 (SE 4,9) |
 | konwersje / modernizacje na grę | 1,9 / 10,9 | 3,5 / 0 | 0 |
 
-Bez niej bramka 55–65 jest przekroczona o ok. 6 pkt, średnia mieści się w ≤ 66 na granicy. **Decyzja użytkownika:** zostawić albo wyłączyć.
+Bez niej bramka 55–65 jest przekroczona o ok. 6 pkt, średnia mieści się w ≤ 66 na granicy. **Decyzja użytkownika (2026-11-25): modernizacja zostaje włączona.**
 
 ## Odchylenia od specyfikacji
 
