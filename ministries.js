@@ -243,14 +243,15 @@ function processMinistryInitiatives() {
 // ---------------------------------------------------------------------------------
 // A5: lobbing gracza (cel: ustawa albo polityka sektorowa, poziom ministerstwa, pozycja planu MI)
 // ---------------------------------------------------------------------------------
-const LOBBY_RULES = { cost: 0.001, quarters: [1, 4], base: 0.15, program: 0.10, favor: 0.10, min: 0.05, max: 0.45, suspicion: 2, limit: 1, limitNepotism: 2 };
+const LOBBY_RULES = { cost: 0.001, minCost: 5000, // minimum: w małym funduszu 0,1% aktywów to 10 PLN
+     quarters: [1, 4], base: 0.15, program: 0.10, favor: 0.10, min: 0.05, max: 0.45, suspicion: 2, limit: 1, limitNepotism: 2 };
 function getLobbyState() {
     if (!playerProfile) return { campaigns: [] };
     if (!playerProfile.lobby || !Array.isArray(playerProfile.lobby.campaigns)) playerProfile.lobby = { campaigns: [], next: 1 };
     return playerProfile.lobby;
 }
 const getLobbyLimit = () => getSkillLevel('nepotism') >= 2 ? LOBBY_RULES.limitNepotism : LOBBY_RULES.limit;
-const getLobbyCost = () => Math.max(1, Math.round(getFundAssets() * LOBBY_RULES.cost));
+const getLobbyCost = () => Math.max(LOBBY_RULES.minCost, Math.round(getFundAssets() * LOBBY_RULES.cost));
 /** Zgodność celu z programem rządu: 1 zgodny, −1 sprzeczny, 0 obojętny. */
 function getLobbyProgramFit(target) {
     if (target.kind === 'law') return Math.sign(getProgramParties().reduce((sum, [id, w]) => {

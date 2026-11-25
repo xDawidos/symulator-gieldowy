@@ -51,6 +51,16 @@
       ],
       "port": 8781,
       "autoPort": false
+    },
+    {
+      "name": "gra-kod-ns",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/Dawid/AppData/Local/Temp/claude/8d36141bea7147d8/21f61986-bce4-4ca5-bf57-db6bc42aa372/scratchpad/nostore.mjs",
+        "8782"
+      ],
+      "port": 8782,
+      "autoPort": false
     }
   ]
 }

@@ -275,7 +275,7 @@ function renderShadySection(stock) {
     };
     return `<section class="gs p19" aria-labelledby="gs-t"><header><h3 id="gs-t">${uiIcon('szara-strefa', 18)}Szara strefa</h3><span class="pill">${uiIcon('klodka', 12)}tajne</span><span class="pill">decyzje w tym roku: ${used} z ${SHADY_RULES.perYear}</span></header>
         <div class="rsk"><span>Ryzyko spółki: <b>${shadyWord(shady)}</b></span><span class="n">${formatNumberPl(shady, 0)}<span class="small muted"> / 100</span></span>${p19Meter(shady, `Ryzyko ${formatNumberPl(shady, 0)} na 100, ${shadyWord(shady)}`, { cls: 'warn' })}<span class="scale"><span>niskie</span><span>umiarkowane</span><span>wysokie</span><span>bardzo wysokie</span></span><small>Szansa wykrycia w kwartale: ok. <b class="n">${formatNumberPl(det * 100, 1)}%</b></small></div>
-        <p class="note warn">${uiIcon('alert', 14)}<span>Podejrzenia wobec Ciebie: <b>${getSuspicionLabel(sus).label} (${formatNumberPl(sus, 0)})</b>.</span></p><ul class="dec">${Object.entries(SHADY_ACTS).map(li).join('')}</ul></section>`;
+        <p class="note warn">${uiIcon('alert', 14)}<span>Podejrzenia wobec Ciebie: <b>${getSuspicionLabel(sus).label} (${formatNumberPl(sus, 0)})</b>.</span></p><ul class="gsd">${Object.entries(SHADY_ACTS).map(li).join('')}</ul></section>`;
 }
 function renderAffairPill(stock) {
     const a = stock?.affair;

@@ -4839,7 +4839,7 @@ const RULING_PARTIES = {
         econ: { like: ['Medycyna'], dislike: [], bank: 0, trade: 'mixed' } },
     tech:   { name: 'Partia Ekspertów', type: 'technokraci', icon: 'badania', privatization: 1.1, nationalization: 0.8, subsidies: 1.0, stateMood: 0.005, defenseShare: 0.025,
         econ: { like: ['Badania', 'Technologia'], dislike: [], bank: 1, trade: 'free' } },
-    green:  { name: 'Zieloni', type: 'Zieloni', icon: 'lisc', privatization: 0.7, nationalization: 1.1, subsidies: 1.4, stateMood: 0.01, defenseShare: 0.015,
+    green:  { name: 'Zieloni', type: 'ekologiczna', icon: 'lisc', privatization: 0.7, nationalization: 1.1, subsidies: 1.4, stateMood: 0.01, defenseShare: 0.015,
         econ: { like: ['OZE'], dislike: ['Energetyka węglowa'], bank: 0, trade: 'mixed' } },
     libert: { name: 'Liga Wolnej Gospodarki', type: 'libertariańska', icon: 'lombard', privatization: 1.8, nationalization: 0.3, subsidies: 0.5, stateMood: -0.025, defenseShare: 0.02,
         econ: { like: ['Finanse'], dislike: [], bank: 1, trade: 'free' } },
