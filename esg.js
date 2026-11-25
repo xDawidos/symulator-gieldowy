@@ -21,6 +21,17 @@ const getCeoEsgFactor = stock => hasCeoTrait(stock, 'ekolog') ? 3 : hasCeoTrait(
 const esgQuarter = () => typeof macro === 'object' && macro ? macro.quarter : 0;
 const clampEsg = v => Math.max(0, Math.min(100, v));
 
+/** 0.19.1a A11–A14: czasowe odjęcia filarów po aferach (stock.esgHits: filar, punkty, do kiedy). */
+function addEsgHit(stock, k, v, quarters, why) {
+    const q = esgQuarter();
+    stock.esgHits = [...(stock.esgHits || []).filter(h => h.until > q), { k, v, until: q + quarters, why }];
+    clearEsgCache();
+}
+function getEsgHitSum(stock, k) {
+    const q = esgQuarter();
+    return (stock.esgHits || []).reduce((t, h) => t + (h.k === k && h.until > q ? h.v : 0), 0);
+}
+
 function getEsgE(stock) {
     const r = ESG_RULES.e, segs = typeof getStockSegments === 'function' ? getStockSegments(stock) : [];
     const base = segs.reduce((t, seg) => {
@@ -42,7 +53,7 @@ function getEsgS(stock) {
     if (wf.greyCaughtQuarter != null && q - wf.greyCaughtQuarter < r.caughtQ) s -= r.caught;
     if (wf.strike) s -= r.strike;
     if (wf.policy === 'exploit') s -= r.exploit; else if (wf.policy === 'social') s += r.social;
-    return clampEsg(s + (Number(stock.esgBonus?.s) || 0));
+    return clampEsg(s - getEsgHitSum(stock, 's') + (Number(stock.esgBonus?.s) || 0));
 }
 function getEsgGBase(stock) {
     const r = ESG_RULES.g, q = esgQuarter();
@@ -56,7 +67,7 @@ function getEsgGBase(stock) {
     if (stock.esgPenalty && q - stock.esgPenalty.q < ESG_REG_RULES.gCutQ) g -= ESG_REG_RULES.gCut; // G9: kara za greenwashing
     const ff = typeof getFreeFloatShares === 'function' && stock.totalShares > 0 ? getFreeFloatShares(stock) / stock.totalShares : 1;
     if (ff < r.lowFloat) g -= r.lowFloatCut;
-    return clampEsg(g + (Number(stock.esgBonus?.g) || 0));
+    return clampEsg(g - getEsgHitSum(stock, 'g') - (typeof getLobbyGCut === 'function' ? getLobbyGCut(stock) : 0) + (Number(stock.esgBonus?.g) || 0));
 }
 function combineEsg(e, s, g) {
     const w = ESG_RULES.weights, score = w.e * e + w.s * s + w.g * g;
@@ -114,11 +125,12 @@ const esgRound = v => Math.round(clampEsg(v));
 function auditEsg(stock, auditor = pickEsgAuditor()) {
     const t = getEsgTrue(stock); if (!t || !auditor) return null;
     const r = ESG_PUBLIC_RULES, q = esgQuarter(), n = () => (Math.random() * 2 - 1) * r.pillarNoise;
-    let grade = t.grade;
+    let grade = t.grade, sPublic = t.s;
+    if (stock.shadyActs && isShadyActActive(stock, 'hideGrey')) { sPublic = clampEsg(t.s + ESG_RULES.s.grey * getGreyShare(stock)); grade = combineEsg(t.e, sPublic, t.g).grade; } // 0.19.1a A12: zatajona szara strefa
     if (Math.random() < r.noise) grade = esgShift(grade, Math.random() < 0.5 ? -1 : 1);
     const fooled = Boolean(stock.ethicsClaim) && ['C', 'D'].includes(t.grade) && Math.random() < r.fooled;
     if (fooled) grade = esgShift(grade, -1);
-    stock.esgRating = { grade, e: esgRound(t.e + n()), s: esgRound(t.s + n()), g: esgRound(t.g + n()), q, until: q + r.validQ, auditor, ...(fooled ? { fooled: true } : {}), ...(stock.esgProjectsDone ? { projectsDone: stock.esgProjectsDone } : {}) };
+    stock.esgRating = { grade, e: esgRound(t.e + n()), s: esgRound(sPublic + n()), g: esgRound(t.g + n()), q, until: q + r.validQ, auditor, ...(fooled ? { fooled: true } : {}), ...(stock.esgProjectsDone ? { projectsDone: stock.esgProjectsDone } : {}) };
     return stock.esgRating;
 }
 /** Ocena publiczna (litera) albo null. */
@@ -465,10 +477,11 @@ function getEthicalOrderWarning(stock, qty) {
 // ---------------------------------------------------------------------------------
 const ESG_RATEU_RULES = { n: 10, topImpulse: 0.01, bottomImpulse: -0.015, priceShare: 0.0002, priceMin: 15000, priceMax: 300000, bigMult: 1.5, smallMult: 0.7, bigNoise: 3, smallNoise: 8, perQ: 4, readyQ: 1, validQ: 4, ecoLevel: 4 };
 const getEsgScoreOf = r => Number.isFinite(r?.e) ? ESG_RULES.weights.e * r.e + ESG_RULES.weights.s * r.s + ESG_RULES.weights.g * r.g : ({ A: 80, B: 65, C: 50, D: 30 }[r?.grade] ?? 0);
+const ESG_GRADE_RANK = { A: 0, B: 1, C: 2, D: 3 };
 /** Ranking RateU: spółki z ważną oceną publiczną, od najlepszej. */
 function getRateURanking() {
     const list = stocks.filter(s => ESG_TIERS.includes(s.exchange) && !s.isBankrupt && !s.assetType && getEsgRating(s))
-        .sort((a, b) => getEsgScoreOf(b.esgRating) - getEsgScoreOf(a.esgRating));
+        .sort((a, b) => (ESG_GRADE_RANK[getEsgRating(a)] ?? 9) - (ESG_GRADE_RANK[getEsgRating(b)] ?? 9) || getEsgScoreOf(b.esgRating) - getEsgScoreOf(a.esgRating)); // 0.19.1a E2: najpierw pokazana litera
     const n = Math.min(ESG_RATEU_RULES.n, Math.floor(list.length / 2));
     return { all: list, top: list.slice(0, n), bottom: list.slice(-n).reverse() };
 }

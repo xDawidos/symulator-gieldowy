@@ -29,8 +29,8 @@ const LEGACY_SAVE_KEYS = ['gra_inwestycyjna_dawid_save_v2', 'gra_inwestycyjna_da
 // v13: społeczeństwo i rynek pracy (society, stock.workforce, trzecia partia). Starsze zapisy: kraj od zera,
 // zatrudnienie według giełdy, polityka według cech prezesa, związki tylko w spółkach państwowych (30%).
 // v16: waluty i kantor (kursy, gotówka w walutach), kwity depozytowe GDR. Zapis v15 migruje: kursy startowe, bez walut i GDR.
-const SAVE_FORMAT_VERSION = 26; // 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
-const SUPPORTED_SAVE_VERSIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+const SAVE_FORMAT_VERSION = 27; // 0.19.1a: macro.election.parties, dropWatch, donations według id (A1); kolejne części dopisują: society.ministries (A2, A10), laws.emissionTrading i society.ets (A3, A11), sectorPolicies, playerProfile.lobby (A5), playerProfile.nepotism (A6), stock.shady (A12), countryState[id].pol (A8); v26 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
+const SUPPORTED_SAVE_VERSIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 
 let lastSaveReport = null;
 let saveDisabledUntilReload = false;
@@ -618,6 +618,7 @@ function applySaveSnapshot(snapshot) {
 
     const resolveOther = value => resolveStockRefs(value, bySymbol, missing);
     if (Array.isArray(snapshot.commercialBanks)) commercialBanks = resolveOther(snapshot.commercialBanks);
+    commercialBanks.forEach(bank => { if (!bank.isActive && isBankListed(bank)) bank.isActive = true; }); // 0.19.1a E1: starszy zapis z notowanym, nieaktywnym bankiem
     if (snapshot.playerPortfolio) playerPortfolio = resolveOther(snapshot.playerPortfolio);
     // aiCompetitors jest stałą (const) — podmieniamy zawartość tablicy, nie referencję.
     if (Array.isArray(snapshot.aiCompetitors)) aiCompetitors.splice(0, aiCompetitors.length, ...resolveOther(snapshot.aiCompetitors));
@@ -1217,7 +1218,7 @@ function runStockTick(skipUi, speedMultiplier, tickSteps) {
         if (document.getElementById('state-modal').style.display === 'block') {
              // Sprawdź czy funkcja istnieje przed wywołaniem
             if (typeof updateStateModalContent === 'function') {
-                updateStateModalContent();
+                updateStateModalContent(true);
             }
         }
 
@@ -1285,6 +1286,8 @@ function runStockTick(skipUi, speedMultiplier, tickSteps) {
         displayEtfs();
         displayPortfolio();
         displayFundPanel();
+        updateTopbarKPIs(); // 0.19.1a E7: NAV w nagłówku po każdym ticku ceny (rysowanie i tak najwyżej raz na klatkę)
+        if (openStockDrawerSymbol) updateDrawerImpact(openStockDrawerSymbol); // E7: „Wartość ~…” w otwartej szufladzie z bieżącym kursem
         displayMarketIndexes();
         displayInvestmentPool();
         updateCityModalContent(); // Aktualizacja okna miasta (tylko gdy otwarte)
@@ -1539,6 +1542,7 @@ function runQuarterlyTick() {
         if (typeof processIndexLaunchQuarterly === 'function') processIndexLaunchQuarterly(); // 0.16.1: Bank Centralny uruchamia SIG40 i BSIG80
         if (typeof processGiantEventQuarterly === 'function') processGiantEventQuarterly(); // 0.16.1 G3: „Gigant wkracza na scenę” (countries.js)
         if (typeof processCountriesQuarterly === 'function') processCountriesQuarterly(); // 0.16.2 G5: rynki zagraniczne, bilety, boty (countries.js)
+        if (typeof processShadyQuarterly === 'function') processShadyQuarterly(); // 0.19.1a A12: szara strefa
         if (typeof processRatingsQuarterly === 'function') processRatingsQuarterly(); // 0.18.4 A2: audyty i oceny
         if (typeof processKnfRulesQuarterly === 'function') processKnfRulesQuarterly(); // 0.18.7 E0d: KNF zmienia zasady wejścia
         if (typeof noteTaskQuarter === 'function') noteTaskQuarter(); // 0.18.7 E2
@@ -1850,11 +1854,17 @@ function activateStartingBanks() {
 
     // --- Krok 1: Resetuj isActive dla wszystkich banków ---
     // Zapewnia, że nasza logika wyboru ma pierwszeństwo przed flagą isActiveFromStart
-    commercialBanks.forEach(bank => bank.isActive = false);
+    // 0.19.1a E1: bank notowany od startu (BHI w liście spółek) jest aktywny i liczy się do czterech.
+    commercialBanks.forEach(bank => {
+        bank.isActive = isBankListed(bank);
+        if (bank.isActive) { activatedBankIds.push(bank.id); activatedBanksCount++; }
+    });
 
     // --- Krok 2: Aktywuj JEDEN bank inwestycyjny ---
     const investmentBanks = commercialBanks.filter(b => b.type === BANK_TYPES.INVESTMENT);
-    if (investmentBanks.length > 0) {
+    if (investmentBanks.some(b => b.isActive)) {
+        // jest już notowany bank inwestycyjny
+    } else if (investmentBanks.length > 0) {
         const chosenInv = getRandomElement(investmentBanks);
         chosenInv.isActive = true;
         activatedBankIds.push(chosenInv.id);
@@ -2067,8 +2077,8 @@ function createNewWorld() {
     // i struktura własności (pakiety insiderów).
     economyCycle = createEconomyCycle(getRandomElement(['recovery', 'expansion']));
     macro = createMacroState(); // wskaźniki makro, cykle sektorów, wybory (macro.js)
-    society.greens = Math.random() < GREENS_START_CHANCE; // 0.17.2 E3: Zieloni zamiast Socjaldemokratów
-    syncFourthParty();
+    society.greens = Math.random() < GREENS_START_CHANCE; // 0.17.2 E3: Zieloni na szóstym miejscu zamiast Ligi Wolnej Gospodarki (0.19.1a A1)
+    macro.election.parties = null; ensureParties();
     botRelations = createBotRelations(); // relacje z botami (relations.js)
     oversight = createOversight(); // korupcja i nadzór (oversight.js)
     mafia = createMafia(); // mafia (mafia.js)

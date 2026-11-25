@@ -663,8 +663,9 @@ function meetsRatingGate(stock, tier) {
 }
 /** Ujawnienie przekupstwa: spadek kursu, kara dla spółki, audytor traci licencję na 8 kw., wpis o śledztwie policji. Unieważnia tylko tę ocenę (0.18.7 E5). */
 function revealBribedRating(stock, rating = getRatings(stock).find(r => r.bribed && !r.revealed)) {
-    if (!rating) return;
-    const q = typeof macro === 'object' ? macro.quarter : 0, aud = getAuditor(rating.auditor);
+    if (!rating) return 0;
+    const q = typeof macro === 'object' ? macro.quarter : 0, aud = getAuditor(rating.auditor), act = stock.shadyActs?.find(a => a.id === 'bribeAuditor' && !a.done && a.until > q);
+    if (act) return revealShadyAct(stock, act)?.fine || 0; // 0.19.1a A12: pełne ujawnienie decyzji, wraca tu z act.done
     rating.revealed = true; rating.until = q; ratingState.banned[rating.auditor] = q + RATING_RULES.licenseLossQ; ratingState.stats.reveals++;
     if (typeof applyPriceEffect === 'function') applyPriceEffect(stock.symbol, RATING_RULES.revealDrop, 'negative', 'company');
     const fine = Math.round(stock.price * stock.totalShares * RATING_RULES.fineShare);
@@ -672,9 +673,10 @@ function revealBribedRating(stock, rating = getRatings(stock).find(r => r.bribed
     if (typeof adjustCompanyCash === 'function') { if (typeof ensureCompanyCash === 'function') ensureCompanyCash(stock, fine, 'Kredyt na karę za przekupiony audyt'); adjustCompanyCash(stock, -fine); if (typeof adjustBalanceSheet === 'function') adjustBalanceSheet(stock, { assets: -fine, retainedEarnings: -fine }); if (typeof coverNegativeCash === 'function') coverNegativeCash(stock); }
     if (typeof recordPayment === 'function') recordPayment(stock, 'external:skarb-panstwa', fine, 'Kara za przekupiony audyt');
     const text = `Afera audytowa: ${aud?.name || 'audytor'} zawyżył ocenę ${stock.name} po łapówce. Spółka płaci karę, audytor traci licencję, sprawą zajmuje się policja.`;
-    if (typeof logEvent === 'function') logEvent(text, 'company');
+    if (typeof logSociety === 'function') logSociety(text, 'company'); // 0.19.1a A7: bez maila poza limitem
     if (typeof pushNews === 'function') pushNews(text, stock.symbol);
     ratingState.log.push({ q, symbol: stock.symbol, auditor: rating.auditor }); if (ratingState.log.length > 20) ratingState.log.shift();
+    return fine;
 }
 /** Co kwartał: 2 losowe audyty, audyt spółek czekających na awans, możliwe ujawnienie przekupstwa. */
 function processRatingsQuarterly() {

@@ -67,7 +67,7 @@ let playerStartupAutoInvest = {};
 const skills = {
 
     'adblock': {
-        name: 'Filtr antyspamowy 🚫',
+        name: 'Filtr antyspamowy', icon: 'blokada',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 1000, description: 'Reklamy spółek trafiają do folderu Spam w skrzynce mailowej.' },
@@ -77,7 +77,7 @@ const skills = {
 
 
     'analyticalMind': {
-        name: 'Analityczny Umysł 🧠',
+        name: 'Analityczny Umysł', icon: 'mozg',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 250, description: 'Odblokowuje wgląd w ukryty wskaźnik "Stabilności Zarządu" w opisie spółki.' },
@@ -86,7 +86,7 @@ const skills = {
         ]
     },
     'ironNerves': {
-        name: 'Żelazne Nerwy 🧘',
+        name: 'Żelazne Nerwy', icon: 'tarcza',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 250, description: 'Negatywne zdarzenia rynkowe mają o 5% mniejszy wpływ na Twoje akcje.' },
@@ -95,7 +95,7 @@ const skills = {
         ]
     },
     'sharkCharisma': {
-        name: 'Charyzma Rekina 🦈',
+        name: 'Charyzma Rekina', icon: 'waga',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Otrzymujesz o 0.5% lepszą cenę przy każdej transakcji kupna i sprzedaży.' },
@@ -105,7 +105,7 @@ const skills = {
         ]
     },
     'hardNegotiator': {
-        name: 'Twardy Negocjator 💼',
+        name: 'Twardy Negocjator', icon: 'umowa',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Zmniejsza oprocentowanie naliczane od zaciągniętych pożyczek o 10%.' },
@@ -115,7 +115,7 @@ const skills = {
         ]
     },
     'bankMagnet': {
-        name: 'Bankowy Magnes 🧲',
+        name: 'Bankowy Magnes', icon: 'magnes',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 450, description: 'Zwiększa oprocentowanie depozytów bankowych o 10%.' },
@@ -125,7 +125,7 @@ const skills = {
         ]
     },
     'dividendAnalyst': {
-        name: 'Analityk Dywidend 🧐',
+        name: 'Analityk Dywidend', icon: 'moneta',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Odblokowuje Panel Dywidend, pokazujący, które firmy wkrótce wypłacą dywidendę.' },
@@ -134,7 +134,7 @@ const skills = {
         ]
     },
     'financialAnalyst': {
-        name: 'Analityk Finansowy 🧐',
+        name: 'Analityk Finansowy', icon: 'wykres',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 500, description: 'Skaner spółek (filtry: C/Z względem sektora, C/WK, dywidenda, zadłużenie, kondycja), wycena porównawcza z C/Z sektora fazy cyklu spółek w tabeli rynku i cykle sektorów w zakładce Makro.' },
@@ -143,7 +143,7 @@ const skills = {
         ]
     },
     'etfExpert': {
-        name: 'Ekspert Rynków Globalnych 🌍',
+        name: 'Ekspert Rynków Globalnych', icon: 'kraj',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Odblokowuje dostęp do handlu funduszami ETF.' },
@@ -152,7 +152,7 @@ const skills = {
         ]
     },
     'optionsMaster': { // 0.17 S7
-        name: 'Mistrz Opcji',
+        name: 'Mistrz Opcji', icon: 'umiejetnosc-opcje',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 1500, description: 'Kontrakty terminowe na surowce: tylko pozycje długie, dźwignia do 1:3 (lub niższa wg surowca).' },
@@ -160,7 +160,7 @@ const skills = {
         ]
     },
     'insiderAccess': {
-        name: 'Dostęp Poufny 💼',
+        name: 'Dostęp Poufny', icon: 'klodka',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 150, description: 'Otrzymujesz 10% szans na ofertę prywatnej emisji akcji po cenie niższej o 10%.' },
@@ -169,11 +169,11 @@ const skills = {
         ]
     },
     'sanEscobar': {
-        name: 'Znajomości w San Escobar 🌴',
+        name: 'Znajomości w San Escobar', icon: 'lombard',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 2000, description: 'Obniża podatek od dywidend, zysków kapitałowych i miejski o 5% wartości podatku.' },
-            { level: 2, cost: 8000, name: 'Firma w Raju', description: 'Całkowicie usuwa podatek dochodowy od Twojej firmy (jeśli ją posiadasz) i obniża podatek od bogactwa o 3 punkty procentowe (np. z 25% na 22%).' },
+            { level: 2, cost: 8000, name: 'Firma w Raju', description: 'Całkowicie usuwa podatek dochodowy od Twojej firmy (jeśli ją posiadasz) i obniża podatek od bogactwa o 3 pp (z 25% na 22%).' },
             { level: 3, cost: 25000, name: 'Obywatel Wyspy', description: 'Usuwa dwa najwyższe progi podatku od bogactwa (35% i 50%), a najniższy próg (25%) obniża do 5%.' },
             { level: 4, cost: 100000, name: 'Przepisanie Majątku', description: 'Całkowite usunięcie wszystkich podatków! UWAGA: Istnieje roczne ryzyko kontroli skarbowej, która może wyzerować poziomy tej umiejętności!' }
         ],
@@ -181,7 +181,7 @@ const skills = {
         hasRiskActive: false
     },
     'sixthSense': {
-        name: 'Szósty Zmysł 💡',
+        name: 'Szósty Zmysł', icon: 'kompas',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 1500, description: 'Niewielka szansa na otrzymanie prywatnego "przeczucia" o przyszłych wynikach losowej firmy.' },
@@ -190,7 +190,7 @@ const skills = {
     },
 
     'indexAnalystLvl1': {
-        name: 'Analityk Indeksowy 📈',
+        name: 'Analityk Indeksowy', icon: 'wzrost',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 150, description: 'Odblokowuje podgląd podstawowych indeksów giełdowych (GIG, SIG20, a po decyzji Banku Centralnego SIG40 i BSIG80) na pulpicie.' },
@@ -201,14 +201,17 @@ const skills = {
         ]
     },
     'nepotism': {
-        name: 'Nepotyzm 🤝',
+        name: 'Nepotyzm', icon: 'znajomy',
         unlockedLevel: 0,
         levels: [
-            { level: 1, cost: 1200, description: 'Pozwala Ci inwestować w strategiczne Spółki Skarbu Państwa.' }
+            { level: 1, name: 'Znajomości', cost: 1200, description: 'Dostęp do akcji spółek Skarbu Państwa.' },
+            { level: 2, name: 'Sugestia sprzedaży', cost: 3500, risk: 4, description: 'Raz na rok prosisz spółkę państwową o sprzedaż do 3% akcji z pakietu Skarbu Państwa. Druga kampania lobbingu naraz.' },
+            { level: 3, name: 'Poufne informacje', cost: 8000, risk: 2, description: 'Kwartał wcześniej: zapowiedź ustawy, plany ministerstw i najbliższe zdarzenie spółek państwowych.' },
+            { level: 4, name: 'Sugerowanie inwestycji', cost: 15000, risk: 6, description: 'Raz na rok wskazujesz spółce państwowej projekt albo pozycję planu ministerstwa. Twoja spółka w przetargu na tę pozycję: +10% oceny oferty.' }
         ]
     },
     'startupInvestor': {
-        name: 'Anioł Biznesu 👼',
+        name: 'Anioł Biznesu', icon: 'rakieta',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 800, description: 'Odblokowuje dostęp do "Inkubatora Start-upów", pozwalając na inwestowanie w ryzykowne, młode firmy.' },
@@ -221,7 +224,7 @@ const skills = {
     },
 
       'charisma': {
-        name: 'Charyzma 🌟',
+        name: 'Charyzma', icon: 'gwiazdka',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 400, description: 'Twoja reputacja Cię wyprzedza. Negatywne efekty zdarzeń losowych i Twoich działań (jak wymuszona dywidenda) są zmniejszone o 15%.' },
@@ -234,7 +237,7 @@ const skills = {
 
     // ZMIANA OD KOLEGI: Dodano nową umiejętność "Księgowy"
     'accountant': {
-        name: 'Księgowy → Audytor 🧐',
+        name: 'Księgowy → Audytor', icon: 'raport',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 600, description: 'Rachunek zysków i strat w karcie spółki (8 kwartałów: przychody → EBITDA → amortyzacja → odsetki → podatek → zysk). Obniża podatki prywatne o 2%.' },
@@ -246,7 +249,7 @@ const skills = {
     },
 
     'mediaManipulation': {
-        name: 'Wpływ na Media 📰',
+        name: 'Wpływ na Media', icon: 'news',
         unlockedLevel: 0,
         levels: [
             { 
@@ -339,6 +342,7 @@ function buyStock(symbol, quantity) {
     // Wpływ na cenę (poślizg gracza, 0.18.8 U13) i log transakcji funduszu (compliance)
     applyTradeImpact(stockToBuy, quantity, 1, true);
     logFundTrade(symbol, 'buy');
+    noteNepotismTrade(symbol); // 0.19.1a A6: tylko zrealizowane zlecenie
 
     // Logika transakcji
     if (typeof noteCeoContact === 'function') noteCeoContact(stockToBuy); // 0.17.3 R0
@@ -458,6 +462,8 @@ function sellStock(symbol, quantity) {
     applyTradeImpact(stockToSell, quantity, -1, true);
     if (typeof noteMajorityExit === 'function') noteMajorityExit(stockToSell, quantity, stakeBeforeSale);
     logFundTrade(symbol, 'sell');
+    noteShadySale(symbol); // 0.19.1a A12
+    noteNepotismTrade(symbol);
     if (typeof onFundTrade === 'function') onFundTrade(stockToSell, quantity, 'sell'); // relacje z botami (relations.js)
     if (typeof chargeMarketCommission === 'function') chargeMarketCommission(stockToSell, quantity * stockToSell.price, 'player'); // prowizja operatora rynku
     if (typeof onParabankSharesSold === 'function') onParabankSharesSold(stockToSell, quantity); // panika w parabanku (B1)
@@ -2190,7 +2196,8 @@ function redeemClientUnits(client, units) {
  * 0.13.1 (B4): każde zmniejszenie pozycji funduszu bez ręcznej sprzedaży (umorzenia, zastaw, konfiskata,
  * wykup, bankructwo, fuzja) zostawia ślad z przyczyną: dziennik pozycji, wpis w poczcie korporacji, powiadomienie.
  */
-function notePlayerPositionLoss(symbol, quantity, reason, value = null) {
+const FORCED_SALE_MIN = { abs: 1000, nav: 0.001 }; // 0.19.1a E3: brak poniżej 1 000 PLN albo 0,1% NAV nie wywołuje sprzedaży
+function notePlayerPositionLoss(symbol, quantity, reason, value = null, notify = true) {
     if (!(quantity > 0)) return;
     if (playerFund) {
         if (!Array.isArray(playerFund.positionLog)) playerFund.positionLog = [];
@@ -2199,7 +2206,7 @@ function notePlayerPositionLoss(symbol, quantity, reason, value = null) {
     }
     const text = `📉 Twoje akcje ${symbol}: −${formatInt(Math.round(quantity))} szt. bez Twojej decyzji — ${reason}${value ? ` (${formatZl(value, 0)})` : ''}.`;
     logEvent(text, 'warning');
-    if (typeof pushNotification === 'function') pushNotification(text, null);
+    if (notify && typeof pushNotification === 'function') pushNotification(text, null);
 }
 
 /**
@@ -2229,6 +2236,7 @@ function forceLiquidation(amountNeeded, reason = 'redemption') {
     let needed = amountNeeded;
     if (needed > 0 && typeof liquidateForeignCash === 'function') { needed -= liquidateForeignCash(needed, reason === 'margin' ? 'brak złotych na spłatę pożyczki lombardowej' : 'brak złotych na wypłaty dla klientów'); if (needed > 0 && typeof liquidateForeignShares === 'function') needed -= liquidateForeignShares(needed); if (needed > 0 && typeof liquidateHiddenCash === 'function') needed -= liquidateHiddenCash(needed); } // 0.16.1: najpierw obca gotówka, potem kwity GDR
     const sold = [];
+    if (needed < Math.max(FORCED_SALE_MIN.abs, FORCED_SALE_MIN.nav * (getFundAssets() || 0))) return sold; // 0.19.1a E3: groszowy brak pokrywa gotówka do zera
     const positions = Object.entries(playerPortfolio)
         .filter(([, holding]) => holding.assetType === 'stock' || !holding.assetType)
         .map(([symbol, holding]) => ({ symbol, holding, stock: stocks.find(s => s.symbol === symbol) }))
@@ -2251,8 +2259,14 @@ function forceLiquidation(amountNeeded, reason = 'redemption') {
         needed -= proceeds;
 
         playerFund.current.forcedSales++;
-        notePlayerPositionLoss(symbol, quantity, FORCED_SALE_REASONS[reason] || FORCED_SALE_REASONS.redemption, proceeds);
+        notePlayerPositionLoss(symbol, quantity, FORCED_SALE_REASONS[reason] || FORCED_SALE_REASONS.redemption, proceeds, false);
         sold.push({ symbol, quantity, proceeds });
+    }
+    // E3: jedno zbiorcze powiadomienie na kwartał (wpisy w dzienniku zostają per pozycja)
+    const q = typeof macro === 'object' ? macro.quarter : 0;
+    if (sold.length && playerFund.forcedNoticeQ !== q && typeof pushNotification === 'function') {
+        playerFund.forcedNoticeQ = q;
+        pushNotification(`Wymuszona sprzedaż akcji funduszu w tym kwartale: ${FORCED_SALE_REASONS[reason] || FORCED_SALE_REASONS.redemption}. Szczegóły w dzienniku.`, null);
     }
 
     if (playerFund.current.forcedSales > 0) playerFund.trust = Math.max(0, playerFund.trust - 2);
@@ -2498,6 +2512,7 @@ function sellStockPrivate(symbol, quantity) {
     applyTradeImpact(stock, quantity, -1, true); // 0.18.8 U13
     if (holding.shares <= 0) delete playerWallet.portfolio[symbol];
 
+    noteShadySale(symbol); noteNepotismTrade(symbol); // 0.19.1a A6, A12
     logEvent(`🧍 Prywatnie sprzedano ${quantity} szt. ${symbol}: ${formatZl(proceeds, 2)} (podatek ${formatZl(tax, 2)}).`, 'review');
     refreshFundViews();
     return true;
@@ -2577,6 +2592,7 @@ function buyTraining(skillId) {
 
     if (typeof renderCvPanel === 'function') renderCvPanel();
     if (typeof updateMoodKpi === 'function') updateMoodKpi();
+    if (typeof unlockAcademyEntry === 'function' && skillId === 'nepotism') unlockAcademyEntry('nepotyzm'); // 0.19.1a
     if (typeof unlockAcademyEntry === 'function' && skillId === 'indexAnalystLvl1' && skill.unlockedLevel >= 4) {
         unlockAcademyEntry('fazy_rynku');
     }

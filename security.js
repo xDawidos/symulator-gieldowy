@@ -1,7 +1,7 @@
 // =================================================================================
 // 0.17 S6: ZBROJENIA, SUROWCE I BEZPIECZEŃSTWO PAŃSTWA
 // =================================================================================
-// Budżet obronny kraju startowego = przychody budżetu × defenseShare partii (wydatek budżetu, schodzi ze skarbu).
+// Budżet obronny kraju startowego = przychody budżetu × udział z poziomu MOiB (ministries.js; wydatek budżetu, schodzi ze skarbu).
 // Zamówienia trafiają do krajowej zbrojeniówki proporcjonalnie do kapitalizacji jako przychód kwartału — względem
 // poziomu przy udziale 2% (ten jest już w bazie przychodów), więc przy 2% średnio zero. Poziom bezpieczeństwa (0–100)
 // wpływa na napływ kapitału zagranicznego, C/Z, popyt konsumentów i szansę embarga. Stan w society.defense (zapis w całości).
@@ -26,21 +26,17 @@ function ensureDefense() {
     return d;
 }
 
-/** Udział obronny rządu (koalicja: średnia ważona), ×1,5 w 4–8 kw. po embargu. */
-function getDefenseShare() {
-    const party = typeof getRulingParty === 'function' && typeof macro === 'object' ? getRulingParty() : null;
-    const base = Number(party?.defenseShare) || DEFENSE_RULES.neutralShare;
-    return base * (isDefenseBoosted() ? DEFENSE_RULES.embargoBoost : 1);
-}
+/** Udział obronny z poziomu MOiB (0.19.1a A2); po embargu poziom +1 na 4–8 kw. zamiast dawnego ×1,5. */
+function getDefenseShare() { return MINISTRIES.defense.shares[getDefenseLevel()]; }
 function isDefenseBoosted() { return typeof society === 'object' && society?.defense ? society.defense.boostUntil > macro.quarter : false; }
 
 /** Szok geopolityczny (start embarga): podbicie udziałów i spadek bezpieczeństwa wszystkich krajów. */
 function noteGeopoliticalShock() {
     if (typeof society !== 'object' || !society) return;
-    const d = ensureDefense(), q = macro.quarter;
+    const d = ensureDefense(), q = macro.quarter, raised = (getMinistry('defense')?.level ?? 1) < 4;
     d.boostUntil = Math.max(d.boostUntil, q + getRandomIntInRange(...DEFENSE_RULES.boostQuarters));
     d.shocks.push({ v: Math.round(getRandomInRange(...DEFENSE_RULES.shock) * 10) / 10, until: q + getRandomIntInRange(...DEFENSE_RULES.shockQuarters) });
-    if (typeof logSociety === 'function') logSociety(`🛡️ Szok geopolityczny: rząd podnosi wydatki obronne o 50% (${formatNumberPl((getDefenseShare() * 100), 1)}% przychodów budżetu), poziom bezpieczeństwa spada.`);
+    if (typeof logSociety === 'function') logSociety(`Szok geopolityczny: ${raised ? 'ministerstwo podnosi wydatki obronne' : 'wydatki obronne są już na najwyższym poziomie'} (${formatNumberPl((getDefenseShare() * 100), 1)}% przychodów budżetu), poziom bezpieczeństwa spada.`);
 }
 function getGeopoliticalShockSum() {
     if (typeof society !== 'object' || !society?.defense) return 0;
@@ -65,8 +61,9 @@ function getCountrySecurityLevel(country) {
 function getGlobalDefenseIndex() {
     if (typeof society !== 'object' || !society) return 1;
     const foreign = Object.keys(COUNTRY_DEFS).filter(id => id !== 'PL').length;
-    const world = DEFENSE_RULES.worldShare * (isDefenseBoosted() ? DEFENSE_RULES.embargoBoost : 1);
-    return (getDefenseShare() + foreign * world) / (1 + foreign) / DEFENSE_RULES.worldShare;
+    const boost = isDefenseBoosted() ? DEFENSE_RULES.embargoBoost : 1, open = typeof getPoliticalCountries === 'function' ? getPoliticalCountries() : []; // 0.19.1a A8: otwarte kraje według rządu, reszta 2,5%
+    const world = open.reduce((t, id) => t + getCountryDefenseShare(id), 0) + Math.max(0, foreign - open.length) * DEFENSE_RULES.worldShare;
+    return (getDefenseShare() + world * boost) / (1 + foreign) / DEFENSE_RULES.worldShare;
 }
 
 function getHomeDefenseCompanies() {
@@ -78,8 +75,7 @@ function isHomeIssuer(stock) { return typeof stocks !== 'undefined' && stocks.in
 /** Rozliczenie kwartału (settleSocialBudget): linia budżetu, skarb, zamówienia na następny kwartał. Zwraca wydatek. */
 function settleDefenseBudget(revenue) {
     const d = ensureDefense(), share = getDefenseShare();
-    const spending = Math.max(0, revenue) * share;
-    governmentTreasury -= spending;
+    const spending = settleMinistryBudget('defense', Math.max(0, revenue) * share); // 0.19.1a A10: przydział ministerstwa (skarb płaci w środku)
     const extra = Math.max(0, revenue) * (share - DEFENSE_RULES.neutralShare); // ponad poziom wliczony w bazę przychodów
     const companies = getHomeDefenseCompanies(), caps = companies.map(s => Math.max(0, getMarketCapValue(s)));
     const total = caps.reduce((a, b) => a + b, 0);

@@ -684,7 +684,15 @@ function startPlayerForeignTakeover(acquirerSymbol, issuerId, premium = FOREIGN_
     const acquirer = stocks.find(s => s.symbol === acquirerSymbol), target = foreignIssuers[issuerId];
     if (!acquirer || !target || !canFundControlAgm(acquirer)) return { ok: false, reason: 'Przejęcie prowadzi spółka, w której fundusz ma > 50% głosów.' };
     if (maTargetCapPln(target) > maTargetCapPln(acquirer) * FOREIGN_MA.maxTargetCapShare * 2) return { ok: false, reason: 'Cel jest za duży dla tego przejmującego.' };
-    return executeIssuerTakeover(acquirer, target, premium);
+    // 0.19.1a A8: zgoda nadzoru kraju według nastawienia do Polski (odmowa na 4 kw.)
+    const pol = getCountryPolitics(target.country);
+    if (pol) {
+        pol.denied = pol.denied || {};
+        if (macro.quarter - (pol.denied[issuerId] ?? -99) < 4 || Math.random() >= getCountryConsentChance(target.country)) { if (!(macro.quarter - (pol.denied[issuerId] ?? -99) < 4)) pol.denied[issuerId] = macro.quarter; return { ok: false, reason: `Nadzór kraju (${COUNTRY_DEFS[target.country].name}) nie zgadza się na wezwanie.` }; }
+    }
+    const country = target.country, name = target.name, result = executeIssuerTakeover(acquirer, target, premium);
+    if (result.ok) addCountryStanceMod(country, `przejęcie: ${name}`, COUNTRY_POL_RULES.takeover);
+    return result;
 }
 
 /** Kwartalnie: z szansą `chance` na kraj połączony najbogatszy zdrowy kupiec wykupuje słabszego z tego samego sektora (obca↔obca, obca→krajowa, krajowa→obca). */

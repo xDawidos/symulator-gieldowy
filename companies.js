@@ -1551,7 +1551,7 @@ const initialStocks = [
     cash: 0 
     },
     {
-        name: 'GUM Med Research', price: 78.00, volatilityFactor: 0.7, symbol: 'GUM', exchange: 'SILVER',
+        name: 'Gama Med Research', price: 78.00, volatilityFactor: 0.7, symbol: 'GUM', exchange: 'SILVER',
         totalShares: 42000, maxShares: 42000, sharesHeld: 0, sector: ['Badania'],
         financialHealth: 1, lastReport: 'neutral', isStateOwned: false, stateOwnershipPct: 0,
         assetType: 'ResearchInstitute',
@@ -1695,7 +1695,7 @@ const initialStocks = [
     },
     
     {
-        name: 'Uniwersytet Gdański', price: 110.00, volatilityFactor: 0.6, symbol: 'UnG', exchange: 'SILVER',
+        name: 'Uniwersytet Nadmorski', price: 110.00, volatilityFactor: 0.6, symbol: 'UnG', exchange: 'SILVER',
         totalShares: 35000, maxShares: 35000, sharesHeld: 0, sector: ['Badania'],
         financialHealth: 1, lastReport: 'neutral', isStateOwned: false, stateOwnershipPct: 0,
         assetType: 'ResearchInstitute',
@@ -1974,7 +1974,7 @@ const initialStocks = [
         // --- KONIEC POPRAWEK ---
     },
     {
-    name: 'Energa', price: 90.00, volatilityFactor: 0.6, symbol: 'ENG', exchange: 'SILVER', totalShares: 55000, maxShares: 65000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
+    name: 'Energix Pomorze', price: 90.00, volatilityFactor: 0.6, symbol: 'ENG', exchange: 'SILVER', totalShares: 55000, maxShares: 65000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
         assets: 0,          // Aktywa (majątek firmy)
         liabilities: 0,     // Pasywa (głównie zadłużenie)
         shareCapital: 0,    // Kapitał zakładowy (wartość nominalna akcji)
@@ -1987,7 +1987,7 @@ const initialStocks = [
     cash: 0 
     },
     {
-    name: 'Tauron', price: 85.00, volatilityFactor: 0.7, symbol: 'TRN', exchange: 'SILVER', totalShares: 60000, maxShares: 70000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
+    name: 'Taurus Energia', price: 85.00, volatilityFactor: 0.7, symbol: 'TRN', exchange: 'SILVER', totalShares: 60000, maxShares: 70000, sharesHeld: 0, stateOfferCooldownUntil: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
         assets: 0,          // Aktywa (majątek firmy)
         liabilities: 0,     // Pasywa (głównie zadłużenie)
         shareCapital: 0,    // Kapitał zakładowy (wartość nominalna akcji)
@@ -2242,7 +2242,7 @@ const initialStocks = [
     cash: 0
     },
     {
-    name: 'PKP Cargo', price: 18.00, volatilityFactor: 1.0, symbol: 'PKC', exchange: 'JUNK', totalShares: 50000, maxShares: 50000, sharesHeld: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
+    name: 'PolKolej Cargo', price: 18.00, volatilityFactor: 1.0, symbol: 'PKC', exchange: 'JUNK', totalShares: 50000, maxShares: 50000, sharesHeld: 0, activePositiveBoostUntil: null, priceHistory: [], balanceSheet: {
         assets: 0, liabilities: 0, shareCapital: 0, retainedEarnings: 0
     },
     quarterlyEarnings: 0,
@@ -3308,7 +3308,7 @@ function computeQuarterResults(stock) {
     const stabilizedBaseMargin = baseMargin - competitiveErosion;
     // 0.13: marża = marża_bazowa + udział_kosztu_pracy × (1 − indeks); neutralnie (indeks 1,0) bez zmian.
     const controller = stock.deputies ? (1 - getDeputyFactor(stock, 'costs')) * (1 - stabilizedBaseMargin) : 0; // 0.17.3 R3: Kontroler, koszty −0,5%
-    const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller));
+    const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock))); // 0.19.1a A5: polityki sektorowe
     const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0);
 
     // Działające inwestycje: kwartalny zysk lub strata (investments.js).
@@ -3781,6 +3781,7 @@ function payCityTaxFromEarnings(stock) {
 }
 
 /** Raport kwartalny: wynik operacyjny spółki (typy specjalne, model przychodów, koszty stałe). */
+const BANK_MARGIN_REF = 0.40;
 function computeQuarterOperatingResult(stock, marketCap, totalUnlockedTechs) {
     let quarterlyEarnings = 0;
     // Dochód bazowy typów specjalnych (lombard, biuro rachunkowe). Spółki standardowe mają model przychodów.
@@ -3845,7 +3846,7 @@ function computeQuarterOperatingResult(stock, marketCap, totalUnlockedTechs) {
         // Wynik = marża odsetkowa z księgi banku (finance.js); stary wzór tylko bez danych.
         const ledgerResult = typeof getBankQuarterlyEarnings === 'function' ? getBankQuarterlyEarnings(stock) : null;
         if (ledgerResult !== null) {
-            quarterlyEarnings = ledgerResult;
+            quarterlyEarnings = ledgerResult > 0 ? ledgerResult * (1 + getSectorPolicyMarginAdj(stock) / BANK_MARGIN_REF) : ledgerResult; // 0.19.1a A5: podatek bankowy — −1 pp marży wzorcowej 40%
         } else {
             const loanIncome = stock.balanceSheet.assets * 0.01;
             const depositCosts = stock.balanceSheet.liabilities * 0.005;
@@ -3928,7 +3929,8 @@ function processFinancialReports() {
         const constructionResult = periodResults.constructionRevenue - periodResults.constructionCosts;
         const reportedQuarterlyEarnings = operatingCashResult - recognizedResearchExpense + periodResults.total;
         // N3: spółka-oszust publikuje zysk wyższy od prawdziwego (gotówka płynie z prawdziwego).
-        const fakeEarnings = typeof getFraudInflation === 'function' ? getFraudInflation(stock, quarterModel, reportedQuarterlyEarnings) : 0;
+        const fraudEarnings = typeof getFraudInflation === 'function' ? getFraudInflation(stock, quarterModel, reportedQuarterlyEarnings) : 0;
+        const fakeEarnings = fraudEarnings + (stock.shadyActs && !stock.assetType ? getShadyEarnings(stock, reportedQuarterlyEarnings) : 0); // 0.19.1a A12: + szara strefa (poza bilansem, księgowane są tylko oszustwa N3)
         const publishedEarnings = reportedQuarterlyEarnings + fakeEarnings;
 
         stock.quarterlyEarnings = publishedEarnings;
@@ -3953,7 +3955,7 @@ function processFinancialReports() {
         if (stock.assetType === 'REIT' && stock.reit && typeof processReitDividend === 'function') processReitDividend(stock);
 
         // Fundamenty kwartału (EPS z wyniku raportowanego: z R&D i kontraktami).
-        const accounting = typeof recordAccountingQuarter === 'function' && quarterModel ? recordAccountingQuarter(stock, quarterModel, reportedQuarterlyEarnings, fakeEarnings) : null;
+        const accounting = typeof recordAccountingQuarter === 'function' && quarterModel ? recordAccountingQuarter(stock, quarterModel, reportedQuarterlyEarnings, fraudEarnings) : null;
         const earningsSurprise = recordQuarterFundamentals(stock, {
             revenue: (quarterModel ? quarterModel.revenue : 0) + periodResults.constructionRevenue,
             ebitda: (quarterModel ? quarterModel.ebitda : reportedQuarterlyEarnings) + fakeEarnings,
@@ -4775,8 +4777,9 @@ function triggerPrivatizedStartupComplication(startup) {
 function generateNewStartup(preferredSector = null) {
     let name;
     let sector = preferredSector && preferredSector !== 'Bankowość' ? startupSectors.find(x => x[0] === preferredSector) : null; // 0.16.9: debiut w miejsce przejętej spółki — ten sam sektor
+    const sectorPool = typeof getStartupSectorPool === 'function' ? getStartupSectorPool(startupSectors) : startupSectors; // 0.19.1a A10: program sektora ministerstwa
     while (!sector || sector[0] === 'Bankowość') {
-        sector = getRandomElement(startupSectors);
+        sector = getRandomElement(sectorPool);
     } // Losuj ponownie, jeśli wylosowano Bankowość
     // 0.14.2 P4: nazwa i symbol dopiero po sektorze z rejestru i podsektorze (niżej).
     let symbol = null;
@@ -4851,6 +4854,7 @@ function maintainStartupCount() {
 
         for (let i = 0; i < startupsToAdd; i++) {
             const newStartup = generateNewStartup();
+            if (typeof grantStartup === 'function') grantStartup(newStartup); // 0.19.1a A10: tylko Inkubator
             stocks.push(newStartup);
             logEvent(`[INKUBATOR] Na rynku pojawił się nowy, obiecujący start-up: ${newStartup.name}!`, 'market');
         }
@@ -5484,6 +5488,10 @@ function initiateMergerProcess(initiatorStock, targetStock, type, financing = 'c
     }
     if (targetStock.isSubsidiaryOf) {
         showToast("Anulowano: Nie można przejąć spółki zależnej.", 'warning');
+        return false;
+    }
+    if (targetStock.grantLockUntil > macro.quarter && typeof canFundControlAgm === 'function' && canFundControlAgm(initiatorStock)) { // 0.19.1a A10
+        showToast(`Anulowano: ${targetStock.name} dostała dotację ministerstwa i do ${formatQuarterDate(targetStock.grantLockUntil)} nie może przejść do Twojej spółki.`, 'warning');
         return false;
     }
     if (targetStock.isBankrupt || initiatorStock.isBankrupt) {
@@ -6397,7 +6405,7 @@ function updateResearchProgress(deltaTime) {
                 }
 
                 // Dodaj punkty postępu
-                stock.research.progress += researchPoints * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1); // 0.17.3 R3: Inżynier
+                stock.research.progress += researchPoints * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
 
                 // Sprawdź, czy badanie zostało ukończone
                 const currentTechCost = technologies[stock.research.currentTech]?.cost;
@@ -6526,9 +6534,9 @@ const INSTITUTE_GRANT_INCOME = 30000;     // granty i zlecenia badawcze na kwart
 const INSTITUTE_LICENCE_SCALE = 25000;    // licencje: 25 tys. PLN × √(technologie rynku) na kwartał (decyzja użytkownika: wzrost malejący, nie liniowy)
 const INSTITUTE_COMPETITION_QUARTER_CHANCE = 1 / 6; // średnio raz na 1,5 roku gry (6 kwartałów)
 const INSTITUTE_DESCRIPTIONS = {
-    GUM: 'GUM Med Research to instytut badań medycznych przy uczelni medycznej w Gdańsku. Prowadzi badania kliniczne na zlecenie spółek farmaceutycznych i biotechnologicznych, a z patentów sprzedaje licencje. Zarabia na grantach oraz na opłatach licencyjnych od technologii wdrażanych na rynku, więc rośnie razem z innowacyjnością całej gospodarki.',
+    GUM: 'Gama Med Research to prywatny instytut badań medycznych. Prowadzi badania kliniczne na zlecenie spółek farmaceutycznych i biotechnologicznych, a z patentów sprzedaje licencje. Zarabia na grantach oraz na opłatach licencyjnych od technologii wdrażanych na rynku, więc rośnie razem z innowacyjnością całej gospodarki.',
     IBS: 'Instytut Badań Stosowanych przenosi wyniki nauki do przemysłu: projektuje prototypy, testuje materiały i certyfikuje rozwiązania dla spółek produkcyjnych i energetycznych. Przychody to zlecenia badawcze, granty i licencje od technologii, które spółki odblokowują na rynku. Spokojny, mało zmienny walor dla cierpliwych inwestorów.',
-    UnG: 'Uniwersytet Gdański — spółka celowa uczelni, która komercjalizuje badania wydziałów: od chemii i biologii po informatykę. Utrzymuje się z grantów, programów badawczych i licencji na technologie wykorzystywane przez spółki giełdowe. Wycena zależy od tego, jak dużo nowych technologii pojawia się na rynku.'
+    UnG: 'Uniwersytet Nadmorski — spółka celowa uczelni, która komercjalizuje badania wydziałów: od chemii i biologii po informatykę. Utrzymuje się z grantów, programów badawczych i licencji na technologie wykorzystywane przez spółki giełdowe. Wycena zależy od tego, jak dużo nowych technologii pojawia się na rynku.'
 };
 
 /** Liczba technologii odblokowanych na całym rynku (podstawa licencji instytutów). */
@@ -7519,7 +7527,7 @@ function finalizeStartup(startup) {
     }
 
     // KROK 1: Obliczamy ostateczną szansę i wykonujemy rzut kostką
-    let finalSuccessChance = startup.successChance;
+    let finalSuccessChance = startup.successChance + (typeof getProgramSuccessBonus === 'function' ? getProgramSuccessBonus(startup) : 0); // 0.19.1a A10: program sektora +10 pp
     if (getSkillLevel('startupInvestor') >= 2 && playerPortfolio[symbol]) {
         finalSuccessChance += 0.05;
     }
@@ -9715,6 +9723,7 @@ function handleSuccessfulIPO(startup, successMultiplier) {
     if (playerPortfolio[symbol]?.shares > 0) playerPortfolio[symbol].avgPrice = fundClaim / playerPortfolio[symbol].shares;
 
     startup.assetType = undefined;
+    if (startup.grant) startup.grantLockUntil = macro.quarter + MINISTRY_BUDGET.takeoverLock; // 0.19.1a A10: dotacja blokuje przejęcie przez spółkę gracza
     startup.exchange = 'BRONZE';
     if (debutMarket !== 'GPW') startup.market = debutMarket;
     startup.marketSinceQ = typeof macro === 'object' ? macro.quarter : 0;
@@ -10800,6 +10809,7 @@ function runLaborInspection(stock, force = false) {
     }
     applyPriceEffect(stock.symbol, -0.04, 'negative', 'company');
     wf.greyCaughtQuarter = getWorkforceQuarter();
+    if (stock.shadyActs && isShadyActActive(stock, 'hideGrey')) revealShadyAct(stock, stock.shadyActs.find(a => a.id === 'hideGrey' && !a.done), 'Inspekcja Pracy'); // 0.19.1a A12
     wf.greyCleanUntil = getWorkforceQuarter() + 4;
     wf.greySavings = [];
     logSociety(`🦺 Inspekcja Pracy w ${stock.name}: pracownicy bez umów, kara ${formatZl(paid, 0)}. Kurs spada.`, 'company');
@@ -12864,7 +12874,8 @@ function giveHolderShares(holder, stock, n, price = stock.price) {
         case 'company': e.equityStakes = e.equityStakes || {}; e.equityStakes[symbol] = (e.equityStakes[symbol] || 0) + n; break;
         case 'bank': add(e.stockPortfolio); break;
         case 'etf': e.holdings[symbol] = (e.holdings[symbol] || 0) + n; break;
-        case 'state': stock.stateOwnershipPct = (Number(stock.stateOwnershipPct) || 0) + n / stock.totalShares; stock.isStateOwned = true; break;
+        case 'state': stock.stateOwnershipPct = (Number(stock.stateOwnershipPct) || 0) + n / stock.totalShares; // spółka państwowa od 50%, jak w transferStateShares
+            if (!stock.isStateOwned && stock.stateOwnershipPct >= 0.5) { stock.isStateOwned = true; logEvent(`${stock.name} staje się spółką kontrolowaną przez państwo.`, 'state'); } break;
         case 'city': stock.cityShares = (Number(stock.cityShares) || 0) + n; break;
         case 'insiders': stock.insiderShares = (Number(stock.insiderShares) || 0) + n; break;
         default: return 0;
@@ -13281,6 +13292,7 @@ function sellControllingStake(child, parent = getParentOf(child), buyer = null, 
 function getTenderBuyer(child) {
     const t = child.tender;
     if (!t) return null;
+    if (t.buyerKind === 'state') return { kind: 'state', id: 'state', name: t.buyerName, entity: null }; // 0.19.1a A10: upaństwowienie
     if (t.buyerKind === 'company') { const s = stocks.find(x => x.symbol === t.buyerId && !x.isBankrupt); return s ? { kind: 'company', id: `${s.symbol}:stake`, name: s.name, entity: s } : null; }
     const ai = aiCompetitors.find(a => a.id === t.buyerId);
     return ai ? { kind: 'ai', id: ai.id, name: ai.name, entity: ai } : null;
@@ -13290,8 +13302,10 @@ function getTenderBuyer(child) {
 function sellIntoTender(child, holder, n = holder.shares) {
     const t = child.tender, buyer = getTenderBuyer(child);
     if (!t || !buyer || !(n > 0)) return 0;
+    if (buyer.kind === 'state' && !((n = buyForState(child, n, holder.kind === 'player' || holder.kind === 'wallet')) > 0)) return 0;
     const cost = n * t.price;
-    if (buyer.kind === 'company') { ensureCompanyCash(buyer.entity, cost, `Kredyt: wezwanie ${child.symbol}`); adjustCompanyCash(buyer.entity, -cost); }
+    if (buyer.kind === 'state') { /* zapłacone w buyForState */ }
+    else if (buyer.kind === 'company') { ensureCompanyCash(buyer.entity, cost, `Kredyt: wezwanie ${child.symbol}`); adjustCompanyCash(buyer.entity, -cost); }
     else buyer.entity.cash -= cost;
     takeHolderShares(holder, child.symbol, n, t.price);
     giveHolderShares(buyer, child, n, t.price);
@@ -13321,9 +13335,10 @@ function playerTenderDecision(symbol, choice) {
     if (choice !== 'sell') { logEvent(`🧍 Zostajesz akcjonariuszem mniejszościowym ${child.name}.`, 'review'); return true; }
     let raised = 0;
     for (const holder of getShareholders(child).filter(h => h.kind === 'player' || h.kind === 'wallet')) raised += sellIntoTender(child, holder);
+    if (!(raised > 0)) { showToast('Wezwanie nie przyjmuje już akcji.', 'default'); return false; }
     showToast(`Sprzedano akcje ${child.name} w wezwaniu: ${formatZl(raised, 0)}.`, 'success');
     if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('wezwanie');
-    return raised > 0;
+    return true;
 }
 
 // --- Czerwona flaga matka–córka ---
@@ -13375,7 +13390,7 @@ function applyGroupPolicy(parent) {
 function processSubsidiariesQuarterly(quarter = getSubQuarter()) {
     for (const child of [...stocks]) {
         if (child.isBankrupt) continue;
-        if (child.tender && quarter > child.tender.until) child.tender = null; // koniec wezwania
+        if (child.tender && (child.tender.buyerKind === 'state' ? quarter >= child.tender.until : quarter > child.tender.until)) { if (child.tender.buyerKind === 'state') endStateTender(child); child.tender = null; } // koniec wezwania; państwo: z końcem kwartału `until` (krok jest przed macro.quarter++)
         if (!child.isSubsidiaryOf) continue;
         const parent = getParentOf(child);
         if (!parent) { settleGroupLoanOnExit(child, null); child.isSubsidiaryOf = null; continue; }
@@ -13425,7 +13440,9 @@ const BANK_SYMBOL_OVERRIDES = { inv1: 'SPR', inv2: 'GBK', inv3: 'RPK', corp2: 'K
 const LEGACY_BANK_SYMBOLS = { BKINV1: 'SPR', BKINV2: 'GBK', BKINV3: 'RPK', BKCORP2: 'KRUP', BKCORP3: 'BPIG' }; // przegląd 2026-11-08: GBK, KRUP
 // Przegląd 2026-11-08 pkt 4: poprawione nazwy spółek startowych (stary zapis dostaje nowe nazwy przy wczytaniu).
 const LEGACY_COMPANY_NAMES = { 'Quick Buissness Finance': 'Quick Business Finance', 'Krajoznawsto Obce': 'Krajoznawstwo Obce', 'Hospital rental': 'Wynajem Szpitali',
-    'Kopalnie Węgla Mine': 'Kopalnie Węgla', 'Krupiewicz Group S.A': 'Krupiewicz Group S.A.', 'WRONA': 'Wrona', 'LOMBARDEX S.A.': 'Lombardex S.A.' };
+    'Kopalnie Węgla Mine': 'Kopalnie Węgla', 'Krupiewicz Group S.A': 'Krupiewicz Group S.A.', 'WRONA': 'Wrona', 'LOMBARDEX S.A.': 'Lombardex S.A.',
+    'PKP Cargo': 'PolKolej Cargo', 'Energa': 'Energix Pomorze', 'Tauron': 'Taurus Energia', 'Uniwersytet Gdański': 'Uniwersytet Nadmorski', 'GUM Med Research': 'Gama Med Research', 'Lotos Aerospace': 'Albatros Aerospace' }; // 0.19.1a E5: bez prawdziwych marek
+function isBankListed(bank) { const symbol = getBankSymbol(bank); return stocks.some(s => !s.isBankrupt && ((s.bankData && s.bankData.id === bank.id) || s.symbol === symbol)); } // 0.19.1a E1
 function getBankSymbol(bank) { return bank.symbol || BANK_SYMBOL_OVERRIDES[bank.id] || `BK${bank.id.toUpperCase()}`; }
 /** Migracja zapisu: stare symbole banków w całym snapshocie (klucze portfeli i wartości symbol). */
 function migrateLegacyBankSymbols(snapshot) {

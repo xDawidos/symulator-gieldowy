@@ -2,7 +2,7 @@
 // 0.17 S5: INFRASTRUKTURA PUBLICZNA — przepustowość kraju, projekty państwa, przetarg „cena > jakość”, PPP
 // =================================================================================
 // Przepustowość (morski, lotniczy, lądowy) wchodzi do indeksu frachtu S4 jako (1/przepustowość)^k. Zużycie co kwartał
-// zależy od ustawy `infrastructure`; projekty ogłasza państwo, zamawiającym jest podmiot „Skarb Państwa (inwestycje)”
+// zależy od poziomu Ministerstwa Infrastruktury (ministries.js); projekty ogłasza państwo, zamawiającym jest podmiot „Skarb Państwa (inwestycje)”
 // (INFRA_CLIENT): przy umowie wpłaca całą cenę na depozyt z governmentTreasury, do salda budżetu koszt wchodzi w ratach.
 // Autostrada: odcinki jako osobne przetargi, oferty pakietowe (rabat 2% za odcinek ponad pierwszy), państwo wybiera
 // najtańszy podział. Stan w `society.infra` (zapisywany razem ze społeczeństwem; stary zapis: przepustowość 1,0).
@@ -16,7 +16,7 @@ const INFRA_TYPES = {
     rail:    { name: 'Magistrala kolejowa',               mode: 'land', gain: 0.10, cost: 2_000_000, quarters: [6, 10], limit: 4 },
     highway: { name: 'Autostrada',                        mode: 'land', gain: 0.08, cost: 1_600_000, quarters: [4, 8],  limit: 6, segments: [2, 5] }
 };
-// ustawa „Finansowanie infrastruktury”: wydatki (% wpływów na kwartał), zużycie przepustowości na rok, szansa projektu na rok
+// poziomy Ministerstwa Infrastruktury: wydatki (% wpływów na kwartał), zużycie przepustowości na rok, szansa projektu na rok
 const INFRA_LEVELS = [
     { spend: 0,     wear: 0.05,  chance: 0 },
     { spend: 0.01,  wear: 0.035, chance: 0.10 },
@@ -66,7 +66,7 @@ function sweepInfraCash() {
 
 function getInfraCapacity(mode) { return typeof society === 'object' && society?.infra ? Number(society.infra.cap[mode]) || 1 : 1; }
 function getInfraCapUpper(mode) { return 1 + Object.values(INFRA_TYPES).filter(t => t.mode === mode).reduce((s, t) => s + t.limit * t.gain, 0); }
-function getInfraLevel() { return INFRA_LEVELS[Number(society?.laws?.infrastructure ?? 2)] || INFRA_LEVELS[2]; }
+function getInfraLevel() { return INFRA_LEVELS[Number(society?.ministries?.infra?.level ?? 2)] || INFRA_LEVELS[2]; } // 0.19.1a A2: polityka Ministerstwa Infrastruktury
 function countInfraObjects(type) { return ensureInfra().projects.filter(p => p.type === type && p.status !== 'cancelled').length; }
 function countInfraDone(type) { return typeof society === 'object' && society?.infra ? society.infra.projects.filter(p => p.type === type && p.status === 'done').length : 0; }
 function countInfraActive(type) { return typeof society === 'object' && society?.infra ? society.infra.projects.filter(p => p.type === type && (p.status === 'tender' || p.status === 'build')).length : 0; }
@@ -136,6 +136,7 @@ function findInfraSegment(tender) {
 function startInfraSegment(tender, bid) {
     const { p, seg } = findInfraSegment(tender);
     if (!p || !seg) return false;
+    if (typeof isShadyActActive === 'function' && isShadyActActive(bid.bidder, 'bidRig')) bid.price = Math.round(bid.price * 1.1); // 0.19.1a A12: zmowa przetargowa
     INFRA_CLIENT.cash += bid.price; governmentTreasury -= bid.price;
     tender.status = 'closed';
     const ok = startConstructionProject(tender, bid);
@@ -351,8 +352,7 @@ function onInfraProjectCancelled(project) {
 /** Linia budżetu (settleSocialBudget): % wpływów z ustawy (wydatek skarbu) + raty projektów w toku (gotówka już w depozycie). */
 function settleInfraBudget(revenue) {
     const inf = ensureInfra();
-    const upkeep = Math.max(0, Number(revenue) || 0) * getInfraLevel().spend;
-    governmentTreasury -= upkeep;
+    const upkeep = settleMinistryBudget('infra', Math.max(0, Number(revenue) || 0) * getInfraLevel().spend); // 0.19.1a A10: przydział ministerstwa (skarb płaci w środku)
     let installments = 0;
     for (const p of inf.projects) {
         const share = 1 - Math.min(1, p.ppp / Math.max(1, p.cost)); // wpłaty PPP gracza zmniejszają raty państwa
@@ -362,14 +362,12 @@ function settleInfraBudget(revenue) {
     return upkeep + installments;
 }
 
-/** Co kwartał (advanceSocialPolicy): zużycie, odcinki bez oferty wracają do przetargu, ogłoszenie projektu. */
+/** Co kwartał (advanceSocialPolicy): zużycie, odcinki bez oferty wracają do przetargu (ogłoszenia: plan ministerstwa, processInfraPlan). */
 function processInfraQuarterly() {
     const inf = ensureInfra(), level = getInfraLevel();
     for (const m of INFRA_MODES) inf.cap[m] = Math.max(INFRA_RULES.capMin, inf.cap[m] - level.wear / 4);
     for (const p of inf.projects) if (p.status === 'tender' || p.status === 'build') openInfraTenders(p);
     sweepInfraCash();
-    const chance = level.chance / 4 * ((Number(society.budget?.deficitQuarters) || 0) > 0 ? 0.5 : 1);
-    if (Math.random() < chance) announceInfraProject();
     if (inf.projects.length > 40) inf.projects = inf.projects.filter((p, i) => i >= inf.projects.length - 40 || p.status !== 'cancelled'); // ukończone zostają (limit, lotnisko)
 }
 
@@ -398,11 +396,4 @@ function checkInfraInvariants() {
     if (typeof society !== 'object' || !society?.infra) return [];
     return INFRA_MODES.filter(m => { const c = society.infra.cap[m]; return !Number.isFinite(c) || c < INFRA_RULES.capMin - 1e-9 || c > getInfraCapUpper(m) + 1e-9; })
         .map(m => `infrastruktura ${m}: przepustowość ${society.infra.cap[m]}`);
-}
-
-/** Państwo → Prawa: poziomy ustawy „Finansowanie infrastruktury” z wydatkami i zużyciem przepustowości. */
-function renderInfraLawSteps() {
-    const law = SOCIAL_LAWS.infrastructure, now = Number(society.laws.infrastructure);
-    const steps = law.levels.map((name, i) => `<li class="${i === now ? 'current' : i < now ? 'done' : ''}"${i === now ? ' aria-current="step"' : ''}><span class="crisis-step-no">${i + 1}</span>${escapeHtml(name)}${i === now ? ' <em>(teraz)</em>' : ''}<small>wydatki ${formatNumberPl(INFRA_LEVELS[i].spend * 100, 1)}% · zużycie ${formatNumberPl(INFRA_LEVELS[i].wear * 100, 1)}%</small></li>`).join('');
-    return `<div class="crisis-section mt-3"><h4 class="bank-section-title">${escapeHtml(law.name)}</h4><ol class="crisis-axis law-steps" aria-label="Poziomy ustawy">${steps}</ol></div>`;
 }

@@ -141,11 +141,11 @@ function publishDigest() {
 }
 
 function getMailSenderName(sender) {
-    if (sender === CORPORATION_SENDER) return `🏢 ${corporation?.name || playerProfile?.corporation || 'Korporacja'}`;
-    if (MAGAZINES[sender]) return `📰 ${MAGAZINES[sender].label}`;
-    if (String(sender).startsWith('bot:') && typeof findRelationPerson === 'function') return `👤 ${findRelationPerson(String(sender).slice(4))?.name || 'Inwestor'}`;
+    if (sender === CORPORATION_SENDER) return corporation?.name || playerProfile?.corporation || 'Korporacja';
+    if (MAGAZINES[sender]) return stripEmoji(MAGAZINES[sender].label);
+    if (String(sender).startsWith('bot:') && typeof findRelationPerson === 'function') return findRelationPerson(String(sender).slice(4))?.name || 'Inwestor';
     const stock = stocks.find(s => s.symbol === sender);
-    return stock ? `📣 ${stock.name}` : String(sender);
+    return stripEmoji(stock ? stock.name : sender); // 0.19.1a E4: bez emoji
 }
 
 // =================================================================================
@@ -188,7 +188,11 @@ function routeEventToMail(text, category) {
     if (sender !== CORPORATION_SENDER && !held && (importance < 2 || (importance < 3 && (stock || ROUTINE_NEWS.test(text))))) { addToDigest(text); return null; }
     if (sender === 'OBSER' && importance < 3 && !STATE_KEEP_NEWS.test(text)) { addToDigest(text); return null; }
     const subject = text.split(/(?<=[.!?])\s/)[0].slice(0, 120);
-    return addMail({ sender, subject, body: text, importance, symbol: stock?.symbol || null });
+    const mail = { sender, subject, body: text, importance, symbol: stock?.symbol || null };
+    if (category === 'city' || (category !== 'state' && sender !== 'OBSER') || typeof politicalMail !== 'function') return addMail(mail);
+    const sent = politicalMail(mail, false, false); // 0.19.1a A7: wspólny limit maili politycznych bez miejsca priorytetowego, nadmiar do wydania gazety
+    if (!sent) addToDigest(text);
+    return sent;
 }
 
 // =================================================================================
@@ -697,7 +701,7 @@ function triggerMainMarketEventCycle() {
         triggerStartupOfferEvent();
         return;
     }
-    if (Math.random() < 0.03 * getRulingParty().privatization) { // Prywatyzacja (wg partii rządzącej)
+    if (Math.random() < 0.03 * getRulingParty().privatization * (typeof getPartyCeoPrivatizationFactor === 'function' ? getPartyCeoPrivatizationFactor() : 1)) { // Prywatyzacja (wg partii rządzącej)
         triggerStatePrivatizationEvent();
         return;
     }
@@ -1258,7 +1262,7 @@ function triggerBankIPOEvent() {
         console.log("[Event IPO Banku] Próba uruchomienia nowej oferty, ale poprzednia jest aktywna.");
         return;
     }
-    const inactiveBanks = commercialBanks.filter(b => !b.isActive);
+    const inactiveBanks = commercialBanks.filter(b => !b.isActive && !isBankListed(b)); // 0.19.1a E1: notowany bank nie dostaje IPO
     if (inactiveBanks.length === 0) return;
     if (typeof hasFreeListingSlot === 'function' && !hasFreeListingSlot()) return; // P1: twardy sufit spółek krajowych
     const bankToIPO = getRandomElement(inactiveBanks);
@@ -1272,6 +1276,8 @@ function triggerBankIPOEvent() {
     const sharesOfferedToPlayer = Math.floor(ipoTotalShares * 0.05);
     const offerPrice = ipoSharePrice * 0.9;
     const offerCost = sharesOfferedToPlayer * offerPrice;
+    if (!(playerCash >= offerCost * 0.2)) return; // 0.19.1a E1: oferta tylko, gdy fundusz stać na co najmniej 20% pakietu
+    const affordable = Math.min(sharesOfferedToPlayer, Math.floor(playerCash / offerPrice));
 
     currentBankIPOOffer = {
         bank: bankToIPO,
@@ -1286,7 +1292,8 @@ function triggerBankIPOEvent() {
     const message = `Nowy bank "${bankToIPO.name}" (${bankToIPO.type}) wchodzi na giełdę!<br><br>
                      Oferujemy Ci możliwość zakupu <strong>${sharesOfferedToPlayer}</strong> akcji (5% udziałów)
                      po preferencyjnej cenie <strong>${formatZl(offerPrice, 2)}</strong>
-                     (całkowity koszt: <strong>${formatZl(offerCost, 2)}</strong>) przed oficjalnym debiutem.<br><br>
+                     (całkowity koszt: <strong>${formatZl(offerCost, 2)}</strong>) przed oficjalnym debiutem.
+                     Stać Cię na <strong>${formatNumberPl(affordable, 0)}</strong> akcji.<br><br>
                      Czy chcesz skorzystać z oferty?`;
     openBankIPOOfferModal(message);
 }
@@ -1298,20 +1305,21 @@ function resolveBankIPO(decision) {
     let playerBoughtShares = 0;
 
     if (decision === 'accept') {
-        if (playerCash >= offer.offerCost) {
-            playerCash -= offer.offerCost;
+        const shares = Math.min(offer.sharesOffered, Math.floor(playerCash / offer.offerPrice)); // 0.19.1a E1: tyle, ile stać fundusz
+        if (shares > 0) {
+            playerCash -= shares * offer.offerPrice;
             if (playerPortfolio[offer.symbol]) {
-                playerPortfolio[offer.symbol].shares += offer.sharesOffered;
+                playerPortfolio[offer.symbol].shares += shares;
             } else {
-                playerPortfolio[offer.symbol] = { shares: offer.sharesOffered, avgPrice: offer.offerPrice, assetType: 'stock' };
+                playerPortfolio[offer.symbol] = { shares, avgPrice: offer.offerPrice, assetType: 'stock' };
             }
-            playerBoughtShares = offer.sharesOffered;
-            logEvent(`✅ Skorzystałeś z oferty IPO i nabyłeś ${offer.sharesOffered} akcji banku ${bankToIPO.name}.`, 'success');
+            playerBoughtShares = shares;
+            logEvent(`Skorzystałeś z oferty IPO i nabyłeś ${formatNumberPl(shares, 0)} akcji banku ${bankToIPO.name}.`, 'success');
             displayCash();
             displayPortfolio();
         } else {
             alert("Nie masz wystarczająco środków, aby skorzystać z tej oferty IPO.");
-            logEvent(`❌ Chciałeś skorzystać z oferty IPO banku ${bankToIPO.name}, ale zabrakło środków.`, 'review');
+            logEvent(`Chciałeś skorzystać z oferty IPO banku ${bankToIPO.name}, ale zabrakło środków.`, 'review');
         }
     } else {
         logEvent(`Odrzuciłeś ofertę udziału w IPO banku ${bankToIPO.name}.`, 'review');

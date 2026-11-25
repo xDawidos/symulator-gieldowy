@@ -1,0 +1,577 @@
+// =================================================================================
+// 0.19.1a A2: MINISTERSTWA — Infrastruktury (MI) oraz Obrony i Bezpieczeństwa (MOiB). Logika bez DOM.
+// =================================================================================
+// Ministerstwo przejmuje politykę, która wcześniej była ustawą (finansowanie infrastruktury) albo parametrem partii (udział obronny).
+// Poziomy 0–4 i kwoty zostają te same, zmienia się tylko decydent: minister z partii rządzącej albo koalicjanta.
+// Stan w society.ministries (zapis w całości): { infra, defense } z level, minister, lastChange, plan.
+
+const MINISTRIES = {
+    infra: { id: 'infra', name: 'Ministerstwo Infrastruktury', short: 'MI', icon: 'budownictwo', sectors: ['Budowlany', 'Transport i logistyka'],
+        policy: 'Finansowanie infrastruktury', levels: ['Porzucenie', 'Łatanie dziur', 'Utrzymanie', 'Rozbudowa', 'Autostrady na wczoraj'], start: 2,
+        program: { market: -1, libert: -1, state: 1, people: 1, tech: 1 }, // dawne ruchy `infrastructure` partii
+        moveChance: 0.025 }, // na kwartał; tempo dawnej ustawy (1 zmiana ustaw na 4 kw., ok. 1 z 8 ruchów), żeby poziom został w ±0,3 od A0
+    defense: { id: 'defense', name: 'Ministerstwo Obrony i Bezpieczeństwa', short: 'MOiB', icon: 'tarcza', sectors: ['Obronność'],
+        policy: 'Wydatki na obronę', levels: ['minimalne', 'umiarkowane', 'standardowe', 'wysokie', 'bardzo wysokie'], shares: [0.015, 0.02, 0.025, 0.03, 0.035] }
+};
+const MINISTRY_IDS = Object.keys(MINISTRIES);
+const POLICE_LEVELS = ['niedofinansowana', 'oszczędna', 'standardowa', 'wzmocniona', 'priorytet'];
+const POLICE_FUNDING = [0.4, 0.7, 1, 1.3, 1.6]; // mnożnik dawnej kwoty; poziom 3 = dawne ×1,3 przy Bloku Państwowym
+const POLICE_PROGRAM = { state: 1, people: 1, commie: 1, libert: -1, anarch: -1 };
+// A10: z przydziału 15% to rezerwa (programy sektora, upaństwowienia), reszta idzie na bieżące wydatki; koszt dla skarbu jak przed A10.
+const MINISTRY_BUDGET = { reserve: 0.15, maxAllocs: 4, deficitQuarters: 2, deficitCut: 0.10, programShare: 0.15, programQuarters: 8, programChance: 0.05, successBonus: 0.10, grant: [0.10, 0.20], debutWeight: 1.5, takeoverLock: 4 };
+const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5, max: 3, maxQ: 80 };
+const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 3, stateEvery: 4, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
+
+function ensureMinistries() {
+    if (typeof society !== 'object' || !society) return null;
+    if (!society.ministries || typeof society.ministries !== 'object') society.ministries = {};
+    const m = society.ministries;
+    if (!m.infra) m.infra = { level: clampValue(Number(society.laws?.infrastructure ?? MINISTRIES.infra.start), 0, 4), plan: null }; // migracja v26: poziom ustawy
+    if (society.laws) delete society.laws.infrastructure;
+    if (!m.defense) m.defense = { level: getDefenseProgramLevel(), police: getPoliceProgramLevel() }; // migracja v26: defenseShare partii rządzącej → poziom
+    for (const id of MINISTRY_IDS) if (!m[id].minister) appointMinister(id);
+    if (!Array.isArray(m.infra.plan)) m.infra.plan = Array.from({ length: MINISTRY_RULES.planQuarters }, (_, i) => drawInfraPlanItem((Number(macro?.quarter) || 0) + 1 + i)).filter(Boolean);
+    return m;
+}
+function getMinistry(id) { return ensureMinistries()?.[id] || null; }
+
+// --- ministrowie ---
+function appointMinister(id) {
+    const party = typeof getLawMakingParty === 'function' ? getLawMakingParty(true) : 'market';
+    society.ministries[id].minister = { name: `${getRandomElement(CLIENT_FIRST_NAMES)} ${getRandomElement(MINISTER_SURNAMES)}`, party };
+    return society.ministries[id].minister;
+}
+const MINISTER_SURNAMES = ['Nowicka', 'Kmita', 'Żak', 'Bielak', 'Drozd', 'Sowa', 'Kalisz', 'Wrona', 'Lipa', 'Mazur', 'Gąsior', 'Zięba', 'Czapla', 'Ryś', 'Kostka', 'Maj'];
+
+// --- poziomy według programu ---
+/** Poziom obrony z programu rządu (dawne defenseShare partii; koalicja: średnia ważona). */
+function getDefenseProgramLevel() {
+    const share = typeof getRulingParty === 'function' ? Number(getRulingParty().defenseShare) : 0.02;
+    return clampValue(Math.round(((share || 0.02) - MINISTRIES.defense.shares[0]) / 0.005), 0, 4);
+}
+function getPoliceProgramLevel() {
+    const program = getProgramParties().reduce((sum, [id, w]) => sum + w * (POLICE_PROGRAM[id] || 0), 0);
+    return 2 + (program >= 0.5 ? 1 : program <= -0.5 ? -1 : 0);
+}
+const isPoliceReinforced = () => (Number(oversight?.corruption) || 0) >= MINISTRY_RULES.policeCorruption || (typeof getMafiaStageIndex === 'function' && getMafiaStageIndex() >= MINISTRY_RULES.policeMafiaStage);
+const getPoliceReason = () => (Number(oversight?.corruption) || 0) >= MINISTRY_RULES.policeCorruption ? `korupcja ${formatNumberPl(oversight.corruption, 0)}` : 'mafia';
+function getPoliceFundingMult() { return POLICE_FUNDING[getMinistry('defense')?.police ?? 2]; }
+/** Poziom obrony z czasowym podniesieniem po szoku geopolitycznym. */
+function getDefenseLevel() {
+    const d = getMinistry('defense');
+    return Math.min(4, (d ? d.level : 1) + (typeof isDefenseBoosted === 'function' && isDefenseBoosted() ? MINISTRY_RULES.shockLevels : 0));
+}
+
+/** Zmiana poziomu polityki ministerstwa: wpis, reakcja rynku (impuls jak przy zapowiedzi ustawy). */
+function setMinistryLevel(id, delta, why, key = 'level') {
+    const m = getMinistry(id), from = m[key], to = clampValue(from + delta, 0, 4);
+    if (to === from) return false;
+    m[key] = to;
+    m.lastChange = { q: macro.quarter, key, from, to, why, party: m.minister?.party || null };
+    if (id === 'infra' && typeof applyLawPriceEffects === 'function') applyLawPriceEffects(MINISTRY_EFFECTS.infra[delta > 0 ? 1 : '-1']);
+    const def = MINISTRIES[id], label = key === 'police' ? 'Finansowanie policji' : def.policy, levels = key === 'police' ? POLICE_LEVELS : def.levels;
+    if (typeof logSociety === 'function') logSociety(`${def.name}: ${label.toLowerCase()} — ${levels[from]} → ${levels[to]} (${why}).`);
+    return true;
+}
+const MINISTRY_EFFECTS = { infra: { 1: { 'Budowlany': 0.03, 'Transport i logistyka': 0.01 }, '-1': { 'Budowlany': -0.02, 'Transport i logistyka': -0.005 } } }; // dawne LAW_ANNOUNCEMENT_EFFECTS.infrastructure
+
+const isLobbyHeld = (m, key, step) => step < 0 && macro.quarter < (m.lobbyUntil?.[key] ?? -1);
+/** Decyzje ministrów co kwartał: nowy minister po zmianie władzy, program partii, reguły stanu. */
+function processMinistriesQuarterly() {
+    const m = ensureMinistries();
+    if (!m) return;
+    getPoliticalMailState(); // zaległe maile z poprzedniego kwartału
+    for (const id of MINISTRY_IDS) if (!isPartyInPower(m[id].minister.party)) appointMinister(id);
+    // MI: reguła stanu (przepustowość < 0,85: +1 na 3 kw., najwyżej raz na rok — +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
+    const inf = m.infra, weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger), party = inf.minister.party;
+    if (inf.boostUntil != null && macro.quarter >= inf.boostUntil) { // podniesienie z reguły stanu jest czasowe
+        inf.boostUntil = null;
+        setMinistryLevel('infra', -1, 'koniec programu naprawczego');
+    } else if (weak && inf.level < 4 && !(macro.quarter - (inf.lastStateQ ?? -99) < MINISTRY_RULES.stateEvery)) {
+        inf.lastStateQ = macro.quarter;
+        inf.boostUntil = macro.quarter + MINISTRY_RULES.stateQuarters;
+        setMinistryLevel('infra', 1, `przepustowość ${formatNumberPl(getInfraCapacity(weak), 2)}`);
+    } else if (Math.random() < MINISTRIES.infra.moveChance) { // partia bez programu infrastruktury wraca do „Utrzymania”
+        const step = MINISTRIES.infra.program[party] || Math.sign(MINISTRIES.infra.start - inf.level);
+        if (step && !isLobbyHeld(inf, 'level', step)) setMinistryLevel('infra', step, `program: ${RULING_PARTIES[party].name}`);
+    }
+    processInfraPlan(inf);
+    // MOiB: obrona i policja o krok w stronę programu rządu; korupcja albo mafia podnosi policję o 1
+    const def = m.defense, step = Math.sign(getDefenseProgramLevel() - def.level), target = Math.min(4, getPoliceProgramLevel() + (isPoliceReinforced() ? 1 : 0)), pStep = Math.sign(target - def.police);
+    if (step && !isLobbyHeld(def, 'level', step)) setMinistryLevel('defense', step, `program: ${RULING_PARTIES[def.minister.party].name}`);
+    processMinistryInitiatives(); // A10
+    if (pStep && !isLobbyHeld(def, 'police', pStep)) setMinistryLevel('defense', pStep, isPoliceReinforced() && pStep > 0 ? getPoliceReason() : 'program rządu', 'police');
+}
+
+// --- plan inwestycji MI na 4 kwartały ---
+/** Losowanie pozycji planu na kwartał q: ta sama szansa co dawne ogłoszenie (poziom, połowa przy deficycie). */
+function drawInfraPlanItem(q) {
+    const chance = INFRA_LEVELS[society.ministries.infra.level].chance / 4 * ((Number(society.budget?.deficitQuarters) || 0) > 0 ? 0.5 : 1);
+    if (Math.random() >= chance) return null;
+    const type = pickInfraType();
+    return type ? { q, type } : null;
+}
+function processInfraPlan(inf) {
+    const due = inf.plan.filter(p => p.q <= macro.quarter);
+    inf.plan = inf.plan.filter(p => p.q > macro.quarter);
+    for (const item of due) { const p = announceInfraProject(getInfraOpenTypes().includes(item.type) ? item.type : pickInfraType(), 'plan Ministerstwa Infrastruktury'); if (p && item.suggested) markSuggestedProject(p); }
+    const next = drawInfraPlanItem(macro.quarter + MINISTRY_RULES.planQuarters);
+    if (next) inf.plan.push(next);
+    if ((Number(society.budget?.deficitQuarters) || 0) === MINISTRY_RULES.deficitCut && inf.plan.length) {
+        const cut = inf.plan.pop();
+        logSociety(`Ministerstwo Infrastruktury: deficyt budżetu, z planu wypada ${INFRA_TYPES[cut.type].name}.`);
+    }
+}
+
+/** Plan zamówień MOiB: 3 największe zamówienia kwartału. */
+function getDefenseOrderPlan() {
+    return Object.entries(society?.defense?.orders || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([symbol, amount]) => ({ symbol, amount }));
+}
+
+// ---------------------------------------------------------------------------------
+// A10: własny budżet, upaństwowienie spółek strategicznych, program finansowania sektora
+// ---------------------------------------------------------------------------------
+/** Rozliczenie kwartału: przydział (po cięciu przy deficycie), wydatki, saldo do 4 przydziałów; nadwyżka wraca do skarbu. Zwraca kwotę obciążającą budżet. */
+function settleMinistryBudget(id, amount) {
+    const m = getMinistry(id), R = MINISTRY_BUDGET, cut = (Number(society.budget?.deficitQuarters) || 0) >= R.deficitQuarters, alloc = Math.max(0, amount) * (cut ? 1 - R.deficitCut : 1);
+    const b = m.budget || (m.budget = { balance: 0 }), carried = Number(b.balance) || 0, program = payMinistryProgram(m, alloc, carried + alloc * R.reserve);
+    const spent = alloc * (1 - R.reserve) + program, limit = R.maxAllocs * alloc, raw = carried + alloc - spent, balance = Math.min(limit, Math.max(0, raw)), surplus = Math.max(0, raw - limit);
+    m.budget = { alloc, spent, carried, balance, cut, surplus };
+    governmentTreasury += surplus - alloc;
+    return alloc;
+}
+function payMinistryProgram(m, alloc, available) {
+    const p = m.program;
+    if (!p) return 0;
+    if (macro.quarter >= p.until) { m.program = null; return -(Number(p.fund) || 0); } // niewydana pula wraca do salda
+    p.cost = Math.min(available, alloc * MINISTRY_BUDGET.programShare);
+    p.fund = (Number(p.fund) || 0) + p.cost; // pula dotacji programu
+    return p.cost;
+}
+/** Wydatek z salda ministerstwa, resztę dopłaca skarb. Zwraca kwotę zapłaconą przez skarb. */
+function payFromMinistry(id, amount) {
+    const b = getMinistry(id).budget || (getMinistry(id).budget = { balance: 0 }), own = Math.min(amount, Number(b.balance) || 0);
+    b.balance -= own; b.spent = (Number(b.spent) || 0) + own;
+    governmentTreasury -= amount - own;
+    return amount - own;
+}
+
+// --- program finansowania sektora ---
+const getMinistryPrograms = () => typeof society === 'object' && society?.ministries ? MINISTRY_IDS.map(id => society.ministries[id]?.program ? { id, ...society.ministries[id].program } : null).filter(Boolean) : [];
+const getSectorProgram = sector => getMinistryPrograms().find(p => p.sector === sector) || null;
+const getProgramSuccessBonus = startup => getSectorProgram(getMainSector(startup)) ? MINISTRY_BUDGET.successBonus : 0;
+function maybeStartMinistryProgram(id) {
+    const m = getMinistry(id), R = MINISTRY_BUDGET;
+    if (m.program || !(m.budget?.balance >= m.budget?.alloc * R.programShare) || Math.random() >= R.programChance) return null;
+    const sector = getRandomElement(MINISTRIES[id].sectors);
+    m.program = { sector, start: macro.quarter, until: macro.quarter + R.programQuarters, cost: 0, fund: 0 };
+    logSociety(`${MINISTRIES[id].name}: program finansowania nowych spółek, sektor ${sector}, do ${formatQuarterDate(m.program.until)}.`);
+    return m.program;
+}
+/** Pula sektorów nowych startupów: sektor z programem 1,5 × częściej (sektor spoza listy dostaje wagę 1,5). */
+function getStartupSectorPool(base) {
+    const programs = getMinistryPrograms().map(p => p.sector);
+    if (!programs.length) return base;
+    const k = MINISTRY_BUDGET.debutWeight * 2;
+    return [...base.flatMap(s => programs.includes(s[0]) ? [] : [s, s]), ...programs.flatMap(sector => Array(k).fill(base.find(s => s[0] === sector) || [sector]))];
+}
+/** Dotacja 10–20% rundy dla nowego startupu z sektora programu: cel zbiórki spada, wycena debiutu zostaje. */
+function grantStartup(startup) {
+    const p = getSectorProgram(getMainSector(startup)), prog = p ? getMinistry(p.id).program : null;
+    if (!prog) return 0;
+    const amount = Math.min(prog.fund || 0, startup.fundingGoal * getRandomInRange(...MINISTRY_BUDGET.grant));
+    if (!(amount >= startup.fundingGoal * 0.01)) return 0;
+    prog.fund -= amount;
+    startup.grant = { by: p.id, pct: amount / startup.fundingGoal };
+    startup.ipoPriceBonus = (Number(startup.ipoPriceBonus) || 0) + amount;
+    startup.fundingGoal = Math.round(startup.fundingGoal - amount);
+    return amount;
+}
+
+// --- upaństwowienie ---
+/** Powód strategiczny: największa w podsektorze, zagrożenie kapitałem obcym albo upadłością. */
+function getStrategicReason(stock) {
+    const key = x => getMainSubsector(x) || getMainSector(x), cap = x => x.price * x.totalShares;
+    if ((Number(stock.financialHealth) || 0) <= NATIONALIZATION_RULES.health) return 'grozi jej upadłość';
+    const foreign = typeof getForeignBots === 'function' ? getForeignBots().reduce((t, b) => t + (Number(b.portfolio?.[stock.symbol]?.shares) || 0), 0) : 0;
+    if (foreign >= stock.totalShares * NATIONALIZATION_RULES.foreignShare) return 'przejęcie przez kapitał zagraniczny';
+    return stocks.some(x => x !== stock && !x.assetType && !x.isBankrupt && key(x) === key(stock) && getMainSector(x) === getMainSector(stock) && cap(x) > cap(stock)) ? null : 'największa w podsektorze';
+}
+/** Ustawa antymonopolowa „surowa” blokuje, gdy po wezwaniu państwo miałoby ponad 50% sektora (kapitalizacja). */
+function isNationalizationBlocked(stock) {
+    if (Number(society.laws?.antitrust) !== NATIONALIZATION_RULES.antitrustStrict) return false;
+    let all = 0, state = 0;
+    for (const x of stocks) {
+        if (x.assetType || x.isBankrupt || getMainSector(x) !== getMainSector(stock)) continue;
+        const c = x.price * x.totalShares; all += c;
+        if (x === stock || (Number(x.stateOwnershipPct) || 0) >= 0.5) state += c;
+    }
+    return all > 0 && state / all > NATIONALIZATION_RULES.sectorShare;
+}
+function getNationalizationTargets(id) {
+    const R = NATIONALIZATION_RULES;
+    return stocks.filter(s => !s.assetType && !s.isBankrupt && !s.isSubsidiaryOf && !s.tender && !s.mergerProcess && !s.spinoff && !s.isBankStock && MINISTRIES[id].sectors.includes(getMainSector(s))
+        && (Number(s.stateOwnershipPct) || 0) < R.target && getStrategicReason(s) && !isNationalizationBlocked(s));
+}
+function maybeNationalize(id) {
+    const m = getMinistry(id), R = NATIONALIZATION_RULES;
+    if (getRulingParty().nationalization < R.minProgram || macro.quarter - (m.lastNationalization?.q ?? -99) < R.every || Math.random() >= R.chance) return null;
+    if ((society.nationalizationLog || []).filter(q => macro.quarter - q < R.maxQ).length >= R.max) return null; // najwyżej 3 na 20 lat (bramka)
+    const list = getNationalizationTargets(id).filter(s => (R.target - (Number(s.stateOwnershipPct) || 0)) * s.totalShares * s.price * (1 + R.premium[1]) <= Math.max(0, governmentTreasury) * 0.5);
+    return list.length ? startNationalization(id, getRandomElement(list)) : null;
+}
+/** Wezwanie Skarbu Państwa do 51%: mechanizm wezwania z grup kapitałowych (stock.tender), płaci ministerstwo, resztę skarb. */
+function startNationalization(id, stock) {
+    const m = getMinistry(id), R = NATIONALIZATION_RULES, premium = getRandomInRange(...R.premium), price = stock.price * (1 + premium), reason = getStrategicReason(stock) || 'strategiczna';
+    const start = Number(stock.stateOwnershipPct) || 0, left = Math.ceil((R.target - start) * stock.totalShares);
+    const held = (playerPortfolio[stock.symbol]?.shares || 0) + (playerWallet?.portfolio?.[stock.symbol]?.shares || 0), reserved = Math.min(left, held, Math.ceil(left * held / (stock.totalShares * (1 - start)))); // część proporcjonalna gracza
+    stock.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: id, price, premium, reason, from: stock.symbol, until: getSubQuarter() + SUB_TENDER_QUARTERS, accepted: 0, left, reserved, start };
+    m.lastNationalization = { q: macro.quarter, symbol: stock.symbol, reason, premium, price };
+    m.nationalizations = (m.nationalizations || 0) + 1;
+    society.nationalizationLog = [...(society.nationalizationLog || []), macro.quarter].slice(-R.max);
+    logPolitics(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, { mail: false });
+    applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
+    runStateTenderRound(stock);
+    if (held > 0) politicalMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca: ${formatQuarterDate(stock.tender.until)}.`, untilQ: stock.tender.until, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } }, true);
+    return stock.tender;
+}
+/** Runda wezwania państwa: boty, banki, ETF-y i drobni akcjonariusze (wolny obrót). Na początku i na końcu wezwania. */
+function runStateTenderRound(stock) {
+    const t = stock.tender;
+    runTenderForBots(stock);
+    const free = buyForState(stock, getAvailableShares(stock) * getRandomInRange(...SUB_TENDER_BOT_ACCEPT));
+    if (!(free > 0)) return;
+    giveHolderShares({ kind: 'state', entity: null }, stock, free, t.price);
+    t.accepted += free;
+    recordPayment('external:skarb-panstwa', 'external:inwestorzy', free * t.price, `Wezwanie ${stock.symbol}`);
+}
+/** Koniec wezwania: niewykorzystana część gracza wraca do puli, druga runda, wpis z wynikiem. */
+function endStateTender(stock) {
+    stock.tender.reserved = 0;
+    if (stock.tender.left > 0) runStateTenderRound(stock);
+    const pct = Number(stock.stateOwnershipPct) || 0;
+    politicsStats.tenders.push(+pct.toFixed(3));
+    logPolitics(`Koniec wezwania na ${stock.name}: Skarb Państwa ma ${formatNumberPl(pct * 100, 1)}% akcji.`, { mail: false });
+}
+/** Zakup państwa w wezwaniu: najwyżej do 51%, boty bez części zarezerwowanej dla gracza. Zwraca liczbę akcji. */
+function buyForState(child, n, player = false) {
+    const t = child.tender, count = Math.max(0, Math.min(Math.floor(n), t.left - (player ? 0 : t.reserved || 0)));
+    if (count > 0) { t.left -= count; if (player) t.reserved = Math.max(0, (t.reserved || 0) - count); payFromMinistry(t.ministry, count * t.price); }
+    return count;
+}
+function processMinistryInitiatives() {
+    for (const id of MINISTRY_IDS) { maybeStartMinistryProgram(id); maybeNationalize(id); }
+}
+
+// ---------------------------------------------------------------------------------
+// A5: lobbing gracza (cel: ustawa albo polityka sektorowa, poziom ministerstwa, pozycja planu MI)
+// ---------------------------------------------------------------------------------
+const LOBBY_RULES = { cost: 0.001, minCost: 5000, // minimum: w małym funduszu 0,1% aktywów to 10 PLN
+     quarters: [1, 4], holdQ: 8, base: 0.15, program: 0.10, favor: 0.10, min: 0.05, max: 0.45, suspicion: 2, limit: 1, limitNepotism: 2 };
+function getLobbyState() {
+    if (!playerProfile) return { campaigns: [] };
+    if (!playerProfile.lobby || !Array.isArray(playerProfile.lobby.campaigns)) playerProfile.lobby = { campaigns: [], next: 1 };
+    return playerProfile.lobby;
+}
+const getLobbyLimit = () => getSkillLevel('nepotism') >= 2 ? LOBBY_RULES.limitNepotism : LOBBY_RULES.limit;
+const getLobbyCost = () => Math.max(LOBBY_RULES.minCost, Math.round(getFundAssets() * LOBBY_RULES.cost));
+/** Zgodność celu z programem rządu: 1 zgodny, −1 sprzeczny, 0 obojętny. */
+function getLobbyProgramFit(target) {
+    if (target.kind === 'law') return Math.sign(getProgramParties().reduce((sum, [id, w]) => {
+        const move = PARTY_PROGRAMS[id].moves.find(([law]) => law === target.law);
+        const dir = !move ? 0 : move[2] === 'set' ? Math.sign(move[1] - (Number(society.laws[target.law]) || 0)) : Math.sign(move[1]);
+        return sum + w * dir * target.dir;
+    }, 0));
+    if (target.kind === 'ministry' && target.key === 'police') return Math.sign(getPoliceProgramLevel() - getMinistry('defense').police);
+    if (target.kind === 'ministry') return target.ministry === 'infra' ? Math.sign(getProgramParties().reduce((s, [id, w]) => s + w * (MINISTRIES.infra.program[id] || 0), 0)) : Math.sign(getDefenseProgramLevel() - getMinistry('defense').level);
+    return 0;
+}
+/** Szansa powodzenia na kwartał z rozbiciem (suma = razem po przycięciu 5–45%). */
+function getLobbyChance(target) {
+    const R = LOBBY_RULES, program = getLobbyProgramFit(target) * R.program, favor = (typeof getPoliticalFavor === 'function' ? getPoliticalFavor() : 0) * R.favor;
+    return { base: R.base, program, favor, total: Math.round(clampValue(R.base + program + favor, R.min, R.max) * 1000) / 1000 };
+}
+function isLobbyTargetValid(target) {
+    if (target.kind === 'law') { const law = SOCIAL_LAWS[target.law], to = (Number(society.laws[target.law]) || 0) + target.dir; return Boolean(law) && Math.abs(target.dir) === 1 && to >= 0 && to < law.levels.length; }
+    if (target.kind === 'ministry') return Boolean(MINISTRIES[target.ministry]) && getMinistry(target.ministry)[target.key || 'level'] < 4;
+    if (target.kind === 'plan') return getMinistry('infra').plan.some(p => p.type === target.type);
+    return false;
+}
+function describeLobbyTarget(t) {
+    if (t.kind === 'law') return `${SOCIAL_LAWS[t.law].name}: ${SOCIAL_LAWS[t.law].sectorPolicy ? (t.dir > 0 ? 'włączyć' : 'wyłączyć') : t.dir > 0 ? 'wyżej' : 'niżej'}`;
+    if (t.kind === 'ministry' && t.key === 'police') return `${MINISTRIES.defense.name}: policja +1`;
+    if (t.kind === 'ministry') return `${MINISTRIES[t.ministry].name}: ${MINISTRIES[t.ministry].policy.toLowerCase()} +1`;
+    return `Plan inwestycji: ${INFRA_TYPES[t.type].name} wcześniej`;
+}
+function canStartLobby(target, quarters = 4) {
+    const st = getLobbyState(), cost = getLobbyCost();
+    if (!playerFund) return { ok: false, cost, reason: 'Brak funduszu.' };
+    if (st.campaigns.length >= getLobbyLimit()) return { ok: false, cost, reason: `Kampanie lobbingu: ${st.campaigns.length} z ${getLobbyLimit()}.` };
+    if (!isLobbyTargetValid(target)) return { ok: false, cost, reason: 'Tego celu nie da się już zmienić.' };
+    if (st.campaigns.some(c => JSON.stringify(c.target) === JSON.stringify(target))) return { ok: false, cost, reason: 'Ta kampania już trwa.' };
+    if (!(quarters >= LOBBY_RULES.quarters[0] && quarters <= LOBBY_RULES.quarters[1])) return { ok: false, cost, reason: 'Kampania trwa 1–4 kwartały.' };
+    if (playerCash < cost) return { ok: false, cost, reason: 'Za mało gotówki funduszu.' };
+    return { ok: true, cost };
+}
+function startLobby(target, quarters = 4) {
+    const check = canStartLobby(target, quarters);
+    if (!check.ok) { showToast(check.reason, 'warning'); return null; }
+    const st = getLobbyState(), c = { id: st.next = (st.next || 0) + 1, target: { ...target }, quarters, left: quarters, start: macro.quarter, log: [], paid: 0 };
+    st.campaigns.push(c);
+    if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('lobbing');
+    payLobbyQuarter(c);
+    logEvent(`Fundusz zaczyna kampanię lobbingu (${describeLobbyTarget(target)}, ${quarters} kw.).`, 'review');
+    return c;
+}
+function payLobbyQuarter(c) {
+    const cost = getLobbyCost();
+    if (playerCash < cost) return false;
+    playerCash -= cost; c.paid += cost;
+    recordPayment('player-fund', 'external:lobbing', cost, `Lobbing: ${describeLobbyTarget(c.target)}`);
+    getRecord('player').suspicion += LOBBY_RULES.suspicion;
+    return true;
+}
+/** „Zakończ” nie zwraca zapłaconych kwartałów. */
+function stopLobby(id) { const st = getLobbyState(); st.campaigns = st.campaigns.filter(c => c.id !== id); }
+function applyLobbySuccess(target, by) {
+    if (target.kind === 'law') society.lobbyBoosts = [...(society.lobbyBoosts || []), { law: target.law, dir: target.dir, by }];
+    else if (target.kind === 'ministry') {
+        const m = getMinistry(target.ministry), key = target.key || 'level';
+        if (setMinistryLevel(target.ministry, 1, 'lobbing', key)) m.lobbyUntil = { ...m.lobbyUntil, [key]: macro.quarter + LOBBY_RULES.holdQ }; // program rządu nie cofa poziomu przez 8 kw.
+    }
+    else { const plan = getMinistry('infra').plan, item = plan.find(p => p.type === target.type); if (item) { plan.splice(plan.indexOf(item), 1); item.q = macro.quarter + 1; plan.unshift(item); } }
+}
+function processLobbyQuarterly() {
+    processBotLobbyQuarterly(); // A14
+    const st = getLobbyState();
+    for (const c of [...st.campaigns]) {
+        const valid = isLobbyTargetValid(c.target), won = valid && Math.random() < getLobbyChance(c.target).total;
+        c.left--; c.log.push(won);
+        if (won) applyLobbySuccess(c.target, 'player');
+        if (won || !valid || c.left <= 0 || !payLobbyQuarter(c)) {
+            stopLobby(c.id);
+            logEvent(won ? `Lobbing: rząd zajmie się sprawą (${describeLobbyTarget(c.target)}).` : `Kampania lobbingu zakończona bez skutku (${describeLobbyTarget(c.target)}).`, 'review');
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// A14: lobbing botów — duże spółki (górne 10% kapitalizacji), 1 kampania na sektor; obniża filar G
+// ---------------------------------------------------------------------------------
+const BOT_LOBBY_RULES = { top: 0.10, start: 0.04, quarters: 4, win: 0.15, sponsor: 0.25, g: 5, sponsorG: 10, reveal: 0.10, revealG: 15, revealQ: 4, drop: [0.03, 0.06] };
+const isBotLobbyActive = stock => Boolean(stock?.lobby && stock.lobby.until > macro.quarter);
+function getLobbyGCut(stock) { return isBotLobbyActive(stock) ? BOT_LOBBY_RULES.g + (stock.lobby.sponsor ? BOT_LOBBY_RULES.sponsorG : 0) : 0; }
+/** Kto z botów lobbuje za ustawą (karta ustawy). */
+function getBotLobbyists(law) { return stocks.filter(s => isBotLobbyActive(s) && s.lobby.law === law).map(s => ({ symbol: s.symbol, name: s.name, dir: s.lobby.dir })); }
+/** Polityki korzystne dla spółki: włączyć te, które podnoszą marżę, wyłączyć te, które ją obniżają. */
+function getBotLobbyTargets(stock) {
+    const main = getMainSector(stock), sub = getMainSubsector(stock), out = [];
+    for (const id of SECTOR_POLICY_IDS) {
+        const pp = SECTOR_POLICIES[id].effects[sub] ?? SECTOR_POLICIES[id].effects[main], on = Number(society.laws[id]) > 0;
+        if (pp > 0 && !on) out.push({ law: id, dir: 1 });
+        if (pp < 0 && on) out.push({ law: id, dir: -1 });
+    }
+    return out;
+}
+function processBotLobbyQuarterly() {
+    const R = BOT_LOBBY_RULES, q = macro.quarter, list = stocks.filter(s => !s.assetType && !s.isBankrupt), busy = new Set();
+    for (const s of list) {
+        if (!s.lobby) continue;
+        if (!isBotLobbyActive(s)) { s.lobby = null; continue; }
+        const won = Math.random() < R.win;
+        if (won) applyLobbySuccess({ kind: 'law', law: s.lobby.law, dir: s.lobby.dir }, s.symbol);
+        if (Math.random() < R.reveal) revealBotLobby(s);
+        else if (won) s.lobby = null;
+        else busy.add(getMainSector(s));
+    }
+    const caps = list.map(s => s.price * s.totalShares).sort((a, b) => b - a), min = caps[Math.max(0, Math.floor(caps.length * R.top) - 1)] || Infinity;
+    for (const s of list) {
+        if (s.lobby || s.price * s.totalShares < min || busy.has(getMainSector(s)) || hasCeoTrait(s, 'etyk') || (typeof canFundControlAgm === 'function' && canFundControlAgm(s))) continue;
+        const targets = getBotLobbyTargets(s);
+        if (!targets.length || Math.random() >= R.start) continue;
+        s.lobby = { ...getRandomElement(targets), q, until: q + R.quarters, sponsor: macro.election?.campaign && Math.random() < R.sponsor ? macro.election.ruling : null };
+        busy.add(getMainSector(s));
+    }
+}
+/** Dziennikarze ujawniają kampanię: kurs −3–6%, G −15 na 4 kw. */
+function revealBotLobby(stock) {
+    const R = BOT_LOBBY_RULES, law = SOCIAL_LAWS[stock.lobby.law].name;
+    stock.lobby = null;
+    addEsgHit(stock, 'g', R.revealG, R.revealQ, 'ujawniony lobbing');
+    applyPriceEffect(stock.symbol, -getRandomInRange(...R.drop), 'negative', 'company');
+    logPolitics(`FLESZ ujawnia lobbing: ${stock.name} zabiegała w rządzie o zmianę (${law}).`, { mail: false });
+}
+
+// ---------------------------------------------------------------------------------
+// A6: nepotyzm 2–4 (stan: playerProfile.nepotism)
+// ---------------------------------------------------------------------------------
+const NEPOTISM_INFO_RISK = 0.02, NEPOTISM_INVEST_RISK = 0.06, NEPOTISM_BID_BONUS = 1.1;
+const NEPOTISM_RULES = { yearQ: 4, saleMax: 0.03, discount: 0.02, consent: { 1: 0.6, 0: 0.3, '-1': 0.1 }, saleRisk: 0.04, favorRisk: 0.7, suspicion: 20, trust: 5 };
+function getNepotismState() { return playerProfile ? (playerProfile.nepotism = playerProfile.nepotism || {}) : {}; }
+const getNepotismConsent = () => NEPOTISM_RULES.consent[getPoliticalFavor()] ?? NEPOTISM_RULES.consent[0];
+const getNepotismRisk = base => base * (getPoliticalFavor() > 0 ? NEPOTISM_RULES.favorRisk : 1);
+/** Najwięcej akcji w sugestii sprzedaży: 3% spółki i pakiet Skarbu Państwa. */
+function getStateSaleLimit(stock) { return stock?.isStateOwned ? Math.floor(stock.totalShares * Math.min(NEPOTISM_RULES.saleMax, Number(stock.stateOwnershipPct) || 0) + 1e-6) : 0; }
+function canSuggestStateSale(stock, quantity) {
+    const st = getNepotismState(), price = Math.round((Number(stock?.price) || 0) * (1 - NEPOTISM_RULES.discount) * 100) / 100, cost = price * quantity, fail = reason => ({ ok: false, price, cost, reason });
+    if (getSkillLevel('nepotism') < 2) return fail('Wymaga Nepotyzmu 2.');
+    if (!stock?.isStateOwned || stock.isBankrupt) return fail('Tylko spółki Skarbu Państwa.');
+    if (isMarketHalted() || stock.isTradeLocked) return fail('Handel wstrzymany.');
+    if (isTradingBlocked('player')) return fail('Blokada handlu nałożona przez organy ścigania.');
+    if (!canAccessExchange(stock.exchange, stock)) return fail('Stanowisko nie daje dostępu do tej giełdy.');
+    if (st.lastSale != null && macro.quarter - st.lastSale < NEPOTISM_RULES.yearQ) return fail(`Następna sugestia: ${formatQuarterDate(st.lastSale + NEPOTISM_RULES.yearQ)}.`);
+    if (!(quantity >= 1) || quantity > getStateSaleLimit(stock)) return fail('Najwyżej 3% akcji z pakietu Skarbu Państwa.');
+    if (playerCash < cost) return fail('Za mało gotówki funduszu.');
+    return { ok: true, price, cost };
+}
+function suggestStateSale(symbol, quantity) {
+    const stock = stocks.find(s => s.symbol === symbol), n = Math.floor(Number(quantity)), check = canSuggestStateSale(stock, n);
+    if (!check.ok) { showToast(check.reason, 'warning'); return null; }
+    getNepotismState().lastSale = macro.quarter;
+    const agreed = Math.random() < getNepotismConsent();
+    if (agreed) {
+        playerCash -= check.cost;
+        governmentTreasury += check.cost;
+        recordPayment('player-fund', 'external:skarb-panstwa', check.cost, `Pakiet Skarbu Państwa ${symbol}`);
+        transferStateShares(stock, n);
+        const h = playerPortfolio[symbol] || { shares: 0, avgPrice: 0, assetType: 'stock' };
+        h.avgPrice = (h.avgPrice * h.shares + check.cost) / (h.shares + n);
+        h.shares += n;
+        playerPortfolio[symbol] = h;
+        logEvent(`Skarb Państwa sprzedaje funduszowi ${formatInt(n)} akcji ${stock.name} po ${formatZl(check.price)}.`, 'review');
+    } else logEvent(`${stock.name}: Skarb Państwa odmówił sprzedaży pakietu.`, 'review');
+    if (Math.random() < getNepotismRisk(NEPOTISM_RULES.saleRisk)) triggerNepotismScandal(`pakiet ${stock.name}`);
+    if (typeof refreshFundViews === 'function') refreshFundViews();
+    return agreed;
+}
+/** Afera nepotyzmu: podejrzenia +20, zaufanie −5, utrata najwyższego poziomu bez zwrotu pieniędzy. */
+function triggerNepotismScandal(why) {
+    const lost = getSkillLevel('nepotism');
+    if (lost < 1) return null;
+    skills.nepotism.unlockedLevel = lost - 1;
+    getNepotismState().lost = { level: lost, q: macro.quarter, why };
+    getRecord('player').suspicion += NEPOTISM_RULES.suspicion;
+    if (playerFund) playerFund.trust = Math.max(0, playerFund.trust - NEPOTISM_RULES.trust);
+    logEvent(`Afera nepotyzmu: media opisują znajomości Twojego funduszu w rządzie (${why}). Podejrzenia KNF +${NEPOTISM_RULES.suspicion}, zaufanie klientów −${NEPOTISM_RULES.trust}, Nepotyzm spada do poziomu ${lost - 1}.`, 'error');
+    politicalMail({ sender: 'FLESZ', subject: 'Afera nepotyzmu', body: `Znajomości funduszu ${playerProfile?.fundName || ''} w rządzie wyszły na jaw (${why}). KNF przygląda się uważniej.`, importance: 3 }, true);
+    return lost;
+}
+
+/** Poufne informacje (poziom 3): planowana ustawa, plany ministerstw i najbliższe zdarzenie spółek państwowych. */
+function getNepotismInfo() {
+    if (!macro.nextStateEvent) macro.nextStateEvent = pickStateCompanyEvent()?.id || null;
+    const plan = society.plannedLaw, law = plan?.law && isPlannedLawValid(plan) ? { ...plan, name: SOCIAL_LAWS[plan.law].name, to: (Number(society.laws[plan.law]) || 0) + plan.delta } : null;
+    const infra = getMinistry('infra'), def = getMinistry('defense'), event = STATE_COMPANY_EVENTS.find(e => e.id === macro.nextStateEvent) || null;
+    return { q: macro.quarter, law, infra: infra.plan.filter(p => p.q > macro.quarter).map(p => ({ ...p })), infraLevel: infra.level, defense: { level: def.level, next: def.level + Math.sign(getDefenseProgramLevel() - def.level) }, event: event ? { id: event.id, text: event.text, type: event.type, sectors: event.sectors || null } : null };
+}
+/** Czy informacja dotyczy spółki: sektory planowanej ustawy albo spółki państwowe ze zdarzenia. */
+function isNepotismInfoAbout(info, stock) {
+    if (!info || !stock) return false;
+    const sectors = info.law ? Object.keys(SECTOR_POLICIES[info.law.law]?.effects || LAW_ANNOUNCEMENT_EFFECTS[info.law.law]?.[1] || {}) : [];
+    if (sectors.includes(getMainSector(stock)) || sectors.includes(getMainSubsector(stock))) return true;
+    return Boolean(info.event && stock.isStateOwned && (!info.event.sectors || info.event.sectors.includes(getMainSector(stock))));
+}
+function noteNepotismTrade(symbol) {
+    const st = playerProfile?.nepotism;
+    if (!st?.info || macro.quarter - st.info.q > 1 || getSkillLevel('nepotism') < 3) return;
+    if (isNepotismInfoAbout(st.info, stocks.find(s => s.symbol === symbol))) st.traded = symbol;
+}
+function getNepotismMailBody(info) {
+    const parts = [info.law ? `Zapowiedź ustawy: ${info.law.name} (${describeLawLevel(info.law.law)} → ${describeLawLevel(info.law.law, info.law.to)}).` : 'Ustawy: brak zapowiedzi.',
+        `Ministerstwa: ${info.infra.length ? info.infra.map(p => `${INFRA_TYPES[p.type].name}, ${formatQuarterDate(p.q)}`).join('; ') : 'brak nowych inwestycji'}; obrona: ${MINISTRIES.defense.levels[info.defense.next]}.`,
+        info.event ? `Spółki państwowe: ${info.event.text}` : 'Spółki państwowe: brak zapowiedzi.'];
+    return parts.join('\n\n');
+}
+function processNepotismQuarterly() {
+    if (!playerProfile || getSkillLevel('nepotism') < 3) return null;
+    const st = getNepotismState();
+    if (st.traded) {
+        const symbol = st.traded;
+        st.traded = null;
+        if (Math.random() < getNepotismRisk(NEPOTISM_INFO_RISK)) { triggerNepotismScandal(`handel akcjami ${symbol} przed decyzją rządu`); if (getSkillLevel('nepotism') < 3) return null; }
+    }
+    st.info = getNepotismInfo();
+    politicalMail({ sender: CORPORATION_SENDER, subject: 'Szwagier w ministerstwie', body: getNepotismMailBody(st.info), importance: 2, action: { type: 'insider' } }, true, false); // przy pełnym limicie treść jest w karcie umiejętności
+    return st.info;
+}
+/** Wspólny limit maili politycznych: 3 na kwartał (H9), nadmiar zwykłych zostaje w dzienniku, priorytetowe czekają na następny kwartał. */
+const POLITICAL_MAIL_LIMIT = 3;
+function getPoliticalMailState() { // w zapisie: limit działa też po wczytaniu w tym samym kwartale
+    if (!society) return { q: macro.quarter, n: 0, queue: [] };
+    const m = society.politicalMail || (society.politicalMail = { q: macro.quarter, n: 0, queue: [] });
+    if (m.q !== macro.quarter) { m.q = macro.quarter; m.n = 0; m.queue = m.queue.filter(x => !(x.untilQ < m.q)); for (const mail of m.queue.splice(0, POLITICAL_MAIL_LIMIT)) if (addMail(mail)) m.n++; }
+    return m;
+}
+function politicalMail(mail, priority = false, wait = priority) { // priorytet (wybory, oferty, wezwania, afery) ma zarezerwowane 3. miejsce
+    const m = getPoliticalMailState();
+    if (m.n >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) { if (wait) m.queue[mail.untilQ != null ? 'unshift' : 'push'](mail); return null; } // z terminem najpierw, po terminie nie przychodzi
+    const sent = addMail(mail);
+    if (sent) m.n++;
+    return sent;
+}
+
+/** Poziom 4: projekt z katalogu w spółce państwowej albo pozycja planu MI (raz na rok, ryzyko afery 6%). */
+function canSuggestInvestment() {
+    const st = getNepotismState();
+    if (getSkillLevel('nepotism') < 4) return { ok: false, reason: 'Wymaga Nepotyzmu 4.' };
+    if (st.lastSuggest != null && macro.quarter - st.lastSuggest < NEPOTISM_RULES.yearQ) return { ok: false, reason: `Następna sugestia: ${formatQuarterDate(st.lastSuggest + NEPOTISM_RULES.yearQ)}.` };
+    return { ok: true };
+}
+function suggestInvestment(choice) {
+    const check = canSuggestInvestment();
+    if (!check.ok) { showToast(check.reason, 'warning'); return null; }
+    let text;
+    if (choice.type) { // pozycja planu ministerstwa
+        if (!getInfraOpenTypes().includes(choice.type)) { showToast('Limit takich projektów wykorzystany.', 'warning'); return null; }
+        const plan = getMinistry('infra').plan, item = plan.find(p => p.type === choice.type) || null;
+        if (item) item.suggested = true;
+        else { if (plan.length >= MINISTRY_RULES.planQuarters) plan.pop(); plan.push({ q: macro.quarter + 1, type: choice.type, suggested: true }); plan.sort((a, b) => a.q - b.q); }
+        text = `plan inwestycji: ${INFRA_TYPES[choice.type].name}`;
+    } else {
+        const stock = stocks.find(s => s.symbol === choice.symbol);
+        if (!stock?.isStateOwned) { showToast('Tylko spółki Skarbu Państwa.', 'warning'); return null; }
+        const before = new Set(activeTenders), r = startCompanyInvestment(stock, choice.investment, 'owner');
+        if (!r.ok) { showToast(r.message, 'warning'); return null; }
+        const tender = activeTenders.find(t => t.clientCompany === stock && !before.has(t));
+        if (tender) tender.suggested = true;
+        text = `${stock.name}: ${getCatalogEntryById(choice.investment)?.name || choice.investment}`;
+    }
+    getNepotismState().lastSuggest = macro.quarter;
+    logEvent(`Sugestia inwestycji przyjęta (${text}).`, 'review');
+    if (Math.random() < getNepotismRisk(NEPOTISM_INVEST_RISK)) triggerNepotismScandal(`inwestycja: ${text}`);
+    return true;
+}
+function markSuggestedProject(p) { for (const t of activeTenders) if (t.infra?.pid === p.id) t.suggested = true; }
+/** Mnożnik oceny oferty w przetargu z sugestii: spółka kontrolowana przez fundusz ×1,1. */
+function getSuggestedBidFactor(bid, tender) { return tender?.suggested && typeof canFundControlAgm === 'function' && canFundControlAgm(bid.bidder) ? NEPOTISM_BID_BONUS : 1; }
+
+// ---------------------------------------------------------------------------------
+// A13: prezesi z nadania partii po zmianie władzy
+// ---------------------------------------------------------------------------------
+const PARTY_CEO_RULES = { chance: 0.5, price: { etyk: 0.02, ekolog: 0.01, konserwatysta: -0.01, ignorant: -0.02 }, research: 1.1, privatization: 0.2 };
+const PARTY_CEO_TRAIT = { green: 'ekolog', state: 'konserwatysta', commie: 'konserwatysta', tech: 'etyk', people: () => Math.random() < 0.5 ? 'ignorant' : null };
+const getPartyCeoTrait = party => typeof PARTY_CEO_TRAIT[party] === 'function' ? PARTY_CEO_TRAIT[party]() : PARTY_CEO_TRAIT[party] || null;
+const isPartyCeo = (stock, party) => Boolean(stock?.partyCeo && stock.partyCeo.ceo === stock.ceo?.id && (!party || stock.partyCeo.party === party));
+/** Każda spółka państwowa z szansą 50% dostaje prezesa z cechą partii (pozostałe cechy ESG z nadania znikają); kurs ±2% według cechy. */
+function runPartyCeoCarousel(party = macro.election.ruling) {
+    const companies = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType), list = [];
+    for (const stock of companies) {
+        if (Math.random() >= PARTY_CEO_RULES.chance) continue;
+        generateCEO(stock, true);
+        const trait = getPartyCeoTrait(party), ceo = stock.ceo;
+        ceo.traits = (ceo.traits || []).filter(t => !['ekolog', 'konserwatysta', 'etyk', 'ignorant'].includes(t.id));
+        if (trait) ceo.traits.push({ id: trait, name: ceoTraits[trait].name, rarity: ceoTraits[trait].rarity });
+        stock.partyCeo = { party, ceo: ceo.id };
+        const effect = PARTY_CEO_RULES.price[trait] ?? getRandomInRange(-0.01, 0.01);
+        applyPriceEffect(stock.symbol, effect, effect >= 0 ? 'positive' : 'negative', 'company');
+        list.push({ symbol: stock.symbol, ceo: ceo.name, party, trait, price: effect });
+    }
+    society.carousel = { q: macro.quarter, party, total: companies.length, list };
+    if (list.length) logPolitics(`Karuzela kadrowa: ${list.length} z ${companies.length} spółek Skarbu Państwa ma nowych prezesów (${RULING_PARTIES[party].name}).`);
+    return list;
+}
+/** Liberałowie i libertarianie z nadania: +20% szansy prywatyzacji (udział takich spółek wśród państwowych). */
+function getPartyCeoPrivatizationFactor() {
+    const list = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType);
+    return list.length ? 1 + PARTY_CEO_RULES.privatization * list.filter(s => isPartyCeo(s, 'market') || isPartyCeo(s, 'libert')).length / list.length : 1;
+}

@@ -74,7 +74,7 @@ COUNTRY_DEFS.US = {
         { id: 'FNG', name: 'FingerPrint', sector: ['Media', 'Technologia'], kind: 'normal', price: 320, desc: 'Social media; specjalizacja Rozrywka.' },
         { id: 'ENV', name: 'Envidia', sector: 'Technologia', subsector: 'Półprzewodniki', kind: 'normal', price: 120, desc: 'Projektant chipów do AI.' },
         { id: 'TSL', name: 'Teslar Motors', sector: 'Motoryzacja', kind: 'normal', price: 250, special: 'volatile', desc: 'Auta elektryczne; wysoka zmienność.' },
-        { id: 'LAE', name: 'Lotos Aerospace', sector: ['Przemysł', 'Obronność'], subsector: 'Przemysł lotniczy', kind: 'normal', price: 130, special: 'defense', desc: 'Lotnictwo.' },
+        { id: 'LAE', name: 'Albatros Aerospace', sector: ['Przemysł', 'Obronność'], subsector: 'Przemysł lotniczy', kind: 'normal', price: 130, special: 'defense', desc: 'Lotnictwo.' },
         { id: 'WSC', name: 'Wall Street Corp.', sector: 'Bankowość', subsector: 'Bank inwestycyjny', kind: 'normal', price: 90 },
         { id: 'TOB', name: 'Texas Oil & Barbecue', sector: 'Energia', kind: 'normal', price: 75 },
         { id: 'HDP', name: 'Hollywood Dreams Pictures', sector: 'Media', niche: 'Rozrywka', kind: 'normal', price: 60, special: 'season' },
@@ -271,4 +271,12 @@ COUNTRY_DEFS.IN = {
         { id: 'NUB', name: 'Narodowe Ubezpieczenia Bharat', sector: 'Bankowość', subsector: 'Bank komercyjny', kind: 'state', price: 520, desc: 'Państwowy ubezpieczyciel.' },
         { id: 'BHO', name: 'BharatOn', sector: 'Żywność', subsector: 'Rolnictwo', kind: 'state', price: 240, desc: 'Państwowy skup zboża; ceny minimalne dla rolników.' } // 0.17 S2
     ]
+};
+
+// 0.19.1a A8: polityka krajów obcych — 3 typy partii (id z RULING_PARTIES), kadencja w kwartałach; CN bez wyborów.
+const COUNTRY_POLITICS = {
+    DE: { parties: ['state', 'social', 'green'], term: 16 }, US: { parties: ['market', 'people', 'libert'], term: 16 }, CZ: { parties: ['state', 'market', 'people'], term: 16 },
+    SE: { parties: ['social', 'market', 'green'], term: 16 }, CH: { parties: ['market', 'state', 'green'], term: 16 }, FR: { parties: ['state', 'social', 'people'], term: 16 },
+    JP: { parties: ['state', 'market', 'tech'], term: 12 }, TW: { parties: ['market', 'state', 'tech'], term: 16 }, CN: { parties: ['commie'], fixed: true }, IN: { parties: ['people', 'state', 'market'], term: 16 },
+    PL: { parties: ['state', 'market', 'people'], term: 16 } // kraj obcy, gdy gracz zaczyna gdzie indziej
 };

@@ -340,6 +340,7 @@ function applyFestivalSectorBoost(successScore) {
 /** Państwo sprzedaje część udziałów spółki państwowej z dyskontem; zapisy przez tydzień gry. */
 function triggerStatePrivatizationEvent() {
     if (privatizationOffer) return null;
+    if (getPoliticalMailState().n >= POLITICAL_MAIL_LIMIT) return null; // 0.19.1a: zapisy są tylko w mailu i trwają tydzień, bez maila oferta nie rusza
     const candidates = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType && (s.stateOwnershipPct || 0) > 0.4);
     if (!candidates.length) return null;
 
@@ -357,13 +358,13 @@ function triggerStatePrivatizationEvent() {
         fundShares: 0,
         remainingMs: BASE_DELAYS.weekly
     };
-    logEvent(`🏛️ PRYWATYZACJA: Skarb Państwa sprzedaje ${formatInt(shares)} akcji ${stock.name} po ${formatZl(privatizationOffer.price, 2)} (dyskonto do rynku). Zapisy przez tydzień.`, 'state');
-    addMail({
+    logPolitics(`PRYWATYZACJA: Skarb Państwa sprzedaje ${formatInt(shares)} akcji ${stock.name} po ${formatZl(privatizationOffer.price, 2)} (dyskonto do rynku). Zapisy przez tydzień.`, { mail: false });
+    politicalMail({
         sender: CORPORATION_SENDER,
         subject: `Oferta prywatyzacyjna: ${stock.name}`,
         body: `Skarb Państwa sprzedaje akcje ${stock.name} po ${formatZl(privatizationOffer.price, 2)}. Fundusz może kupić do 30% oferty. Zapisy przez tydzień gry.`,
         importance: 3, symbol: stock.symbol, action: { type: 'privatization', symbol: stock.symbol }
-    });
+    }, true);
     return privatizationOffer;
 }
 
@@ -1819,9 +1820,11 @@ function processOversightQuarterly() {
     // Państwo finansuje instytucje (więcej przy rządzie „państwowym”).
     const share = STATE_INSTITUTION_FUNDING * (typeof getRulingParty === 'function' && (macro.election?.ruling === 'state' || macro.election?.coalition?.partner === 'state') ? 1.3 : 1);
     for (const institution of [oversight.police, oversight.knf]) {
-        const amount = Math.max(0, governmentTreasury) * share / 2;
+        // 0.19.1a A2: policję finansuje MOiB (poziom 2 = dawna kwota, 3 = dawne ×1,3 przy Bloku); KNF jak dotąd
+        const police = institution === oversight.police, amount = Math.max(0, governmentTreasury) * (police ? STATE_INSTITUTION_FUNDING * getPoliceFundingMult() : share) / 2;
         governmentTreasury -= amount;
         fundInstitution(institution, amount);
+        if (police) getMinistry('defense').policeSpent = amount;
     }
 
     // Boty-ryzykanci i skorumpowani prezesi.

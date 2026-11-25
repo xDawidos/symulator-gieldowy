@@ -109,6 +109,7 @@ function makeCompany(symbol, options = {}) {
 }
 
 function resetWorld(companies) {
+    if (society) society.politicalMail = null; // limit maili politycznych od zera w każdym świecie testu
     stocks = companies;
     // Bez śladów poprzednich testów: portfele botów, banków i ETF-y (audyt A1 — uzgadnianie akcji).
     aiCompetitors.forEach(ai => { ai.portfolio = {}; });
@@ -1322,6 +1323,22 @@ group('Poczta, miasto i państwo (etap E1)', () => {
         festival = null;
     });
 
+    test('W9: wiadomości miejskie idą osobnym mailem poza limitem maili politycznych', () => {
+        worldE1(); society.politicalMail = { q: macro.quarter, n: POLITICAL_MAIL_LIMIT, queue: [] };
+        try {
+            for (const text of ['Rusza kampania przed wyborami na prezydenta miasta: Jan Próba (Infrastruktura).', 'Miasto szuka partnera PPP do projektu: hala.', 'Miasto ogłasza projekt czasowy: lodowisko.']) { const n = mailbox.messages.length; assert(routeEventToMail(text, 'city'), text); assertEq(mailbox.messages.length, n + 1, text); }
+            assertEq(society.politicalMail.n, POLITICAL_MAIL_LIMIT, 'limit bez zmian'); const n = mailbox.messages.length; assertEq(routeEventToMail('WYBORY: zmiana władzy.', 'state'), null); assertEq(mailbox.messages.length, n, 'państwo w limicie');
+        } finally { society.politicalMail = null; }
+    });
+    test('B5: pełny limit maili politycznych wstrzymuje ofertę prywatyzacyjną bez śladu, wolny daje ofertę z mailem od razu; OBSER nie bierze miejsca priorytetowego', () => {
+        const { a } = worldE1(); a.isStateOwned = true; a.stateOwnershipPct = 0.8; a.exchange = 'BRONZE'; ensureMinistries();
+        try {
+            society.politicalMail = { q: macro.quarter, n: POLITICAL_MAIL_LIMIT, queue: [] }; const n = mailbox.messages.length, log = JSON.stringify(eventLog.slice(0, 3)), p = a.price;
+            assertEq(triggerStatePrivatizationEvent(), null); assertEq(privatizationOffer, null); assertEq(mailbox.messages.length, n); assertEq(society.politicalMail.queue.length, 0, 'bez kolejki'); assertEq(JSON.stringify(eventLog.slice(0, 3)), log, 'bez wpisu'); assertEq(a.price, p);
+            society.politicalMail = { q: macro.quarter, n: 0, queue: [] }; for (let i = 0; i < 4; i++) routeEventToMail(`NACJONALIZACJA! Próba ${i}.`, 'state'); assertEq(society.politicalMail.n, 2, 'OBSER najwyżej 2');
+            assert(triggerStatePrivatizationEvent(), 'trzecie miejsce wolne'); assertEq(mailbox.messages[0].action?.type, 'privatization', 'mail od razu'); assertEq(society.politicalMail.n, 3);
+        } finally { privatizationOffer = null; society.politicalMail = null; }
+    });
     test('prywatyzacja: fundusz zapisuje się po dyskoncie, gotówka do skarbu państwa', () => {
         const { a } = worldE1();
         a.isStateOwned = true;
@@ -2360,7 +2377,7 @@ group('Makroekonomia (0.10.2 M1)', () => {
         a.isStateOwned = true; a.stateOwnershipPct = 0.6;
         governmentTreasury = 1e9;
         const first = triggerStateCompanyEventCycle();
-        assert(first && macro.recentEvents[0] === first.id, 'zdarzenie');
+        assert(first && macro.recentEvents.includes(first.id), 'zdarzenie');
         const pool = STATE_COMPANY_EVENTS.filter(e => e.type === first.type);
         const next = pickMacroEvent(pool);
         assert(next.id !== first.id, 'bez powtórki');
@@ -5928,34 +5945,28 @@ group('0.17.2 E3: ustawy i Zieloni', () => {
         assert(withLaws({ energySuppliers: 2 }, () => applyEnergySuppliers(1)) < 1, 'państwowa');
     });
     test('polityka energetyczna: partia chce konkretnej opcji, a wybrany typ jest stabilniejszy', () => {
-        withLaws({ energyPolicy: 0, climatePolicy: 4, antitrust: 2, rights: 2, benefits: 3 }, () => {
+        withLaws({ energyPolicy: 0, climatePolicy: 4, emissionTrading: 3, evSubsidy: 1, antitrust: 2, rights: 2, benefits: 3 }, () => {
             assertEq(JSON.stringify(pickLawChange('green')), JSON.stringify(['energyPolicy', 4]), 'skok na OZE');
         });
-        withLaws({ energyPolicy: 4, climatePolicy: 4, antitrust: 2, rights: 2, benefits: 3 }, () => {
+        withLaws({ energyPolicy: 4, climatePolicy: 4, emissionTrading: 3, evSubsidy: 1, antitrust: 2, rights: 2, benefits: 3 }, () => {
             assertEq(pickLawChange('green'), null, 'już osiągnięte');
             assertEq(getEnergyPolicyType(), 'oze', 'typ');
             assert(getEnergyPolicyStability({ power: { type: 'oze' } }) < 1, 'OZE');
             assertEq(getEnergyPolicyStability({ power: { type: 'coal' } }), 1, 'węgiel');
         });
     });
-    test('Zieloni: stary zapis zostaje przy Socjaldemokratach, zamiana tylko poza rządem i przy zanieczyszczeniu', () => {
-        const greens = society.greens, ruling = macro.election.ruling, coalition = macro.election.coalition;
+    test('Zieloni: wchodzą przy zanieczyszczeniu na miejsce najsłabszej partii spoza rdzenia i rządu (0.19.1a A1)', () => {
+        const greens = society.greens, saved = JSON.parse(JSON.stringify(macro.election));
         try {
-            delete society.greens; ensureSocietyState();
-            assertEq(getFourthParty(), 'social', 'stary zapis');
-            assert(!maybeSwapGreens(90, 0), 'stary zapis bez zamiany');
-            society.greens = false; macro.election.ruling = 'social'; macro.election.coalition = null;
-            assert(!maybeSwapGreens(90, 0), 'socjaldemokraci rządzą');
-            macro.election.ruling = 'market';
+            society.greens = false; macro.election.ruling = 'market'; macro.election.coalition = null;
+            macro.election.parties = ['people', 'state', 'market', 'social', 'tech', 'libert']; ensureParties();
             assert(!maybeSwapGreens(10, 0), 'czysto');
-            assert(maybeSwapGreens(90, 0) && getFourthParty() === 'green', 'zamiana');
+            assert(maybeSwapGreens(90, 0) && PARTY_IDS.includes('green') && PARTY_IDS.length === 6, 'zamiana');
+            assert(['people', 'state', 'market'].every(id => PARTY_IDS.includes(id)), 'rdzeń zostaje');
+            assert(!maybeSwapGreens(90, 0), 'drugi raz nie');
             const support = computePartySupport(false);
-            assert(support.green > 0 && support.social === undefined, 'poparcie Zielonych');
-            assert(resolveElection(support).winner, 'wybory działają');
-        } finally {
-            if (greens === undefined) delete society.greens; else society.greens = greens;
-            macro.election.ruling = ruling; macro.election.coalition = coalition; syncFourthParty();
-        }
+            assert(support.green > 0 && resolveElection(support).winner, 'poparcie Zielonych, wybory działają');
+        } finally { if (greens === undefined) delete society.greens; else society.greens = greens; macro.election = saved; ensureParties(); }
     });
 });
 
@@ -6177,7 +6188,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 26, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 27, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -6973,7 +6984,7 @@ group('0.14.1 R6: widok spółek — rynek → poziom → sektor, opis działaln
 group('0.14.2 P1: instytuty badawcze — kurs z zysków, bez wykładniczego wzrostu', () => {
     function instituteWorld() {
         const inst = makeCompany('GUM', { cash: 0, fixedAssets: 0 });
-        Object.assign(inst, { name: 'GUM Med Research', assetType: 'ResearchInstitute', sector: ['Badania'], price: 78, totalShares: 42000, volatilityFactor: 0.7, financialHealth: 1, research: { isResearching: false, unlockedTechs: [] } });
+        Object.assign(inst, { name: 'Gama Med Research', assetType: 'ResearchInstitute', sector: ['Badania'], price: 78, totalShares: 42000, volatilityFactor: 0.7, financialHealth: 1, research: { isResearching: false, unlockedTechs: [] } });
         delete inst.segments; delete inst.fundamentals;
         const co = makeCompany('TECH', { cash: 5_000_000 });
         co.research = { isResearching: false, unlockedTechs: [] };
@@ -9672,11 +9683,11 @@ group('0.15.1: Sztuka przejęć (arbitraż, oferty, due diligence, pakiety, wezw
     test('Socjaldemokraci: 4. partia, głosy biednych, program — progi CIT i ustawa antymonopolowa', () => {
         world();
         assert(RULING_PARTIES.social && PARTY_IDS.includes('social') && PARTY_COLORS.social, 'partia, lista, kolor');
-        for (const [cls, row] of Object.entries(CLASS_VOTE)) assert(row.length === 4 && row.reduce((s, v) => s + v, 0) === 100, `${cls}: 4 partie, suma 100`);
-        assert(CLASS_VOTE.poor[3] > CLASS_VOTE.rich[3] && CLASS_VOTE.poor[3] > CLASS_VOTE.poor[2], 'biedni głosują na Socjaldemokratów');
+        for (const [cls, row] of Object.entries(CLASS_VOTE)) assert(row.people + row.state + row.market + row.social === 100, `${cls}: 4 dawne partie, suma 100`);
+        assert(CLASS_VOTE.poor.social > CLASS_VOTE.rich.social && CLASS_VOTE.poor.social > CLASS_VOTE.poor.market, 'biedni głosują na Socjaldemokratów');
         const support = computePartySupport(false);
         assertNear(PARTY_IDS.reduce((s, id) => s + support[id], 0), 100, 'poparcie sumuje się do 100', 1e-6);
-        for (let i = 0; i < 100; i++) { const c = pickLawChange('social'); assert(!c || ['corpTaxBrackets', 'antitrust', 'benefits', 'tenderThreshold', 'energySuppliers', 'climatePolicy'].includes(c[0]), `program: ${c && c[0]}`); }
+        for (let i = 0; i < 100; i++) { const c = pickLawChange('social'); assert(!c || ['corpTaxBrackets', 'antitrust', 'benefits', 'tenderThreshold', 'energySuppliers', 'climatePolicy', 'emissionTrading', 'bankTax', 'sugarTax'].includes(c[0]), `program: ${c && c[0]}`); }
         assert(PARTY_PROGRAMS.market.moves.some(([law, d]) => law === 'antitrust' && d < 0), 'Koalicja Rynkowa łagodzi ustawę antymonopolową');
     });
 
@@ -13168,10 +13179,10 @@ group('0.16.2', () => {
         const q0 = macro.quarter, rnd = Math.random;
         try {
             macro.quarter = 20; Math.random = () => 0.01;
-            society.laws.infrastructure = 0; // „Porzucenie”: lotnisko i tak powstaje (0.17 S5)
+            getMinistry('infra').level = 0; // „Porzucenie”: lotnisko i tak powstaje (0.17 S5)
             processAirportQuarterly();
             assert(isAirportInProgress() && countInfraActive('airport') === 1, 'państwo samo zleciło lotnisko S5 mimo „Porzucenia”');
-            society.laws.infrastructure = SOCIAL_LAWS.infrastructure.start;
+            getMinistry('infra').level = MINISTRIES.infra.start;
             airportState.forced = true; specialProjects.active.length = 0;
             for (const ai of aiCompetitors) ai.cash = Math.max(ai.cash, 500_000);
             const before = getJoinedCountries().length;
@@ -14557,7 +14568,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 26, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 27, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15055,7 +15066,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 26); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 27); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -15818,13 +15829,13 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
     }));
 
     test('S5: zużycie przepustowości zależy od ustawy (Porzucenie 5%/rok … Autostrady na wczoraj 0,5%/rok), dolna granica 0,7', withInfra(() => withRandom(0.99, () => {
-        society.laws.infrastructure = 0;
+        getMinistry('infra').level = 0;
         for (let q = 0; q < 4; q++) processInfraQuarterly();
         assertNear(getInfraCapacity('land'), 0.95, 'Porzucenie: −5% w roku', 1e-9);
-        society.infra = initInfraState(); society.laws.infrastructure = 4;
+        society.infra = initInfraState(); getMinistry('infra').level = 4;
         for (let q = 0; q < 4; q++) processInfraQuarterly();
         assertNear(getInfraCapacity('sea'), 0.995, 'Autostrady na wczoraj: −0,5% w roku', 1e-9);
-        society.laws.infrastructure = 0;
+        getMinistry('infra').level = 0;
         for (let q = 0; q < 40; q++) processInfraQuarterly();
         assertNear(getInfraCapacity('air'), 0.7, 'dolna granica 0,7', 1e-12);
         assertEq(checkInfraInvariants().length, 0, 'niezmienniki');
@@ -15842,18 +15853,18 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
     }));
 
     test('S5: ustawa „Finansowanie infrastruktury” — 5 poziomów, start Utrzymanie; wydatki w budżecie (deficyt); ruchy partii', withInfra(() => {
-        assertEq(SOCIAL_LAWS.infrastructure.levels.length, 5, '5 poziomów');
-        assertEq(SOCIAL_LAWS.infrastructure.start, 2, 'start: Utrzymanie');
-        const move = party => (PARTY_PROGRAMS[party].moves.find(([law]) => law === 'infrastructure') || [null, 0])[1];
+        assertEq(MINISTRIES.infra.levels.length, 5, '5 poziomów');
+        assertEq(MINISTRIES.infra.start, 2, 'start: Utrzymanie');
+        const move = party => MINISTRIES.infra.program[party] || 0;
         assertEq([move('state'), move('people'), move('market'), move('social')].join(','), '1,1,-1,0', 'Blok +1, Ludowcy +1, Koalicja −1, Socjaldemokraci bez ruchu');
-        assertEq(LAW_ANNOUNCEMENT_EFFECTS.infrastructure[1]['Budowlany'], 0.03, 'zapowiedź +1: Budowlany +3%');
-        society.laws.infrastructure = 2;
+        assertEq(MINISTRY_EFFECTS.infra[1]['Budowlany'], 0.03, 'decyzja +1: Budowlany +3%');
+        getMinistry('infra').level = 2;
         const t0 = governmentTreasury;
         inf().projects.push({ id: 'p1', type: 'rail', status: 'build', cost: 1_000_000, ppp: 250_000, segs: [{ n: 1, status: 'build', price: 1_000_000, instN: 4, instLeft: 4 }] });
         assertNear(settleInfraBudget(1_000_000), 20_000 + 750_000 / 4, '2% wpływów + rata (po PPP)', 1e-6);
         assertNear(governmentTreasury, t0 - 20_000, 'skarb płaci tylko % z ustawy (cena już w depozycie)', 1e-6);
         assertEq(inf().projects[0].segs[0].instLeft, 3, 'rata odliczona');
-        society.laws.infrastructure = 4;
+        getMinistry('infra').level = 4;
         assertNear(settleInfraBudget(1_000_000) - 750_000 / 4, 45_000, 'Autostrady na wczoraj: 4,5%', 1e-6);
         society.budget.citQuarter = 1_000_000; society.budget.publicServices = 0;
         settleSocialBudget();
@@ -15945,9 +15956,9 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
         assertNear(getInfraCapacity('sea'), 1.1, 'przepustowość z zapisu', 1e-12);
         const t = activeTenders.find(x => x.infra?.pid === p.id);
         assert(t && t.status === 'open' && t.clientCompany === INFRA_CLIENT, 'przetarg państwa po wczytaniu');
-        delete snap.society.infra; delete snap.society.laws.infrastructure;
+        delete snap.society.infra; delete snap.society.ministries; snap.society.laws.infrastructure = 3;
         assert(applySaveSnapshot(snap).ok, 'stary zapis');
-        assertEq(society.laws.infrastructure, 2, 'ustawa na Utrzymaniu');
+        assertEq(getMinistry('infra').level, 3, 'poziom ustawy przechodzi do ministerstwa'); assert(!('infrastructure' in society.laws), 'ustawa znika');
         assert(INFRA_MODES.every(m => getInfraCapacity(m) === 1), 'przepustowość 1,0');
     }));
 });
@@ -16024,7 +16035,7 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
         const police0 = oversight.police.level, budgetP0 = oversight.police.budget, corr0 = oversight.corruption, ev0 = ensureCommodityState().events;
         try {
             society.defense = undefined; ensureDefense(); governmentTreasury = 50_000_000;
-            macro.election.ruling = 'market'; macro.election.coalition = null;
+            macro.election.ruling = 'market'; macro.election.coalition = null; getMinistry('defense').level = getDefenseProgramLevel();
             return fn();
         } finally {
             society.defense = def0; governmentTreasury = t0; society.budget = budget0; macro.election = el0;
@@ -16033,31 +16044,31 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
     };
     const police = () => getInstitutionEffectiveness(oversight.police);
 
-    test('S6: udział obronny partii (2% / 3,5% / 2% / 1,5%), koalicja średnia ważona, ×1,5 po embargu', withDefense(() => {
-        const share = ruling => { macro.election.ruling = ruling; return getDefenseShare(); };
+    test('S6: poziom MOiB według programu partii (2% / 3,5% / 2% / 1,5%), koalicja średnia ważona, po embargu +1 poziom na 4–8 kw. (0.19.1a A2)', withDefense(() => {
+        const share = ruling => { macro.election.ruling = ruling; getMinistry('defense').level = getDefenseProgramLevel(); return getDefenseShare(); };
         assertEq([share('market'), share('state'), share('people'), share('social')].join(','), '0.02,0.035,0.02,0.015', 'udziały partii');
         macro.election.ruling = 'state'; macro.election.coalition = { partner: 'social', weights: { state: 1, social: 1 } };
-        assertNear(getDefenseShare(), 0.025, 'koalicja 1:1 — średnia', 1e-12);
-        macro.election.coalition = null;
+        assertEq(getDefenseProgramLevel(), 2, 'koalicja 1:1 — średnia');
+        macro.election.coalition = null; getMinistry('defense').level = 1;
         withRandom(0.5, () => noteGeopoliticalShock());
-        assert(isDefenseBoosted(), 'po szoku geopolitycznym podbicie');
-        assertNear(getDefenseShare(), 0.0525, 'Blok ×1,5', 1e-12);
+        assert(isDefenseBoosted() && society.defense.boostUntil - macro.quarter >= 4 && society.defense.boostUntil - macro.quarter <= 8, 'po szoku geopolitycznym podbicie na 4–8 kw.');
+        assertEq(getDefenseShare(), 0.025, '+1 poziom');
         society.defense.boostUntil = macro.quarter;
-        assertNear(getDefenseShare(), 0.035, 'po 4–8 kw. wraca', 1e-12);
+        assertEq(getDefenseShare(), 0.02, 'po 4–8 kw. wraca');
     }));
 
     test('S6: budżet obronny — linia budżetu wliczona w wydatki (deficyt), skarb płaci, zamówienia proporcjonalnie do kapitalizacji ponad poziom 2%', withDefense(() => {
         const A = makeCompany('ZBA', { sector: ['Obronność'] }), B = makeCompany('ZBB', { sector: ['Obronność'] }), C = makeCompany('CIV');
         B.totalShares = 30000; A.country = B.country = 'PL'; // w grze spółki krajowe mają kraj pochodzenia PL
         resetWorld([A, B, C]);
-        macro.election.ruling = 'state';
+        getMinistry('defense').level = 4;
         const t0 = governmentTreasury;
         assertNear(settleDefenseBudget(1_000_000), 35_000, '3,5% przychodów', 1e-6);
         assertNear(governmentTreasury, t0 - 35_000, 'skarb płaci', 1e-6);
         assertNear(society.defense.orders.ZBA + society.defense.orders.ZBB, 15_000, 'zamówienia = (3,5% − 2%) × przychody', 1);
         assertNear(society.defense.orders.ZBB / society.defense.orders.ZBA, 3, 'proporcjonalnie do kapitalizacji', 0.01);
         assert(!society.defense.orders.CIV, 'spółka cywilna bez zamówień');
-        macro.election.ruling = 'market';
+        getMinistry('defense').level = 1;
         settleDefenseBudget(1_000_000);
         assertEq(Object.values(society.defense.orders).filter(Boolean).length, 0, 'przy 2% zamówienia ponad bazę = 0 (średnio zero)');
         society.budget.citQuarter = 1_000_000; society.budget.publicServices = 0;
@@ -16072,17 +16083,17 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
         S.segments = [{ sector: 'Technologia', subsector: 'Półprzewodniki', share: 1 }];
         A.country = S.country = 'PL';
         resetWorld([A, S]);
-        macro.election.ruling = 'state';
+        macro.election.ruling = 'state'; getMinistry('defense').level = getDefenseProgramLevel();
         society.defense.orders = { ZBA: 50_000 };
         assertNear(getDefenseRevenueFactor(A, 1_000_000), 1.05, 'zamówienie 5% przychodu', 1e-9);
         assertNear(getDefenseRevenueFactor(S, 1_000_000), 1.01, 'Półprzewodniki +1% przy 3,5%', 1e-9);
-        macro.election.ruling = 'market';
+        macro.election.ruling = 'market'; getMinistry('defense').level = getDefenseProgramLevel();
         assertNear(getDefenseRevenueFactor(S, 1_000_000), 1, 'przy 2% zero', 1e-12);
         assertEq(getDefenseRevenueFactor({ ...A, country: 'DE' }, 1_000_000), 1, 'spółki obce bez zamówień');
     }));
 
     test('S6: poziom bezpieczeństwa ze wzoru; szoki geopolityczne go obniżają; wpływa na szansę embarga', withDefense(() => {
-        macro.election.ruling = 'state';
+        macro.election.ruling = 'state'; getMinistry('defense').level = getDefenseProgramLevel();
         assertNear(getHomeSecurityLevel(), 50 + 600 * 0.015 + 10 * police(), 'S = 50 + 600·(udział − 2%) + 10·policja', 1e-9);
         society.defense.shocks = [{ v: 10, until: macro.quarter + 2 }];
         assertNear(getHomeSecurityLevel(), 50 + 9 + 10 * police() - 10, 'szok −10', 1e-9);
@@ -16101,7 +16112,7 @@ group('0.17 S6 Zbrojenia, surowce i bezpieczeństwo państwa', () => {
 
     test('S6: kraje obce mają stałe S (spada tylko przy szokach); indeks zbrojeń świata podnosi cel metali', withDefense(() => {
         assertEq(['DE', 'US', 'CZ', 'SE', 'CH', 'FR', 'JP', 'TW', 'CN', 'IN'].map(getCountrySecurityLevel).join(','), '70,80,65,70,85,70,70,40,60,55', 'S krajów obcych');
-        macro.election.ruling = 'state';
+        macro.election.ruling = 'state'; getMinistry('defense').level = getDefenseProgramLevel();
         assertEq(getCountrySecurityLevel('DE'), 70, 'partia kraju startowego nie zmienia S obcych');
         const n = Object.keys(COUNTRY_DEFS).filter(id => id !== 'PL').length;
         assertNear(getGlobalDefenseIndex(), (0.035 + n * 0.025) / (n + 1) / 0.025, 'indeks = średni udział / 2,5%', 1e-12);
@@ -17425,8 +17436,8 @@ group('0.18.2 Pełny graf', () => {
 });
 
 group('0.18.3 U19 Rama okna Państwa', () => {
-    test('10 zakładek Państwa w 4 grupach; szyna zaznacza wybraną; zdanie stanu bez kickera z kropkami', () => {
-        assertEq(STATE_TAB_GROUPS.length, 4, 'grupy'); assertEq(STATE_TAB_GROUPS.flatMap(g => g.tabs).length, 10, 'zakładki');
+    test('11 zakładek Państwa w 4 grupach (0.19.1a: + Ustawy); szyna zaznacza wybraną; zdanie stanu bez kickera z kropkami', () => {
+        assertEq(STATE_TAB_GROUPS.length, 4, 'grupy'); assertEq(STATE_TAB_GROUPS.flatMap(g => g.tabs).length, 11, 'zakładki');
         assertEq(STATE_TAB_GROUPS.map(g => g.name).join(), 'Gospodarka,Prawo,Programy,Rynki');
         resetWorld([makeCompany('AAA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
         const host = document.createElement('div'); host.id = 'state-modal'; host.innerHTML = '<p id="state-headline"></p><div id="state-ticker"></div><nav id="state-rail"></nav><div id="state-body"></div>';
@@ -17437,7 +17448,7 @@ group('0.18.3 U19 Rama okna Państwa', () => {
             switchStateTab('taxes');
             const sel = [...document.querySelectorAll('#state-rail .wn-tab[aria-selected="true"]')];
             assert(sel.length === 1 && sel[0].dataset.tab === 'taxes', 'jedna wybrana zakładka');
-            assertEq(document.querySelectorAll('#state-rail .wn-tab').length, 10, '10 przycisków');
+            assertEq(document.querySelectorAll('#state-rail .wn-tab').length, 11, '11 przycisków');
             assert(/Prawo/.test(document.querySelector('#state-rail .wn-pick').textContent), 'przycisk „Grupa › Zakładka”');
             const head = document.getElementById('state-headline').textContent;
             assert(head.length > 20 && !head.includes('·') && /\.$/.test(head), `zdanie stanu: ${head}`);
@@ -17920,14 +17931,14 @@ group('0.18.6 Porządki', () => {
         } finally { runEnergyEvent = saved; Math.random = realRandom; }
         assert(runs.length === 1, `tylko przy presji 100 zdarzenie przy losowaniu 1,5 × szansy (${runs})`);
         // Zieloni: przy presji ≥ 60 wchodzą od zanieczyszczenia 50
-        const savedSoc = { greens: society.greens, energy: society.energy, ruling: macro.election?.ruling, partner: macro.election?.coalition };
+        const savedSoc = { greens: society.greens, energy: society.energy, election: JSON.parse(JSON.stringify(macro.election)) };
         try {
-            society.greens = false; macro.election.ruling = 'liberal'; macro.election.coalition = null;
+            society.greens = false; macro.election.parties = null; macro.election.ruling = 'market'; macro.election.coalition = null; ensureParties();
             society.energy = { pollution: 52, pressure: 10, stats: {} };
             assert(!maybeSwapGreens(52, 0.1), 'bez presji: próg 60');
             society.energy.pressure = 65; society.greens = false;
             assert(maybeSwapGreens(52, 0.4), 'presja 65: wchodzą od 50, szansa 50%');
-        } finally { society.greens = savedSoc.greens; society.energy = savedSoc.energy; macro.election.ruling = savedSoc.ruling; macro.election.coalition = savedSoc.partner; if (typeof syncFourthParty === 'function') syncFourthParty(); }
+        } finally { society.greens = savedSoc.greens; society.energy = savedSoc.energy; macro.election = savedSoc.election; ensureParties(); }
     });
     test('O4 (U2): linia kryzysu nie rusza przed 10 kw. spokoju, po 10 kw. tak; szoki zewnętrzne także w bessie, Czarny czwartek przy dystrybucji z premią > 15%', () => {
         resetWorld([makeCompany('AAA', { sector: ['Technologia'] }), makeCompany('BBB', { sector: ['Turystyka'] })]);
@@ -18280,5 +18291,642 @@ group('0.18.7 Progresja i onboarding', () => {
         // stary zapis: bez stanu zadań → bez Pierwszych kroków
         delete playerProfile.tasks; ensureTaskState();
         assert(!playerProfile.tasks.active.some(x => TASKS[x.id].cat === 'start'), 'stary zapis bez Pierwszych kroków');
+    });
+});
+
+group('0.19.1a AP Poprawki z gry', () => {
+    test('E1: notowany bank (BHI) nie dostaje oferty IPO, także po wczytaniu; bez gotówki brak oferty; oferta pokazuje „stać Cię”', () => {
+        const bhi = makeCompany('BHI'); bhi.isBankStock = true; bhi.bankData = { id: 'bhi' };
+        resetWorld([bhi]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const banks0 = commercialBanks, realOpen = openBankIPOOfferModal; let shown = null;
+        try {
+            initializeCommercialBanks(); activateStartingBanks();
+            assert(commercialBanks.find(b => b.id === 'bhi').isActive, 'BHI aktywny po starcie');
+            assertEq(commercialBanks.filter(b => b.isActive).length, 4, 'nadal 4 banki startowe');
+            commercialBanks.find(b => b.id === 'bhi').isActive = false; // stary zapis z rozjazdem flagi
+            openBankIPOOfferModal = m => { shown = m; };
+            for (let i = 0; i < 40; i++) { currentBankIPOOffer = null; playerCash = 1e9; triggerBankIPOEvent(); assert(!currentBankIPOOffer || currentBankIPOOffer.bank.id !== 'bhi', 'BHI bez IPO'); }
+            assert(shown && /Stać Cię na/.test(shown), 'okno mówi, na ile akcji stać');
+            currentBankIPOOffer = null; playerCash = 0; triggerBankIPOEvent();
+            assertEq(currentBankIPOOffer, null, 'bez gotówki brak oferty');
+        } finally { openBankIPOOfferModal = realOpen; currentBankIPOOffer = null; commercialBanks = banks0; }
+    });
+    test('E2: ranking RateU monotoniczny po literze publicznej; w top brak C, gdy ≥ 10 spółek A–B', () => {
+        const list = Array.from({ length: 24 }, (_, i) => { const c = makeCompany(`RS${i}`, { sector: ['Finanse'] }); c.exchange = 'GOLD'; const v = 30 + i * 2.5; c.esgRating = { grade: i % 3 === 0 ? 'C' : i % 3 === 1 ? 'B' : 'A', e: v, s: v, g: v, q: macro.quarter, until: macro.quarter + 4, auditor: 'aud1' }; return c; });
+        list[23].esgRating.grade = 'C'; // najwięcej punktów, ale litera C
+        resetWorld(list); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEsgCache();
+        const rk = getRateURanking(), rank = { A: 0, B: 1, C: 2, D: 3 };
+        assert(rk.all.every((s, i) => i === 0 || rank[getEsgRating(rk.all[i - 1])] <= rank[getEsgRating(s)]), 'monotoniczne po literze');
+        assert(!rk.top.some(s => getEsgRating(s) === 'C'), 'w top brak C');
+    });
+    test('E3: brak 5 PLN nie wywołuje sprzedaży; trzy sprzedaże w kwartale dają 1 powiadomienie', () => {
+        const c = makeCompany('FSA'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        playerPortfolio.FSA = { shares: 1000, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 1000; playerCash = 0;
+        const realPush = pushNotification; let n = 0; pushNotification = () => { n++; };
+        try {
+            assertEq(forceLiquidation(5).length, 0, 'groszowy brak bez sprzedaży'); assertEq(playerPortfolio.FSA.shares, 1000, 'akcje zostają');
+            forceLiquidation(5000); forceLiquidation(5000); forceLiquidation(5000);
+            assert(playerPortfolio.FSA.shares < 1000, 'większy brak sprzedaje'); assertEq(n, 1, 'jedno powiadomienie na kwartał');
+        } finally { pushNotification = realPush; delete playerPortfolio.FSA; }
+    });
+    test('E4: wiadomości, poczta i powiadomienia bez emoji (ikona SVG w miejsce znanego emoji)', () => {
+        const html = iconText('📉 Spadek 5000,00 PLN 🐹');
+        assert(!/\p{Extended_Pictographic}/u.test(html.replace(/<svg[\s\S]*?<\/svg>/g, '')), 'bez emoji');
+        assert(/<svg/.test(html), 'ikona za 📉');
+        const el = makeNewsElement({ text: '❄️ Mróz ⏳ 💡 🏛️ test', symbol: null });
+        assert(!/\p{Extended_Pictographic}/u.test(el.textContent), 'pasek wiadomości bez emoji');
+        assert(!/\p{Extended_Pictographic}/u.test(renderMailBody('✅ gotowe')), 'treść maila bez emoji');
+        assert(!/\p{Extended_Pictographic}/u.test(String(openBankIPOOfferModal)), 'powiadomienie IPO bez emoji');
+    });
+    test('E4: DOM poczty, historii wiadomości, TeamedUP, Tied i okna Firma bez emoji', () => {
+        const c = makeCompany('EMO'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); ensureBotRelations();
+        const bot = getRelationPeople()[0], host = document.createElement('div'), news = newsLog, inMain = document.getElementById('mail-overlay');
+        // ★ to znak typograficzny gwiazdki poczty, nie emoji
+        const clean = (el, name) => { const m = el.textContent.replace(/★/g, '').match(/.{0,20}\p{Extended_Pictographic}.{0,20}/u); assert(!m, `${name}: ${m?.[0]}`); };
+        assert(!inMain, 'strona testów bez poczty');
+        host.innerHTML = '<div id="mail-overlay"><div id="mail-folders"></div><div class="mail-layout"><div id="mail-list"></div><div id="mail-preview"></div></div></div><div id="news-history"></div><div id="teamedup-overlay"><nav id="teamedup-nav"></nav><div id="teamedup-content"></div></div><div id="firm"></div><div id="tied"></div>';
+        document.body.appendChild(host);
+        try {
+            const senders = [CORPORATION_SENDER, ...Object.keys(MAGAZINES), `bot:${bot.id}`, 'EMO', 'KNF'];
+            const mails = senders.map(sender => addMail({ sender, subject: '📈 Temat 5000,00 PLN', body: '🏛️ Treść ❄️ 💡 kwota 5000,00 PLN', importance: 2 })).filter(Boolean);
+            for (const folder of MAIL_FOLDERS) { mailView = { ...mailView, pane: 'mail', folder, selectedId: null }; renderMailbox(); clean(host.querySelector('#mail-overlay'), `poczta ${folder}`); }
+            assert(mails.length > 4, 'maile'); for (const m of mails) { host.querySelector('#mail-preview').innerHTML = renderMailPreview(m); clean(host.querySelector('#mail-preview'), `mail ${m.sender}`); host.querySelector('#tied').innerHTML = renderTiedTalk(m); clean(host.querySelector('#tied'), `Tied ${m.sender}`); }
+            newsLog = [{ text: '🚢 Port za 25000,00 PLN', symbol: null }, { text: '⚖️ Wyrok', symbol: 'EMO' }]; renderNewsHistory(); const nh = host.querySelector('#news-history'); clean(nh, 'historia wiadomości'); assert(/25\s000,00 PLN/.test(nh.textContent) && nh.querySelector('svg'), 'odstęp tysięcy i ikona');
+            for (const pane of ['tasks', 'messages', 'hiring', 'promises']) { teamedView = { pane, selectedId: null }; renderTeamedUp(); clean(host.querySelector('#teamedup-overlay'), `TeamedUP ${pane}`); }
+            host.querySelector('#firm').innerHTML = renderCorporationFirm(); clean(host.querySelector('#firm'), 'Firma');
+        } finally { host.remove(); newsLog = news; teamedView = { pane: 'tasks', selectedId: null }; }
+    });
+    test('E5: nazwy spółek bez prawdziwych marek (PKP, Energa, Tauron, Uniwersytet Gdański)', () => {
+        const names = initialStocks.map(s => s.name);
+        assert(names.length > 50, 'lista spółek');
+        assert(!names.some(n => /PKP|^Energa$|^Tauron$|Gdański|GUM/.test(n)), 'bez prawdziwych marek'); assertEq(initialStocks.find(s => s.symbol === 'GUM').name, 'Gama Med Research'); assertEq(LEGACY_COMPANY_NAMES['GUM Med Research'], 'Gama Med Research');
+        assertEq(LEGACY_COMPANY_NAMES['PKP Cargo'], 'PolKolej Cargo', 'stary zapis dostaje nową nazwę');
+    });
+    test('E6: kwoty ≥ 1 000 w pasku wiadomości z odstępem tysięcy', () => {
+        const el = makeNewsElement({ text: 'Dotacja 5000,00 PLN i 1234567.5 PLN w roku 2026', symbol: null });
+        assert(/5 000,00 PLN/.test(el.textContent) && /1 234 567,5 PLN/.test(el.textContent), el.textContent);
+        assert(/roku 2026/.test(el.textContent), 'rok bez odstępu');
+    });
+    test('E7: po zmianie ceny „Wartość” w otwartej szufladzie się przelicza, a tick odświeża nagłówek', () => {
+        const c = makeCompany('NVA'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const box = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'dimpact-NVA' }));
+        const qty = document.body.appendChild(Object.assign(document.createElement('input'), { id: 'dqty-NVA', value: '10' }));
+        try {
+            updateDrawerImpact('NVA'); const val0 = box.textContent;
+            c.price = 200; updateDrawerImpact('NVA');
+            assert(box.textContent !== val0 && /2\s?000/.test(box.textContent), 'szuflada z nowym kursem: ' + box.textContent);
+            const src = String(runStockTick);
+            assert(/updateTopbarKPIs\(\)/.test(src) && /updateDrawerImpact\(openStockDrawerSymbol\)/.test(src), 'tick odświeża nagłówek i szufladę');
+        } finally { box.remove(); qty.remove(); }
+    });
+    test('E8: RateU ma audytora i datę w drugiej linii (układ wąski < 860 px)', () => {
+        assert(/ru-meta2/.test(String(renderRateURanking)), 'druga linia w wierszu');
+    });
+    test('E9: otwarcie oferty IPO pauzuje grę, zamknięcie wznawia', () => {
+        const had = document.getElementById('bank-ipo-offer-modal');
+        const modal = had || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'bank-ipo-offer-modal', innerHTML: '<div id="bank-ipo-offer-message"></div><button id="accept-bank-ipo-btn"></button>' }));
+        const realToggle = togglePauseGame, paused0 = isGamePaused;
+        togglePauseGame = () => { isGamePaused = !isGamePaused; };
+        try {
+            isGamePaused = false; currentBankIPOOffer = { bank: {}, offerCost: 1 };
+            showBankIPOOfferModal('x'); assert(isGamePaused, 'pauza po otwarciu');
+            closeBankIPOOfferModal(); assert(!isGamePaused, 'wznowienie po zamknięciu');
+            isGamePaused = true; currentBankIPOOffer = { bank: {}, offerCost: 1 }; showBankIPOOfferModal('x'); closeBankIPOOfferModal(); assert(isGamePaused, 'pauza gracza zostaje');
+            const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+            isGamePaused = false; currentBankIPOOffer = { bank: {}, offerCost: 1 }; showBankIPOOfferModal('x'); esc(); assert(!isGamePaused && bankIpoPause === null && !currentBankIPOOffer, 'Esc wznawia grę'); assertEq(modal.style.display, 'none');
+            isGamePaused = true; currentBankIPOOffer = { bank: {}, offerCost: 1 }; showBankIPOOfferModal('x'); esc(); assert(isGamePaused, 'Esc zostawia pauzę gracza');
+        } finally { togglePauseGame = realToggle; isGamePaused = paused0; currentBankIPOOffer = null; modal.style.display = 'none'; if (!had) modal.remove(); }
+    });
+    test('E10: bez klientów etycznych brak uwagi o klientach etycznych w karcie funduszu', () => {
+        resetWorld([makeCompany('ETA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        playerFund.clients = (playerFund.clients || []).filter(c => c.type !== 'ethical');
+        assert(!/Klienci etyczni patrzą/.test(renderEthicalFundCard()), 'brak uwagi');
+        assert(/2 razy częściej/.test(renderEthicalFundCard()), 'zdanie o napływie zostaje');
+        playerFund.clients.push({ type: 'ethical', units: 1, satisfaction: 50 });
+        assert(/Klienci etyczni patrzą/.test(renderEthicalFundCard()), 'z klientem etycznym uwaga jest');
+        playerFund.clients.pop();
+    });
+});
+
+group('0.19.1a A1 Scena polityczna', () => {
+    const scene = fn => { const greens = society.greens, el = JSON.parse(JSON.stringify(macro.election)), un = macro.unemployment, soc = JSON.stringify(society.budget || {}), cor = oversight.corruption, ed = society.education; try { society.greens = false; macro.election.parties = null; macro.election.ruling = 'market'; macro.election.coalition = null; macro.election.dropWatch = {}; ensureParties(); fn(macro.election); } finally { society.greens = greens; macro.election = el; macro.unemployment = un; society.budget = JSON.parse(soc); oversight.corruption = cor; society.education = ed; ensureParties(); } };
+    const flat = v => Object.fromEntries(PARTY_IDS.map(id => [id, v[id] ?? 15]));
+    test('start: 6 partii, 9 typów w puli, technokraci 6–9% i liga 4–6% poparcia, każda z programem ekonomicznym i kolorem', () => scene(e => {
+        assertEq(e.parties.length, 6); assertEq(Object.keys(RULING_PARTIES).length, 9);
+        for (const [id, p] of Object.entries(RULING_PARTIES)) { assert(p.type && p.icon && p.econ && TRADE_LABELS[p.econ.trade] && [-1, 0, 1].includes(p.econ.bank) && PARTY_COLORS[id] && PARTY_PROGRAMS[id], id); for (const x of [...p.econ.like, ...p.econ.dislike]) assert(SECTORS[x] || Object.values(SECTORS).some(sec => sec.subsectors?.[x]), `sektor programu: ${x}`); }
+        const cls = society.classes; society.classes = Object.fromEntries(SOCIETY_CLASSES.map(c => [c.id, c.start]));
+        try { const s = getClassBasedSupport(); assert(s.tech >= 6 && s.tech <= 9 && s.libert >= 4 && s.libert <= 6, `tech ${s.tech}, libert ${s.libert}`); } finally { society.classes = cls; }
+    }));
+    test('wyjście po 2 wyborach < 5%: nie z rządu, nie z rdzenia; najwyżej 1 zmiana na wybory', () => scene(e => {
+        society.education = 10; macro.unemployment = 0.04; society.budget.deficitQuarters = 0; oversight.corruption = 10;
+        e.coalition = { partner: 'tech', weights: {} };
+        const low = { ...flat({}), libert: 3, social: 3, tech: 3, people: 3 };
+        updatePartyScene(low); assertEq(e.parties.length, 6, 'raz poniżej progu nic nie zmienia'); assertEq(e.dropWatch.libert, 1);
+        updatePartyScene(low); assertEq(e.parties.length, 5, 'jedna partia wypada'); assert(PARTY_IDS.includes('tech') && PARTY_IDS.includes('people'), 'rząd i rdzeń zostają');
+        assert(e.lastChange && e.lastChange.out && !PARTY_IDS.includes(e.lastChange.out), 'wpis zmiany');
+        updatePartyScene({ ...low, social: 9, libert: 9 }); assert(!e.dropWatch.social, 'powrót nad próg zeruje licznik');
+    }));
+    test('wejście na wolne miejsce: komuniści przy bezrobociu ≥ 10%; bez warunku miejsce zostaje wolne', () => scene(e => {
+        society.education = 10; society.budget.deficitQuarters = 0; oversight.corruption = 10; macro.unemployment = 0.05;
+        replaceParty('libert', null, {}); const phase = economyCycle.phase, line = crisisLine, en = society.energy; economyCycle.phase = 'expansion'; crisisLine = null; society.energy = null;
+        try {
+            updatePartyScene(flat({})); assertEq(e.parties.length, 5, 'bez warunku nikt nie wchodzi');
+            macro.unemployment = 0.10; replaceParty('social', 'anarch', {}); replaceParty('anarch', null, {}); e.parties.push('social'); syncParties();
+            updatePartyScene(flat({})); assert(PARTY_IDS.includes('commie'), 'komuniści'); assertEq(e.parties.length, 6);
+        } finally { economyCycle.phase = phase; crisisLine = line; society.energy = en; }
+    }));
+    test('anarchiści: najwyżej 8% poparcia, nie rządzą, w koalicji blokują ustawy', () => scene(e => {
+        e.parties = ['people', 'state', 'market', 'social', 'tech', 'anarch']; syncParties();
+        e.donations = { anarch: getFundAssets() }; assert(computePartySupport(false).anarch <= 8 + 1e-6, 'limit'); e.donations = {};
+        const r = resolveElection({ people: 10, state: 10, market: 20, social: 10, tech: 10, anarch: 40 }); assertEq(r.winner, 'market'); assertEq(r.coalition.partner, 'anarch');
+        e.coalition = r.coalition; assertEq(pickLawChange('market'), null, 'blokada');
+    }));
+    test('program ekonomiczny: średnia premia rynku 0 ± 0,1%, lubiany sektor wyżej, bank ±0,25 pp', () => scene(e => {
+        const list = [makeCompany('EA', { sector: ['Finanse'] }), makeCompany('EB', { sector: ['Żywność'] }), makeCompany('EC', { sector: ['Technologia'] }), makeCompany('ED', { sector: ['Chemia'] })];
+        resetWorld(list);
+        for (const id of Object.keys(RULING_PARTIES)) { e.ruling = id; let cap = 0, sum = 0; for (const s of list) { const c = s.price * s.totalShares; cap += c; sum += c * getPartySectorPremium(s); } assert(Math.abs(sum / cap) < 1e-9, id); }
+        e.ruling = 'market'; assert(getPartySectorPremium(list[0]) > getPartySectorPremium(list[1]), 'Finanse nad Żywnością'); assertEq(getPartyBankStance(), 0);
+        const t0 = getTaylorRate(); e.ruling = 'state'; assertNear(t0 - getTaylorRate(), 0.0025, 'gołębi', 1e-6);
+    }));
+    test('migracja v26: 4 dawne partie → 6, partia rządząca zostaje, każda z 5 dawnych partii u władzy', () => {
+        const snap = JSON.stringify(macro.election), g = society.greens;
+        try {
+            for (const id of ['market', 'state', 'people', 'social', 'green']) {
+                society.greens = id === 'green'; macro.election = { quartersLeft: 5, ruling: id, coalition: null, campaign: true, donations: { market: 5, state: 0, people: 0, social: 0 } };
+                ensureMacroState(); ensureSocietyState();
+                assertEq(macro.election.parties.length, 6, id); assert(macro.election.parties.includes(id) && macro.election.parties.includes('tech') && macro.election.parties.includes(id === 'green' ? 'green' : 'libert'), id); assertEq(macro.election.donations.market, 5);
+            }
+        } finally { macro.election = JSON.parse(snap); society.greens = g; ensureParties(); }
+    });
+});
+
+group('0.19.1a A2 Ministerstwa', () => {
+    const withMin = fn => () => { const keep = JSON.stringify([society, macro.election, oversight]); try { society.ministries = null; society.infra = initInfraState(); society.laws.infrastructure = 2; macro.election.ruling = 'market'; macro.election.coalition = null; ensureMinistries(); fn(society.ministries); } finally { const [s, e, o] = JSON.parse(keep); society = s; macro.election = e; oversight = o; ensureParties(); } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('poziomy startowe z ustawy i programu partii; minister z partii rządzącej, po zmianie władzy nowy', withMin(m => {
+        assertEq(m.infra.level, 2); assertEq(m.defense.level, 1); assertEq(m.defense.police, 2); assert(RULING_PARTIES[m.infra.minister.party].name === 'Koalicja Rynkowa' && m.infra.minister.name, 'minister');
+        macro.election.ruling = 'state'; rnd(0.99, processMinistriesQuarterly);
+        assertEq(m.infra.minister.party, 'state'); assertEq(m.defense.level, 2, 'obrona o krok w górę'); assertEq(m.defense.police, 3, 'policja +1 przy centrum');
+        rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.level, 4, 'do programu');
+        macro.election.ruling = 'libert'; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 2); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 1, 'libertarianie −1');
+    }));
+    test('reguła 0,85 podnosi poziom infrastruktury o 1 na 3 kw., najwyżej raz na rok, także wbrew programowi', withMin(m => {
+        society.infra.cap.sea = 0.8; const q0 = macro.quarter, seen = [];
+        try { for (let i = 0; i < 9; i++) { rnd(0.99, processMinistriesQuarterly); seen.push(m.infra.level); macro.quarter++; society.infra.cap.sea = 0.8; } assertEq(seen.join(), '3,3,3,2,3,3,3,2,3', '3 kw., raz na rok'); } finally { macro.quarter = q0; }
+    }));
+    test('plan ≤ 4 pozycje, ogłoszone projekty zgodne z planem, deficyt 2 kw. tnie jedną pozycję', withMin(m => {
+        resetWorld([makeCompany('PLN')]); const q0 = macro.quarter, real = announceInfraProject, seen = [];
+        announceInfraProject = type => { seen.push(type); return null; };
+        try {
+            m.infra.plan = []; m.infra.level = 4; const expected = [];
+            for (let i = 0; i < 12; i++) { const due = m.infra.plan.filter(p => p.q <= macro.quarter).map(p => p.type); expected.push(...due); rnd(0.01, () => processInfraPlan(m.infra)); assert(m.infra.plan.length <= 4, 'limit 4'); macro.quarter++; }
+            assert(expected.length >= 8, 'plan się realizuje'); assertEq(seen.join(), expected.join(), 'ogłoszone = plan');
+            const n = m.infra.plan.length; society.budget.deficitQuarters = 2; rnd(0.99, () => { macro.quarter = q0; processInfraPlan(m.infra); }); assertEq(m.infra.plan.length, n - 1, 'cięcie');
+        } finally { announceInfraProject = real; macro.quarter = q0; }
+    }));
+    test('korupcja ≥ 60 podnosi policję o 1; budżet policji z poziomu ministerstwa', withMin(m => {
+        oversight.corruption = 65; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 3); assertNear(getPoliceFundingMult(), 1.3, 'mnożnik', 1e-9);
+        oversight.corruption = 20; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 2);
+    }));
+    test('plan zamówień: 3 największe, tylko dodatnie', withMin(() => { ensureDefense().orders = { A: 5, B: -3, C: 9, D: 1, E: 7 }; assertEq(getDefenseOrderPlan().map(o => o.symbol).join(), 'C,E,A'); }));
+});
+
+group('0.19.1a A10 Budżety ministerstw', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const withMin = fn => () => { const keep = JSON.stringify([society, macro.election]), t = governmentTreasury; try { society.ministries = null; macro.election.ruling = 'state'; macro.election.coalition = null; society.budget.deficitQuarters = 0; governmentTreasury = 1e9; ensureMinistries(); fn(society.ministries); } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; governmentTreasury = t; ensureParties(); } };
+    test('przydział: skarb płaci całość, saldo = przeniesione + przydział − wydane, najwyżej 4 przydziały, nadwyżka wraca', withMin(m => {
+        for (let i = 0; i < 40; i++) { const t = governmentTreasury, a = settleMinistryBudget('infra', 1000), b = m.infra.budget; assertEq(a, 1000); assertNear(governmentTreasury - t, b.surplus - 1000, 'skarb', 1e-6); assertNear(b.balance + b.surplus, b.carried + b.alloc - b.spent, 'saldo', 1e-6); assert(b.balance <= 4000 + 1e-9, 'limit'); }
+        assertNear(m.infra.budget.balance, 4000, 'pełne saldo', 1e-6); assert(m.infra.budget.surplus > 0, 'nadwyżka');
+        society.budget.deficitQuarters = 2; assertEq(settleMinistryBudget('infra', 1000), 900, '−10% przy deficycie'); assert(m.infra.budget.cut, 'znacznik');
+    }));
+    test('program sektora: jeden naraz, ≤ 15% przydziału, +10 pp, 1,5 × częstszy sektor, dotacja 10–20% rundy, blokada przejęcia 4 kw.', withMin(m => {
+        resetWorld([makeCompany('PRG')]); m.defense.budget = { balance: 1e6, alloc: 1e6 };
+        const p = rnd(0, () => maybeStartMinistryProgram('defense')); assert(p && p.sector === 'Obronność' && p.until - p.start === 8, 'program');
+        assertEq(rnd(0, () => maybeStartMinistryProgram('defense')), null, 'drugi nie');
+        settleMinistryBudget('defense', 1e6); assert(p.cost <= 150000 + 1e-6 && p.fund > 0, 'koszt ≤ 15%');
+        const pool = getStartupSectorPool(startupSectors); assertNear(pool.filter(s => s[0] === 'Obronność').length / pool.filter(s => s[0] === 'Media').length, 1.5, 'waga', 1e-9);
+        const s = { sector: ['Obronność'], segments: [{ sector: 'Obronność', share: 1 }], fundingGoal: 10000, ipoPriceBonus: 0 };
+        assertEq(getProgramSuccessBonus(s), 0.10); const g = grantStartup(s); assert(g >= 1000 && g <= 2000 && s.fundingGoal + g - 10000 < 1 && s.grant.by === 'defense', 'dotacja');
+        const a = makeCompany('INI'), b = makeCompany('CEL'); resetWorld([a, b]); b.grantLockUntil = macro.quarter + 4; const real = canFundControlAgm; canFundControlAgm = () => true; try { assertEq(initiateMergerProcess(a, b, 'przejęcie'), false, 'blokada'); } finally { canFundControlAgm = real; }
+        macro.quarter += 8; try { settleMinistryBudget('defense', 1e6); assertEq(m.defense.program, null, 'koniec po 8 kw.'); } finally { macro.quarter -= 8; }
+    }));
+    test('upaństwowienie: warunki (program ≥ 1,3, powód), wezwanie do 51% płaci ministerstwo i skarb, najwyżej 1 na 8 kw., gracz może odpowiedzieć', withMin(m => {
+        const a = makeCompany('NATA', { sector: ['Obronność'] }), b = makeCompany('NATB', { sector: ['Obronność'] }); b.price = 10; b.financialHealth = 2; a.financialHealth = 2; resetWorld([a, b]); ensureAllStockSegments();
+        startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); playerPortfolio.NATA = { shares: 9000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 9000;
+        assertEq(getNationalizationTargets('defense').map(s => s.symbol).join(), 'NATA', 'największa w podsektorze'); b.financialHealth = -3; assertEq(getNationalizationTargets('defense').length, 2, 'zagrożona upadłością'); b.financialHealth = 2;
+        macro.election.ruling = 'market'; assertEq(rnd(0, () => maybeNationalize('defense')), null, 'liberałowie nie'); macro.election.ruling = 'state';
+        m.defense.budget = { balance: 50000, alloc: 1 }; const t0 = governmentTreasury;
+        const tn = rnd(0, () => maybeNationalize('defense')); assert(tn && tn.buyerKind === 'state' && tn.premium >= 0.1 && tn.premium <= 0.2, 'wezwanie');
+        assertEq(rnd(0, () => maybeNationalize('defense')), null, 'raz na 8 kw.'); { const last = m.defense.lastNationalization, q = macro.quarter; m.defense.lastNationalization = null; society.nationalizationLog = [q, q, q]; a.tender = null; assertEq(rnd(0, () => maybeNationalize('defense')), null, '3 na 20 lat'); m.defense.lastNationalization = last; a.tender = tn; }
+        const cash = playerCash, left = tn.left; assert(left >= 4590 && left < 5100, 'część gracza czeka, drobni akcjonariusze sprzedają'); playerTenderDecision('NATA', 'sell'); assertNear(a.stateOwnershipPct, 0.51, 'do 51%', 1e-3); assertNear(playerCash - cash, left * tn.price, 'gotówka gracza', 1);
+        assertEq(m.defense.budget.balance, 0, 'saldo ministerstwa'); assertNear(t0 - governmentTreasury, 5100 * tn.price - 50000, 'resztę płaci skarb', 1); assertEq(playerPortfolio.NATA.shares, 9000 - left, 'nadwyżka zostaje');
+        delete playerPortfolio.NATA;
+    }));
+    test('drobne: koniec programu oddaje pulę do salda; dotację dostaje tylko startup z Inkubatora', withMin(m => {
+        m.infra.budget = { balance: 0, alloc: 1000 }; m.infra.program = { sector: 'Budowlany', start: macro.quarter - 8, until: macro.quarter, cost: 0, fund: 300 }; settleMinistryBudget('infra', 1000); assertEq(m.infra.program, null); assertNear(m.infra.budget.balance, 450, 'rezerwa 150 + pula 300', 1e-6);
+        m.infra.program = { sector: 'Budowlany', start: macro.quarter, until: macro.quarter + 8, cost: 0, fund: 1e9 }; for (let i = 0; i < 20; i++) assert(!generateNewStartup('Budowlany').grant, 'bez dotacji'); assertEq(m.infra.program.fund, 1e9, 'pula cała');
+    }));
+    test('wezwanie z kolejki: prawdziwy termin, kończy się z końcem tego kwartału i nie przychodzi po terminie', withMin(() => {
+        const a = makeCompany('NATQ', { sector: ['Obronność'] }), q = macro.quarter; resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); governmentTreasury = 1e9; ensureMinistries();
+        playerPortfolio.NATQ = { shares: 2000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 2000;
+        try {
+            society.politicalMail = { q, n: 3, queue: Array.from({ length: 3 }, (_, i) => ({ sender: 'KNF', subject: `zaległy ${i}`, body: '' })) }; const n = mailbox.messages.length, tn = startNationalization('defense', a);
+            assertEq(mailbox.messages.length, n); assertEq(society.politicalMail.queue[0].action?.type, 'tender', 'wezwanie pierwsze w kolejce'); const copy = { ...society.politicalMail.queue[0] };
+            processSubsidiariesQuarterly(); assert(a.tender, 'trwa w kwartale ogłoszenia'); macro.quarter++; getPoliticalMailState(); const mail = mailbox.messages.find(x => x.action?.symbol === 'NATQ'); assert(mail && mail.body.includes(formatQuarterDate(tn.until)), 'termin w treści'); assertEq(tn.until, macro.quarter, 'jeszcze cały kwartał'); assert(/Sprzedaj po/.test(renderMailPreview(mail)), 'decyzja możliwa');
+            processSubsidiariesQuarterly(); assertEq(a.tender, null, 'koniec z końcem kwartału z treści'); macro.quarter++; society.politicalMail.queue = [copy]; const k = mailbox.messages.length; getPoliticalMailState(); assertEq(mailbox.messages.length, k, 'po terminie nie przychodzi'); assertEq(society.politicalMail.queue.length, 0);
+        } finally { macro.quarter = q; delete playerPortfolio.NATQ; society.politicalMail = null; }
+    }));
+    test('zwrot puli programu nie daje ujemnego „Wydane” w karcie', withMin(m => {
+        m.infra.budget = { balance: 0, alloc: 1000 }; m.infra.program = { sector: 'Budowlany', start: macro.quarter - 8, until: macro.quarter, cost: 0, fund: 1100 }; settleMinistryBudget('infra', 1000); assertNear(m.infra.budget.balance, 1250, 'saldo', 1e-6); const html = renderMinistryBudget('infra'); assert(/Zwrot z programu/.test(html) && !/[-−]\d/.test(html.split('Wydane')[1].slice(0, 60)), 'bez minusa');
+    }));
+    test('„Szwagier w ministerstwie” przy pełnym limicie maili zostaje w karcie umiejętności', withMin(() => {
+        const lv = skills.nepotism.unlockedLevel, plan = macro.nextStateEvent; startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); skills.nepotism.unlockedLevel = 3; society.politicalMail = { q: macro.quarter, n: 3, queue: [] }; const n = mailbox.messages.length;
+        try { const info = processNepotismQuarterly(); assertEq(mailbox.messages.length, n); const html = renderTrainingRow('nepotism'); assert(html.includes('Szwagier w ministerstwie') && html.includes(MINISTRIES.defense.levels[info.defense.next]), 'treść w karcie'); } finally { skills.nepotism.unlockedLevel = lv; macro.nextStateEvent = plan; society.politicalMail = null; }
+    }));
+    test('W3, W4: część wezwania czeka na gracza, flaga państwowa dopiero od 50%, martwej oferty nie ma', withMin(() => {
+        const a = makeCompany('NATD', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); governmentTreasury = 1e9; ensureMinistries();
+        const bot = aiCompetitors[0]; bot.portfolio.NATD = { shares: 3000, avgPrice: 1 }; playerPortfolio.NATD = { shares: 2000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 5000; const n = mailbox.messages.length;
+        try {
+            const tn = rnd(0, () => startNationalization('defense', a)); assertEq(tn.reserved, 1020, '20% z 5 100'); assertEq(tn.left, 1020, 'boty i drobni akcjonariusze do części gracza'); assertNear(a.stateOwnershipPct, 0.408, '40,8%', 1e-9); assert(!a.isStateOwned, '40,8% to nie spółka państwowa'); assertEq(mailbox.messages.length, n + 1, 'mail');
+            bot.portfolio.NATD = { shares: 4000, avgPrice: 1 }; a.sharesHeld = 9000; sellIntoTender(a, getShareholders(a).find(h => h.kind === 'ai')); assertEq(tn.left, 1020, 'boty nie biorą części gracza');
+            assert(playerTenderDecision('NATD', 'sell'), 'sprzedaż'); assertEq(tn.left, 0); assertEq(playerPortfolio.NATD.shares, 980); assert(a.isStateOwned && Math.abs(a.stateOwnershipPct - 0.51) < 1e-9, 'od 50% państwowa');
+            { const b2 = makeCompany('NATE', { sector: ['Obronność'] }); stocks.push(b2); playerPortfolio.NATE = { shares: 4000, avgPrice: 100, assetType: 'stock' }; b2.sharesHeld = 4000; const t2 = rnd(0.5, () => startNationalization('defense', b2)); assertEq(t2.reserved, 2040); assertEq(t2.left, 2040, 'pierwsza runda do części gracza'); rnd(0.5, () => endStateTender(b2)); assert(b2.stateOwnershipPct > 0.45 && playerPortfolio.NATE.shares === 4000, 'druga runda na końcu, gracz zostaje'); delete playerPortfolio.NATE; stocks.pop(); }
+            assert(!playerTenderDecision('NATD', 'sell'), 'po wyczerpaniu bez sprzedaży'); assert(/nie przyjmuje już/.test(renderMinistryNationalization('defense')) && !/Odpowiedz/.test(renderMinistryNationalization('defense')), 'bez przycisku');
+            assert(!/Sprzedaj po/.test(renderMailPreview({ id: 1, sender: 'KNF', subject: '', body: '', at: 0, action: { type: 'tender', symbol: 'NATD' } })), 'mail bez przycisku');
+        } finally { delete playerPortfolio.NATD; delete bot.portfolio.NATD; }
+    }));
+    test('upaństwowienie: blokada antymonopolowa przy „surowej” i > 50% sektora', withMin(() => {
+        const a = makeCompany('NATC', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments();
+        society.laws.antitrust = 2; assertEq(getNationalizationTargets('defense').length, 0); society.laws.antitrust = 1; assertEq(getNationalizationTargets('defense').length, 1);
+    }));
+});
+
+group('0.19.1a A3 Handel emisjami', () => {
+    const withEts = fn => () => { const keep = JSON.stringify(society), q = macro.quarter, t = governmentTreasury; try { const c = makeCompany('ETC', { sector: ['Energia'], cash: 1e8 }); c.segments = [{ sector: 'Energia', share: 1, subsector: 'Energetyka węglowa' }]; c.power = { type: 'coal', capacity: 100 }; c.fundamentals = { revenue: 1e6, history: [] }; const d = makeCompany('ETD', { sector: ['Chemia'] }); d.fundamentals = { revenue: 1e6, history: [] }; resetWorld([c, d]); clearEmissionCache(); society.energy = null; ensureEnergy(); society.laws.emissionTrading = 1; society.ets = null; processPollution(society.energy); fn(c, d, society.energy); } finally { society = JSON.parse(keep); macro.quarter = q; governmentTreasury = t; clearEmissionCache(); } };
+    test('cena rośnie przy emisjach powyżej limitu, widełki 0,2–4 × P0, lewe uprawnienia obniżają cenę', () => {
+        assertNear(computeEtsPrice(25, 100), ETS_RULES.p0, 'emisje = limit', 1e-12); assert(computeEtsPrice(30, 100) > ETS_RULES.p0 * 1.5, 'powyżej'); assertNear(computeEtsPrice(100, 100), 4 * ETS_RULES.p0, 'sufit', 1e-12); assertNear(computeEtsPrice(1, 100), 0.2 * ETS_RULES.p0, 'podłoga', 1e-12); assert(computeEtsPrice(30, 100, 5) < computeEtsPrice(30, 100), 'lewe');
+    });
+    test('wejście: limit = emisje z 4 kw., co rok −2/−4/−6%, wyłączenie czyści rynek; część darmowa tylko w pilotażu', withEts((c, d, e) => {
+        for (let i = 0; i < 4; i++) { e.emissions = 1000; processEts(e); macro.quarter++; } assertNear(society.ets.cap0, 4000, 'cap0', 1e-9);
+        assertNear(getEtsFreeShare(c), 0.3, 'pilotaż 30%', 0.01); e.emissions = 1000; processEts(e); assertNear(society.ets.cap, 3920, '−2%', 1);
+        society.laws.emissionTrading = 2; assertEq(getEtsFreeShare(c), 0); macro.quarter += 4; processEts(e); assertNear(society.ets.cap, 3763, '−4%', 2);
+        society.laws.emissionTrading = 0; processEts(e); assertEq(society.ets, null); assertEq(getEtsCostRate(c), 0);
+    }));
+    test('koszt: emisje spółki ≤ części darmowej = 0; koszt w marży; wpływy do funduszu energii, saldo skarbu bez zmian', withEts((c, d, e) => {
+        processPollution(e); processEts(e); assert(getEtsCostRate(c) > 0, 'węgiel płaci');
+        society.ets.base.ETC = getStockEmissions(c) * 10; assertEq(getEtsCostRate(c), 0, 'przydział pokrywa wszystko'); delete society.ets.base.ETC;
+        society.laws.climatePolicy = 0; society.laws.emissionTrading = 2; const f0 = e.fund || 0, t0 = governmentTreasury, rate = getEtsCostRate(c), m0 = getPowerResultAdj(c).marginAdj; collectClimateFee(e);
+        assert(e.fund > f0 && society.ets.income > 0, 'fundusz'); assertEq(governmentTreasury, t0, 'skarb'); society.laws.emissionTrading = 0; assertNear(getPowerResultAdj(c).marginAdj - m0, rate, 'marża', 1e-9);
+    }));
+    test('B3: zniesienie ETS nie zatrzymuje konwersji, koniec dopiero po pełnej zapłacie; nowych nie ma', withEts((c, d, e) => {
+        processEts(e); const conv = startConversion(c, e); assert(conv, 'start'); const { due, cost } = conv; let paid = 0; const real = recordPayment; recordPayment = (from, to, n, why) => { if (to === 'external:konwersja_bloku') paid += n; return real(from, to, n, why); };
+        try {
+            macro.quarter++; processEts(e); assert(conv.spent > 0, 'rata przy ustawie'); society.laws.emissionTrading = 0; const s1 = conv.spent; macro.quarter++; processEts(e); assert(conv.spent > s1 && society.ets === null, 'rata po zniesieniu'); assertEq(d.power?.conversion, undefined, 'bez nowych');
+            macro.quarter = due; conv.spent = Math.min(conv.spent, cost / 4); const s2 = conv.spent; paid = 0; processEts(e); assertNear(paid, cost - s2, 'dopłata reszty w terminie', 1e-6); assertEq(c.power.conversion, null, 'koniec'); assert(c.power.type !== 'coal', 'blok przebudowany');
+        } finally { recordPayment = real; }
+    }));
+    test('konwersja: po 4 kw. kosztu > 0,8% przychodu, raty, po terminie zmienia typ; bez gotówki czeka; jedna naraz', withEts((c, d, e) => {
+        processPollution(e); processEts(e); society.laws.emissionTrading = 2; society.ets.price = 4 * ETS_RULES.p0; c.power.etsQ = 0; e.pressure = 0; c.ceo = { name: 'X', traits: [] };
+        c.cash = 0; for (let i = 0; i < 4; i++) processCoalConversions(e); assert(!c.power.conversion && c.power.convWait === 'cash', 'bez gotówki');
+        c.cash = 1e8; processCoalConversions(e); const k = c.power.conversion; assert(k && k.to === 'gas' && k.quarters >= 6 && k.quarters <= 8, 'gaz 6–8 kw.'); assertEq(startConversion(c, e), null, 'druga nie');
+        const cash = c.cash; for (let i = 0; i < k.quarters; i++) { macro.quarter++; processCoalConversions(e); }
+        assertEq(c.power.type, 'gas'); assertEq(c.power.conversion, null); assertNear(cash - c.cash, k.cost, 'koszt 0,6 rocznego przychodu segmentu', 2);
+        c.power.type = 'coal'; e.pressure = 70; assertEq(startConversion(c, e).to, 'oze', 'presja ≥ 60: OZE');
+        const em = getStockEmissions(d); society.ets.price = 4 * ETS_RULES.p0; d.ceo = { name: 'Y', traits: [] }; const rr = Math.random; Math.random = () => 0; try { processEtsAbatement(e); } finally { Math.random = rr; } assertNear(getStockEmissions(d) / em, 0.94, 'modernizacja −6 pp', 1e-6);
+    }));
+});
+
+group('0.19.1a A11 Czarny rynek uprawnień', () => {
+    const withEts = fn => () => { const keep = JSON.stringify(society), q = macro.quarter, lvl = oversight.energy.level; try { const c = makeCompany('FPC', { sector: ['Energia'], cash: 1e8 }); c.segments = [{ sector: 'Energia', share: 1, subsector: 'Energetyka węglowa' }]; c.power = { type: 'coal', capacity: 100 }; c.fundamentals = { revenue: 1e6, history: [] }; const d = makeCompany('FPD', { sector: ['Chemia'] }); d.fundamentals = { revenue: 1e6, history: [] }; resetWorld([c, d]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEmissionCache(); society.energy = null; ensureEnergy(); society.laws.emissionTrading = 2; society.ets = null; oversight.energy.level = 1; processPollution(society.energy); c.ceo = { name: 'I', traits: [{ id: 'ignorant' }] }; d.ceo = { name: 'E', traits: [{ id: 'etyk' }] }; processEts(society.energy); fn(c, d, society.energy, society.ets); } finally { society = JSON.parse(keep); macro.quarter = q; oversight.energy.level = lvl; clearEmissionCache(); clearEsgCache(); } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('lewe uprawnienia: koszt spada, obieg rośnie, cena spada; emisje bez zmian', withEts((c, d, e, x) => {
+        x.price = 4 * ETS_RULES.p0; const em = getStockEmissions(c), r0 = getEtsCostRate(c); buyFakePermits(c, 0.5);
+        assertNear(getEtsCostRate(c), r0 * 0.7, 'połowa za 40%', 1e-9); assertEq(getStockEmissions(c), em, 'emisje prawdziwe');
+        rnd(0.99, () => processFakePermits(e, x)); assertNear(x.fake, em * 0.5, 'obieg', 1e-6); assert(computeEtsPrice(e.emissions, x.cap, x.fake) < computeEtsPrice(e.emissions, x.cap, 0), 'cena niższa');
+    }));
+    test('kupują boty z cechą ignorant przy UEiE ≤ 2, etyk i mocny urząd nie', withEts((c, d, e, x) => {
+        x.price = 4 * ETS_RULES.p0; rnd(0.01, () => processFakePermits(e, x)); assert(getFakePermitShare(c) > 0, 'ignorant'); assertEq(getFakePermitShare(d), 0, 'etyk');
+        c.fakePermits = null; oversight.energy.level = 3; rnd(0.01, () => processFakePermits(e, x)); assertEq(getFakePermitShare(c), 0, 'urząd 3');
+    }));
+    test('wykrycie: kara 3 × wartość, unieważnienie, G −30 na 8 kw.; audyt obiegu przy UEiE ≥ 4', withEts((c, d, e, x) => {
+        x.price = 4 * ETS_RULES.p0; buyFakePermits(c, 0.5); const value = getFakePermitValue(c), cash = c.cash, g0 = getEsgGBase(c); oversight.energy.level = 3;
+        rnd(0.01, () => processFakePermits(e, x)); assertEq(getFakePermitShare(c), 0, 'unieważnione'); assertNear(cash - c.cash, Math.round(3 * value), 'kara', 1); assertNear(g0 - getEsgGBase(c), 30, 'G −30', 1e-6);
+        macro.quarter += 8; assertNear(getEsgGBase(c), g0, 'po 8 kw.', 1e-6);
+        oversight.energy.level = 4; macro.quarter = 80; buyFakePermits(c, 0.6); rnd(0.99, () => processFakePermits(e, x)); assert(x.audit && x.audit.share > 0.05 && x.auditUntil === 84, 'audyt');
+    }));
+});
+
+group('0.19.1a A5 Sponsoring, lobbing, polityki sektorowe', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const world5 = fn => () => { const keep = JSON.stringify([society, macro.election]), t = governmentTreasury, nep = skills.nepotism.unlockedLevel; try { const c = makeCompany('LBA'); resetWorld([c]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); playerCash = 1e9; macro.election.ruling = 'market'; macro.election.coalition = null; macro.election.favor = null; macro.election.parties = null; society.greens = false; ensureParties(); society.ministries = null; ensureMinistries(); society.lobbyBoosts = []; fn(c); } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; governmentTreasury = t; skills.nepotism.unlockedLevel = nep; ensureParties(); } };
+    test('pakiet sponsoringu: +5% względnego poparcia, limit 3 na partię i 2% aktywów, tylko w kampanii', world5(() => {
+        assert(!buySponsorPackage('tech'), 'poza kampanią'); macro.election.campaign = true; const price = getSponsorPackagePrice(); assertEq(price, Math.round(getFundAssets() * 0.0025), '0,25%');
+        const s0 = computePartySupport(false); assert(buySponsorPackage('tech'), 'zakup'); const s1 = computePartySupport(false); assertNear(s1.tech / (100 - s1.tech) / (s0.tech / (100 - s0.tech)), 1.05, '+5% względem reszty', 1e-6);
+        assert(buySponsorPackage('tech') && buySponsorPackage('tech') && !buySponsorPackage('tech'), '3 pakiety'); let n = 3; while (n < 20 && buySponsorPackage(PARTY_IDS[n % 4])) n++; assert(n <= 8, `limit 2% aktywów (${n})`);
+        playerCash = 1e6; assertEq(getSponsorPackagePrice(), 50000, 'minimum'); settlePoliticalFavor(); assertEq(getSponsorPackages('tech'), 0, 'po wyborach zero');
+    }));
+    test('lobbing: szansa 5–45% z rozbiciem (program, przychylność), koszt 0,1% aktywów na kwartał, podejrzenia +2, limit 1 (2 od nepotyzmu 2)', world5(() => {
+        const up = { kind: 'law', law: 'minWage', dir: 1 }, down = { kind: 'law', law: 'minWage', dir: -1 };
+        assertNear(getLobbyChance(down).total, 0.25, 'zgodny z programem', 1e-9); assertNear(getLobbyChance(up).total, 0.05, 'sprzeczny', 1e-9);
+        macro.election.favor = { sign: 1, quartersLeft: 5 }; assertNear(getLobbyChance(down).total, 0.35, 'przychylność', 1e-9); macro.election.favor = { sign: -1, quartersLeft: 5 }; assertNear(getLobbyChance(up).total, 0.05, 'krańce 5%', 1e-9); macro.election.favor = null;
+        const cash = playerCash, cost = getLobbyCost(), sus = getRecord('player').suspicion; assert(startLobby(down, 2), 'start'); assertNear(cash - playerCash, cost, 'koszt', 1e-6); assertNear(getRecord('player').suspicion - sus, 2, 'podejrzenia', 1e-9);
+        assertEq(startLobby(up, 2), null, 'limit 1'); skills.nepotism.unlockedLevel = 2; assert(startLobby({ kind: 'law', law: 'rndRelief', dir: 1 }, 1), 'druga od nepotyzmu 2');
+        rnd(0.99, processLobbyQuarterly); assertEq(getLobbyState().campaigns.length, 1, 'jednokwartalna się kończy'); rnd(0.99, processLobbyQuarterly); assertEq(getLobbyState().campaigns.length, 0, 'koniec po 2 kw.');
+    }));
+    test('sukces: waga ustawy ×3, poziom ministra +1, pozycja planu na najbliższy kwartał', world5(() => {
+        startLobby({ kind: 'law', law: 'minWage', dir: -1 }, 4); rnd(0.01, processLobbyQuarterly); assertEq(society.lobbyBoosts.length, 1, 'wpis');
+        let hits = 0; for (let i = 0; i < 300; i++) { society.lobbyBoosts = [{ law: 'minWage', dir: -1 }]; if (pickLawChange('market')?.[0] === 'minWage') hits++; } let base = 0; for (let i = 0; i < 300; i++) if (pickLawChange('market')?.[0] === 'minWage') base++; assert(hits > base * 1.6, `waga ${hits} / ${base}`);
+        society.lobbyBoosts = [{ law: 'rndRelief', dir: 1 }]; let off = 0; for (let i = 0; i < 300; i++) { society.lobbyBoosts = [{ law: 'rndRelief', dir: 1 }]; if (pickLawChange('market')?.[0] === 'rndRelief') off++; } assert(off > 0, 'spoza programu też możliwe');
+        const lvl = getMinistry('infra').level; applyLobbySuccess({ kind: 'ministry', ministry: 'infra' }); assertEq(getMinistry('infra').level, lvl + 1);
+        getMinistry('infra').plan = [{ q: macro.quarter + 2, type: 'rail' }, { q: macro.quarter + 4, type: 'port' }]; applyLobbySuccess({ kind: 'plan', type: 'port' }); assert(getMinistry('infra').plan[0].type === 'port' && getMinistry('infra').plan[0].q === macro.quarter + 1, 'plan');
+    }));
+    test('polityki sektorowe: 8, start wyłączone, marża sektora o wpisaną wartość, zapowiedź rusza kurs, w ruchach partii', world5(() => {
+        assertEq(SECTOR_POLICY_IDS.length, 8); assert(SECTOR_POLICY_IDS.every(id => SOCIAL_LAWS[id].start === 0 && UI_ICON_PATHS[SOCIAL_LAWS[id].uiIcon]), 'start i ikona');
+        for (const id of SECTOR_POLICY_IDS) for (const [sector, pp] of Object.entries(SECTOR_POLICIES[id].effects)) { const main = SECTORS[sector] ? sector : Object.keys(SECTORS).find(k => SECTORS[k].subsectors?.[sector]); assert(main, sector); const c = makeCompany('SPX', { sector: [main] }); c.segments = [{ sector: main, share: 1, ...(main !== sector ? { subsector: sector } : {}) }]; society.laws[id] = 1; assertNear(getSectorPolicyMarginAdj(c), pp / 100, id, 1e-9); society.laws[id] = 0; assertEq(getSectorPolicyMarginAdj(c), 0); }
+        const c = makeCompany('SPF', { sector: ['Żywność'] }); resetWorld([c]); const p = c.price; announceLawChange('sugarTax', 1, 'social'); assertEq(society.pendingLaw.law, 'sugarTax'); society.pendingLaw = null;
+        assert(getSectorPolicyPriceEffects('sugarTax', 1)['Żywność'] < 0 && getSectorPolicyPriceEffects('sugarTax', -1)['Żywność'] > 0, 'impuls');
+        assert(PARTY_PROGRAMS.people.moves.some(m => m[0] === 'housingRelief') && PARTY_PROGRAMS.green.moves.some(m => m[0] === 'evSubsidy') && PARTY_PROGRAMS.tech.moves.some(m => m[0] === 'rndRelief') && PARTY_PROGRAMS.market.moves.some(m => m[0] === 'bankTax' && m[1] < 0), 'ruchy');
+    }));
+});
+
+group('0.19.1a kontrola B2 Lobbing za poziomem ministerstwa', () => {
+    test('poziom z lobbingu trzyma się 8 kw. mimo programu rządu, potem wraca krok po kroku', () => {
+        const keep = JSON.stringify([society, macro.election, oversight]), t = governmentTreasury, q = macro.quarter, r = Math.random;
+        try {
+            resetWorld([makeCompany('LBB')]); macro.election.ruling = 'market'; macro.election.coalition = null; society.ministries = null; const d = ensureMinistries().defense; oversight.corruption = 0;
+            Math.random = () => 0.999; d.level = getDefenseProgramLevel(); d.police = getPoliceProgramLevel(); const lv = d.level, pol = d.police;
+            processMinistriesQuarterly(); assertEq(d.level, lv, 'na programie'); applyLobbySuccess({ kind: 'ministry', ministry: 'defense' }, 'player'); applyLobbySuccess({ kind: 'ministry', ministry: 'defense', key: 'police' }, 'player');
+            for (let i = 0; i < 4; i++) { macro.quarter++; processMinistriesQuarterly(); } assertEq(d.level, lv + 1, 'obrona po 4 kw.'); assertEq(d.police, pol + 1, 'policja po 4 kw.');
+            for (let i = 0; i < 3; i++) { macro.quarter++; processMinistriesQuarterly(); } assertEq(d.level, lv + 1, 'po 7 kw.');
+            macro.quarter++; processMinistriesQuarterly(); assertEq(d.level, lv, 'po 8 kw. wraca'); assertEq(d.police, pol, 'policja wraca');
+        } finally { Math.random = r; const [s, e, o] = JSON.parse(keep); society = s; macro.election = e; oversight = o; governmentTreasury = t; macro.quarter = q; }
+    });
+});
+
+group('0.19.1a A14 Lobbing botów', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('duże spółki lobbują za swoją polityką, 1 kampania na sektor, G −5 (ze sponsoringiem −15), ujawnienie: kurs i G −15 na 4 kw.', () => {
+        const laws = JSON.stringify(society.laws), boosts = society.lobbyBoosts, q = macro.quarter;
+        try {
+            const list = Array.from({ length: 20 }, (_, i) => makeCompany(`BL${i}`, { sector: ['Motoryzacja'] })); list[0].totalShares = 1e6; list[1].totalShares = 9e5; list.forEach(s => { s.ceo = { name: 'X', traits: [] }; }); resetWorld(list); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEsgCache(); for (const id of SECTOR_POLICY_IDS) society.laws[id] = 0;
+            rnd(0.01, processBotLobbyQuarterly); const on = list.filter(s => s.lobby); assertEq(on.length, 1, 'jedna na sektor'); assert(on[0].lobby.law === 'evSubsidy' && on[0].lobby.dir === 1 && on[0].totalShares >= 9e5, 'cel i wielkość');
+            clearEsgCache(); const g1 = getEsgGBase(on[0]), keep = on[0].lobby; on[0].lobby = null; assertNear(getEsgGBase(on[0]) - g1, 5, 'G −5', 1e-6); on[0].lobby = { ...keep, sponsor: 'market' }; assertNear(getEsgGBase(on[0]), g1 - 10, 'sponsoring −10', 1e-6);
+            assertEq(getBotLobbyists('evSubsidy').length, 1, 'karta ustawy'); on[0].lobby = null; const g0 = getEsgGBase(on[0]); on[0].lobby = keep; const p = on[0].price; revealBotLobby(on[0]); assertNear(g0 - getEsgGBase(on[0]), 15, 'ujawnienie G −15', 1e-6); macro.quarter += 4; assertNear(getEsgGBase(on[0]), g0, 'po 4 kw.', 1e-6);
+            list[2].totalShares = 1e7; list[2].ceo.traits = [{ id: 'etyk' }]; list[0].lobby = list[1].lobby = null; list[0].totalShares = list[1].totalShares = 10; rnd(0.01, processBotLobbyQuarterly); assertEq(list[2].lobby, undefined, 'etyk nie lobbuje');
+        } finally { society.laws = JSON.parse(laws); society.lobbyBoosts = boosts; macro.quarter = q; clearEsgCache(); }
+    });
+});
+
+group('0.19.1a A6 Nepotyzm 2–4', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const worldN = fn => () => { const keep = JSON.stringify([society, macro.election]), t = governmentTreasury, nep = skills.nepotism.unlockedLevel, q = macro.quarter; try { const c = makeCompany('NEP'); c.isStateOwned = true; c.stateOwnershipPct = 0.6; const d = makeCompany('NED', { sector: ['Żywność'] }); resetWorld([c, d]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); playerCash = 1e8; macro.election.favor = null; skills.nepotism.unlockedLevel = 4; society.ministries = null; ensureMinistries(); society.pendingLaw = null; fn(c, d); } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; governmentTreasury = t; skills.nepotism.unlockedLevel = nep; macro.quarter = q; ensureParties(); } };
+    test('poziom 2: do 3% akcji po kursie −2%, raz na rok, zgoda 60 / 30 / 10%, skarb dostaje gotówkę', worldN((c) => {
+        assertEq(getNepotismConsent(), 0.3); macro.election.favor = { sign: 1, quartersLeft: 4 }; assertEq(getNepotismConsent(), 0.6); macro.election.favor = { sign: -1, quartersLeft: 4 }; assertEq(getNepotismConsent(), 0.1); macro.election.favor = null;
+        const n = getStateSaleLimit(c); assertEq(n, 300, '3%'); assert(!canSuggestStateSale(c, n + 1).ok, 'ponad limit'); const cash = playerCash, t0 = governmentTreasury;
+        assertEq(rnd(0.1, () => suggestStateSale('NEP', n)), true, 'zgoda'); assertNear(cash - playerCash, 300 * 98, 'kurs −2%', 1e-6); assertNear(governmentTreasury - t0, 300 * 98, 'skarb', 1e-6); assertEq(playerPortfolio.NEP.shares, 300); assertNear(c.stateOwnershipPct, 0.57, 'pakiet państwa', 1e-9);
+        assertEq(suggestStateSale('NEP', 10), null, 'raz na rok'); macro.quarter += 4; assertEq(rnd(0.5, () => suggestStateSale('NEP', 10)), false, 'odmowa'); skills.nepotism.unlockedLevel = 1; macro.quarter += 4; assert(!canSuggestStateSale(c, 1).ok, 'poziom 1'); delete playerPortfolio.NEP;
+    }));
+    test('afera: podejrzenia +20, zaufanie −5, utrata najwyższego poziomu; przychylność ×0,7', worldN(() => {
+        const s = getRecord('player').suspicion, tr = playerFund.trust; assertEq(triggerNepotismScandal('test'), 4); assertEq(getSkillLevel('nepotism'), 3); assertNear(getRecord('player').suspicion - s, 20, 'podejrzenia', 1e-9); assertNear(tr - playerFund.trust, 5, 'zaufanie', 1e-9); assertEq(getNepotismState().lost.level, 4);
+        assertNear(getNepotismRisk(0.04), 0.04, 'bez przychylności', 1e-9); macro.election.favor = { sign: 1, quartersLeft: 4 }; assertNear(getNepotismRisk(0.04), 0.028, 'z przychylnością', 1e-9);
+    }));
+    test('poziom 3: zapowiedź ustawy znana przed announceLawChange, plany ministerstw i zdarzenie spółek państwowych zgodne z późniejszymi', worldN((c, d) => {
+        society.laws.sugarTax = 0; society.lawTimer = 2; society.plannedLaw = null; macro.election.ruling = 'social'; macro.election.coalition = null; const real = announceLawChange, seen = []; announceLawChange = (law, delta) => seen.push([law, delta]);
+        try { society.lawTimer = 1; planNextLaw(); society.plannedLaw = { party: 'social', law: 'sugarTax', delta: 1, q: macro.quarter }; const info = getNepotismInfo(); assertEq(info.law.law, 'sugarTax'); assertEq(seen.length, 0, 'przed ogłoszeniem');
+            assert(isNepotismInfoAbout(info, d) && !isNepotismInfoAbout({ ...info, event: null }, c), 'czego dotyczy'); const next = macro.nextStateEvent; assert(next, 'zdarzenie'); const ev = triggerStateCompanyEventCycle(); assertEq(ev.id, next, 'to samo zdarzenie');
+            processNepotismQuarterly(); noteNepotismTrade('NED'); assertEq(getNepotismState().traded, 'NED'); rnd(0.001, processNepotismQuarterly); assertEq(getSkillLevel('nepotism'), 3, 'afera 2% przy handlu');
+            const body = getNepotismMailBody(info); assert(/Podatek cukrowy/.test(body) && /Spółki państwowe/.test(body) && !/\p{Extended_Pictographic}/u.test(body), 'mail');
+        } finally { announceLawChange = real; }
+    }));
+    test('limit 3 maili politycznych na kwartał', worldN(() => { society.politicalMail = null; let n = 0; for (let i = 0; i < 6; i++) if (politicalMail({ sender: CORPORATION_SENDER, subject: 't', body: 't', importance: 2 })) n++; assertEq(n, 2, 'zwykłe'); for (let i = 0; i < 3; i++) if (politicalMail({ sender: CORPORATION_SENDER, subject: 't', body: 't', importance: 2 }, true)) n++; assertEq(n, 3, 'z priorytetem');
+        const box = mailbox.messages.length; assertEq(society.politicalMail.queue.length, 2, 'dwa czekają'); society = JSON.parse(JSON.stringify(society)); assertEq(politicalMail({ sender: 'KNF', subject: 't', body: 't' }), null, 'limit po wczytaniu'); assertEq(mailbox.messages.length, box);
+        const q = macro.quarter; try { macro.quarter++; getPoliticalMailState(); assertEq(mailbox.messages.length, box + 2, 'zaległe w następnym kwartale'); assertEq(politicalMail({ sender: 'KNF', subject: 't', body: 't' }), null, 'zaległe zajmują limit'); assert(politicalMail({ sender: 'KNF', subject: 't', body: 't' }, true), 'trzecie miejsce'); } finally { macro.quarter = q; society.politicalMail = null; } }));
+    test('poziom 4: pozycja planu raz na rok, spółka gracza w tym przetargu +10% oceny; bez poziomu 4 odmowa', worldN((c, d) => {
+        society.infra = initInfraState(); getMinistry('infra').plan = []; assert(rnd(0.99, () => suggestInvestment({ type: 'rail' })), 'sugestia'); assert(getMinistry('infra').plan[0].suggested, 'w planie'); assertEq(suggestInvestment({ type: 'port' }), null, 'raz na rok');
+        macro.quarter += 1; rnd(0.99, () => processInfraPlan(getMinistry('infra'))); const t = activeTenders.filter(x => x.infra).at(-1); assert(t?.suggested, 'przetarg z sugestii');
+        const bid = { bidder: d, price: t.budget * 0.8, time: t.buildingType.durationDays }, real = canFundControlAgm; canFundControlAgm = () => false; try { const a = getBidCriteriaScores(bid, t); canFundControlAgm = () => true; const b = getBidCriteriaScores(bid, t); assertNear(b.price / a.price, 1.1, '+10%', 1e-6); } finally { canFundControlAgm = real; activeTenders.splice(activeTenders.indexOf(t), 1); }
+        skills.nepotism.unlockedLevel = 3; macro.quarter += 4; assert(!canSuggestInvestment().ok, 'poziom 3');
+    }));
+    test('szósty zmysł nadal pomija spółki państwowe (mówi tylko o sektorze)', worldN((c) => { const cyc = macro.sectorCycles, real = showToast; let msg = ''; showToast = t => { msg = t; }; try { macro.sectorCycles = { 'Żywność': { phase: 'trough', quartersLeft: 1 } }; triggerSixthSenseEvent(); assert(/Żywność/.test(msg) && !msg.includes(c.name) && !/państw/i.test(msg), msg); } finally { macro.sectorCycles = cyc; showToast = real; } }));
+});
+
+group('0.19.1a A7 Wydarzenia partii', () => {
+    test('każdy typ ma 4 wydarzenia rządowe i 2 opozycyjne, 54 razem, unikalne id, znane sektory i ustawy, bez emoji', () => {
+        const all = Object.entries(PARTY_EVENTS).flatMap(([id, v]) => { assert(RULING_PARTIES[id] && v.gov.length === 4 && v.opp.length === 2, id); return [...v.gov, ...v.opp]; });
+        assertEq(all.length, 54); assertEq(new Set(all.map(e => e.id)).size, 54); assertEq(Object.keys(PARTY_EVENTS).length, 9);
+        const known = new Set([...Object.keys(SECTORS), ...Object.values(SECTORS).flatMap(s => Object.keys(s.subsectors || {}))]);
+        for (const e of all) { assert(e.name && e.text && !/\p{Extended_Pictographic}/u.test(e.name + e.text), e.id); for (const s of Object.keys(e.fx.s || {})) assert(known.has(s), `${e.id} ${s}`); if (e.fx.law) assert(SOCIAL_LAWS[e.fx.law[0]], e.id); }
+        const sum = all.reduce((t, e) => t + Object.values(e.fx.s || {}).reduce((a, b) => a + b, 0), 0); assert(Math.abs(sum / all.length) < 0.003, `średni impuls ${sum / all.length}`);
+    });
+    test('każde wydarzenie działa, wpis ostatniego wydarzenia, blokada ustaw, maile ≤ 3 na kwartał', () => {
+        const keep = JSON.stringify([society, macro, oversight]), t = governmentTreasury, off = privatizationOffer;
+        try {
+            resetWorld([makeCompany('PEA', { sector: ['Żywność'] }), makeCompany('PEB', { sector: ['Finanse'] })]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); macro.quarter = 9000; ensureMinistries();
+            for (const [party, v] of Object.entries(PARTY_EVENTS)) for (const [k, list] of Object.entries(v)) for (const event of list) { society.pendingLaw = null; const last = runPartyEvent({ party, gov: k === 'gov', event }); assertEq(last.id, event.id); }
+            assert(getPoliticalMailState().n <= 3 && mailbox.messages.filter(m => m.sender === 'OBSER').length <= 3, 'limit'); society.politicalMail = null;
+            society.lawBlockUntil = 0; assert(!isLawBlockedByCoalition() || macro.election.coalition?.partner === 'anarch', 'bez blokady'); runPartyEvent({ party: 'anarch', gov: true, event: PARTY_EVENTS.anarch.gov[0] }); assert(isLawBlockedByCoalition(), 'blokada sejmu');
+            macro.election.quartersLeft = 10; const r = Math.random; Math.random = () => 0; try { runPartyEvent({ party: 'market', gov: false, event: PARTY_EVENTS.market.opp[1] }); } finally { Math.random = r; } assertEq(macro.election.quartersLeft, 2, 'wcześniejsze wybory');
+            for (let i = 0; i < 50; i++) { const p = pickPartyEvent(); assert(p.event && (p.gov ? isPartyInPower(p.party) : !isPartyInPower(p.party)), 'losowanie'); }
+        } finally { const [s, m, o] = JSON.parse(keep); society = s; macro = m; oversight = o; governmentTreasury = t; privatizationOffer = off; ensureParties(); }
+    });
+});
+
+group('0.19.1a A13 Prezesi z nadania', () => {
+    test('po zmianie władzy ok. 50% spółek państwowych ma nowego prezesa z cechą partii, kurs w ±2%, badania +10% przy technokratach, prywatyzacja +20%', () => {
+        const keep = JSON.stringify([society, macro.election]);
+        try {
+            const list = Array.from({ length: 200 }, (_, i) => { const c = makeCompany(`PC${i}`); c.isStateOwned = true; c.stateOwnershipPct = 0.6; c.ceo = { id: `old${i}`, name: 'Stary', traits: [] }; return c; }); resetWorld(list);
+            for (const [party, trait] of [['green', 'ekolog'], ['state', 'konserwatysta'], ['commie', 'konserwatysta'], ['tech', 'etyk'], ['market', null], ['libert', null]]) {
+                list.forEach(c => { c.partyCeo = null; c.price = 100; }); macro.election.ruling = party; const r = runPartyCeoCarousel();
+                assert(r.length > 70 && r.length < 130, `${party}: ${r.length}`); assert(r.every(x => x.trait === trait && Math.abs(x.price) <= 0.02), party);
+                for (const x of r) { const c = list.find(s => s.symbol === x.symbol); assert(trait ? hasCeoTrait(c, trait) : !['ekolog', 'etyk', 'ignorant', 'konserwatysta'].some(t => hasCeoTrait(c, t)), 'cecha'); assert(isPartyCeo(c, party), 'z nadania'); }
+                if (party === 'market') { const f = getPartyCeoPrivatizationFactor(); assert(f > 1.06 && f < 1.14, `prywatyzacja ${f}`); }
+            }
+            macro.election.ruling = 'people'; const p = runPartyCeoCarousel(), ign = p.filter(x => x.trait === 'ignorant').length; assert(ign > p.length * 0.3 && ign < p.length * 0.7, 'populiści 50%');
+            generateCEO(list[0], true); list[0].partyCeo = { party: 'tech', ceo: 'inny' }; assert(!isPartyCeo(list[0]), 'następny prezes bez nadania'); assertEq(society.carousel.total, 200);
+        } finally { const [s, e] = JSON.parse(keep); society = s; macro.election = e; ensureParties(); }
+    });
+});
+
+group('0.19.1a A12 Szara strefa na walnym', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const worldS = fn => () => { const keep = JSON.stringify([society, oversight]), q = macro.quarter, t = governmentTreasury, rs = JSON.stringify(ratingState); try { const c = makeCompany('SHA', { sector: ['Budowlany'], cash: 1e8 }); c.fundamentals = { revenue: 1e6, expectedEps: 10, history: [] }; c.ceo = { name: 'X', traits: [] }; resetWorld([c]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); clearEsgCache(); fn(c); } finally { const [s, o] = JSON.parse(keep); society = s; oversight = o; macro.quarter = q; governmentTreasury = t; ratingState = JSON.parse(rs); clearEsgCache(); delete playerPortfolio.SHA; } };
+    test('każda decyzja ma skutek, wykrywającego, karę i licznik; limit 2 na rok; decyzja tajna', worldS(c => {
+        assertEq(Object.keys(SHADY_ACTS).length, 7); for (const d of Object.values(SHADY_ACTS)) assert(d.effect && d.penalty && d.by.length && d.shady > 0 && UI_ICON_PATHS[d.icon], d.name);
+        const n = eventLog.length, m = mailbox.messages.length, s0 = getRecord('player').suspicion; assert(takeShadyAct(c, 'hideCosts', 'player') && takeShadyAct(c, 'bidRig', 'bot'), 'dwie'); assertEq(c.shady, 40); assertEq(takeShadyAct(c, 'hideReport', 'bot'), null, 'limit');
+        assertEq(eventLog.length, n, 'brak wpisu'); assertEq(mailbox.messages.length, m, 'brak maila'); const ds = getRecord('player').suspicion - s0; assert(ds >= 5 && ds <= 15, 'podejrzenia gracza'); macro.quarter += 4; assert(canTakeShadyAct(c, 'hideReport').ok, 'po roku');
+    }));
+    test('skutki: zysk +5–15%, opóźniony raport, ocena +2, CIT −3 pp, szara strefa poza oceną, zmowa +10%', worldS(c => {
+        const a = takeShadyAct(c, 'hideCosts'); assert(a.pct >= 0.05 && a.pct <= 0.15 && a.until - macro.quarter >= 1 && a.until - macro.quarter <= 4, 'zakres'); assertNear(getShadyEarnings(c, 1000), 1000 * a.pct, 'zysk', 1e-6); a.done = true; assertEq(getShadyEarnings(c, 1000), 0);
+        c.shadyActs = []; takeShadyAct(c, 'hideReport'); assertNear(getShadyEarnings(c, 40000), 60000, 'do oczekiwań', 1e-6); assertNear(getShadyEarnings(c, 40000), -60000, 'zaległy wynik w następnym raporcie', 1e-6); assertEq(getShadyEarnings(c, 40000), 0, 'raz');
+        c.shadyActs = []; const idx = getTrueRatingIndex(c); takeShadyAct(c, 'bribeAuditor'); assertEq(ratingIndex(c.ratings[0].grade), Math.min(RATING_GRADES.length - 1, idx + 2)); assert(!AUDITORS.find(x => x.id === c.ratings[0].auditor).big, 'mały audytor');
+        c.shadyActs = []; assert(!canTakeShadyAct(c, 'profitShift').ok, 'bez jednostki'); c.absorbedCompanies = [{ symbol: 'ABC.DE' }]; const t0 = getCompanyIncomeTaxRate(c); assert(takeShadyAct(c, 'profitShift'), 'transfer'); assertNear(t0 - getCompanyIncomeTaxRate(c), 0.03, 'CIT', 1e-9);
+        assert(!canTakeShadyAct(c, 'fakePermits').ok, 'bez ETS'); const d = makeCompany('SHB', { sector: ['Media'] }); assert(!canTakeShadyAct(d, 'bidRig').ok, 'tylko budowlane');
+    }));
+    test('B1: uchwała gracza działa od pierwszego raportu po walnym (walne → kolejny kwartał → raport), raporty jak z losowania', worldS(c => {
+        playerPortfolio.SHA = { shares: 9000, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 9000;
+        submitShadyProposal('SHA', 'hideCosts'); submitShadyProposal('SHA', 'hideReport'); createPendingAgm(c); rnd(0, () => holdAgm(c)); // los 0: hideCosts na 1 kw.
+        const act = c.shadyActs.find(a => a.id === 'hideCosts'), hid = c.shadyActs.find(a => a.id === 'hideReport');
+        macro.quarter++; assert(isShadyActActive(c, 'hideCosts') && isShadyActActive(c, 'hideReport'), 'działa w raporcie po walnym');
+        assertNear(getShadyEarnings(c, 40000), 60000, 'zły raport do oczekiwań (100 000), z ukrytymi wydatkami', 1e-6); assert(hid.used, 'raport ukryty');
+        macro.quarter++; assert(!isShadyActActive(c, 'hideCosts') && !isShadyActActive(c, 'hideReport'), 'po jednym raporcie koniec'); assertNear(getShadyEarnings(c, 5000), -58000, 'ukryty wynik ogłoszony kwartał później', 1e-6);
+        c.shadyActs = []; const b = rnd(0, () => takeShadyAct(c, 'hideCosts', 'bot')); assertEq(b.until, macro.quarter + 1, 'bot decyduje w kwartale raportu'); assert(getShadyEarnings(c, 1000) > 0, 'bot działa');
+        assert(act.until > hid.q + 1, 'termin gracza');
+    }));
+    test('wykrycie rośnie z licznikiem i instytucjami; kary, afera 8 kw., zaufanie gracza; etyk nigdy', worldS(c => {
+        const act = takeShadyAct(c, 'bidRig', 'player'); c.shady = 20; const p1 = getShadyDetectionChance(c, act); c.shady = 80; assert(getShadyDetectionChance(c, act) > p1, 'licznik'); oversight.knf.level = 0; const weak = getShadyDetectionChance(c, act); oversight.knf.level = 5; assert(getShadyDetectionChance(c, act) >= weak, 'instytucje'); society.laws.antitrust = 2; assert(getShadyDetectionChance(c, act) > weak, 'surowa ×1,5');
+        const cash = c.cash, tr = playerFund.trust, g0 = getEsgGBase(c); revealShadyAct(c, act); assertNear(cash - c.cash, 1e6 * 4 * 0.03, 'kara 3% przychodu', 1); assertNear(g0 - getEsgGBase(c), 15, 'G', 1e-6); assert(tr - playerFund.trust >= 3 && tr - playerFund.trust <= 8, 'zaufanie'); assertEq(c.affair.id, 'bidRig'); assertEq(c.tenderBanUntil, macro.quarter + 8);
+        macro.quarter += 8; rnd(0.999, processShadyQuarterly); assertEq(c.affair, null, 'po 8 kw.');
+        c.ceo.traits = [{ id: 'etyk' }]; assertEq(getBotShadyChance(c), 0); c.ceo.traits = [{ id: 'ignorant' }]; const ig = getBotShadyChance(c); c.ceo.traits = []; assertNear(ig / getBotShadyChance(c), 2, 'ignorant ×2', 1e-9);
+    }));
+    test('W1: wykrycie lewych uprawnień i łapówki ujawnia decyzję raz, w pełni; decyzja bez skutku nie daje afery', worldS(() => {
+        const c = makeCompany('SHE', { sector: ['Energia'], cash: 1e8 }); c.segments = [{ sector: 'Energia', share: 1, subsector: 'Energetyka węglowa' }]; c.power = { type: 'coal', capacity: 100 }; c.fundamentals = { revenue: 1e6, history: [] }; c.ceo = { name: 'X', traits: [] }; const other = makeCompany('SHO', { sector: ['Chemia'] }); other.fundamentals = { revenue: 1e6, history: [] }; other.ceo = { name: 'Y', traits: [{ id: 'etyk' }] }; resetWorld([c, other]); clearEmissionCache(); clearEsgCache(); society.energy = null; ensureEnergy(); society.laws.emissionTrading = 2; society.ets = null; processPollution(society.energy); processEts(society.energy); society.ets.price = 4 * ETS_RULES.p0;
+        const act = takeShadyAct(c, 'fakePermits', 'player'); assert(act, 'lewe'); const tr = playerFund.trust, n0 = politicsStats.affairs; oversight.energy.level = 5; macro.quarter++;
+        rnd(0.01, () => processFakePermits(society.energy, society.ets)); assert(act.done && c.affair?.id === 'fakePermits' && c.affair.fine > 0 && c.affair.player, 'afera z karą'); assert(tr - playerFund.trust >= 3, 'zaufanie'); assertEq(politicsStats.affairs, n0 + 1); assert(eventLog.slice(0, 6).some(e => /lewymi uprawnieniami/.test(e.text)), 'wpis');
+        c.shady = 100; rnd(0, processShadyQuarterly); assertEq(politicsStats.affairs, n0 + 1, 'bez drugiej afery'); assert(!isShadyActActive(c, 'fakePermits'), 'nie działa');
+        c.shadyActs = []; c.affair = null; const br = takeShadyAct(c, 'bribeAuditor', 'player'), bans = Object.keys(ratingState.banned).length; assert(br, 'łapówka'); revealBribedRating(c); assert(br.done && c.affair?.id === 'bribeAuditor' && c.affair.fine > 0, 'afera łapówki'); assertEq(Object.keys(ratingState.banned).length, bans + 1, 'jeden audytor'); assertEq(politicsStats.affairs, n0 + 2);
+        c.shadyActs = [{ id: 'hideReport', q: macro.quarter - 2, until: macro.quarter - 1, by: 'bot' }]; c.affair = null; c.shady = 100; assertEq(revealShadyAct(c, c.shadyActs[0]), null, 'nic nie ukryto'); assertEq(c.affair, null); assertEq(politicsStats.affairs, n0 + 2);
+    }));
+    test('W2: Inspekcja Pracy przy zatajaniu karze raz', worldS(c => {
+        ensureWorkforce(c); c.workforce.greySavings = [1000, 1000]; c.shadyActs = [{ id: 'hideGrey', q: macro.quarter, until: macro.quarter + 8, by: 'player' }]; const cash = c.cash, real = applyPriceEffect; let drops = 0; applyPriceEffect = (s, v, ...a) => { if (v === -0.04) drops++; return real(s, v, ...a); };
+        try { const r = runLaborInspection(c, true); assertEq(drops, 1, 'jeden spadek 4%'); assertNear(cash - c.cash, r.paid, 'jedna kara', 1e-6); assertEq(r.paid, 6000); assertEq(c.affair?.id, 'hideGrey'); } finally { applyPriceEffect = real; }
+        c.shadyActs = [{ id: 'hideGrey', q: macro.quarter, until: macro.quarter + 8, by: 'bot' }]; c.workforce.greySavings = [1000]; const c1 = c.cash; revealShadyAct(c, c.shadyActs[0], 'audytor ESG'); assertNear(c1 - c.cash, 3000, 'inny wykrywający wzywa inspekcję raz', 1e-6);
+    }));
+    test('wykryte ukrywanie wydatków koryguje wynik w następnym raporcie; historia afer zostaje w karcie po zniknięciu znacznika', worldS(c => {
+        const act = takeShadyAct(c, 'hideCosts', 'bot'), extra = getShadyEarnings(c, 10000); assertNear(extra, 10000 * act.pct, 'zawyżenie', 1e-6); revealShadyAct(c, act); assertNear(getShadyEarnings(c, 10000), -extra, 'korekta', 1e-6); assertEq(getShadyEarnings(c, 10000), 0, 'raz');
+        assertEq(c.affairLog.length, 1); assert(/Ujawniono: ukrywanie wydatków \(audytor\)/.test(renderAffairHistory(c)) && /kara/i.test(renderAffairHistory(c)) && /kurs −/i.test(renderAffairHistory(c)), 'wpis'); macro.quarter += 9; rnd(0.999, processShadyQuarterly); assert(!c.affair && /Ujawniono/.test(renderAffairHistory(c)), 'wpis zostaje');
+    }));
+    test('nieudane zlecenie nie liczy się do insider tradingu, udane tak', worldS(c => {
+        const act = { id: 'hideReport', q: macro.quarter, until: macro.quarter + 2, by: 'player' }; c.shadyActs = [act]; sellStock('SHA', 10); assert(!act.playerSold, 'bez akcji'); playerPortfolio.SHA = { shares: 100, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 100; sellStock('SHA', 10); assert(act.playerSold, 'sprzedaż');
+    }));
+    test('W6: spółka z zakazem przetargów państwa nie wygrywa nawet jako jedyny oferent', worldS(c => {
+        const keepT = activeTenders, paused = isGamePaused; isGamePaused = false; activeTenders = [];
+        try {
+            const make = infra => ({ id: `t${infra}`, timerVersion: 2, status: 'open', infra, buildingType: { id: 'testw6', name: 'Port', durationDays: 30 }, clientCompany: makeCompany('SHK'), budget: 1e6, criteriaWeights: normalizeTenderWeights({}), bids: [{ bidder: c, price: 5e5, time: 30 }], remainingGameMs: 0, evaluatedBy: [] });
+            c.tenderBanUntil = macro.quarter + 8; const t = make(true); activeTenders.push(t); awardTender(t.id); assert(!t.winner && !t.projectId, 'bez zwycięzcy'); assertEq(t.status, 'cancelled');
+            assert(isTenderBanned(c, t) && !isTenderBanned(c, make(false)), 'tylko przetargi państwa'); t.status = 'open'; t.remainingGameMs = 10; assertEq(bidOnTender(t.id, c, 5e5, 30), false, 'oferta odrzucona'); c.tenderBanUntil = macro.quarter; assert(!isTenderBanned(c, t), 'po 8 kw.');
+        } finally { activeTenders = keepT; isGamePaused = paused; }
+    }));
+    test('uchwała gracza: tylko większość, idzie na walne, wycofanie, bez historii uchwał i dziennika', worldS(c => {
+        assert(!submitShadyProposal('SHA', 'hideCosts'), 'bez większości'); playerPortfolio.SHA = { shares: 9000, avgPrice: 100, assetType: 'stock' }; c.sharesHeld = 9000; const n = eventLog.length;
+        assert(submitShadyProposal('SHA', 'hideCosts'), 'zgłoszona'); assertEq(getShadyProposals(c).join(), 'hideCosts'); assert(withdrawShadyProposal('SHA', 'hideCosts') && !getShadyProposals(c).length, 'wycofana'); submitShadyProposal('SHA', 'hideCosts'); submitShadyProposal('SHA', 'hideReport'); assert(!submitShadyProposal('SHA', 'bidRig'), 'limit 2');
+        createPendingAgm(c); assert(!mailbox.messages[0].body.includes('Ukrywanie'), 'mail bez tajnej uchwały'); holdAgm(c); assert(isShadyActActive(c, 'hideCosts') && isShadyActActive(c, 'hideReport'), 'weszły w życie'); assert(!c.governance.history[0].results.some(r => r.type === 'shady'), 'bez historii'); assert(!eventLog.slice(0, eventLog.length - n).some(e => /Ukrywanie/.test(e.text)), 'bez dziennika');
+    }));
+});
+
+group('0.19.1a A8 Polityka krajów obcych', () => {
+    const withC = (ids, fn) => () => { const q = macro.quarter; resetCountriesState(); try { resetWorld([makeCompany('CPA')]); for (const id of ids) joinCountry(id); fn(); } finally { resetCountriesState(); macro.quarter = q; } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const ALL = ['DE', 'US', 'CZ', 'SE', 'CH', 'FR', 'JP', 'TW', 'CN', 'IN'];
+    test('3 partie i jedna rządząca, CN jedna partia bez wyborów; stan w zapisie, kraj startowy i zamknięte bez stanu', withC(ALL, () => {
+        for (const id of ALL) { const p = getCountryPolitics(id); assertEq(p.parties.length, id === 'CN' ? 1 : 3, id); assert(p.parties.includes(p.ruling), id); assert(p.parties.every(x => COUNTRY_PARTY_LABELS[x] && RULING_PARTIES[x]), id); }
+        assertEq(getCountryPolitics('CN').termLeft, null); for (let i = 0; i < 40; i++) stepCountryPolitics('CN'); assertEq(getCountryPolitics('CN').ruling, 'commie'); assertEq(getCountryPolitics(getStartCountry()), null);
+        const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())); const r = getCountryPolitics('DE').ruling; applyCountriesSnapshot(snap); assertEq(getCountryPolitics('DE').ruling, r, 'zapis'); delete snap.state.DE.pol; applyCountriesSnapshot(snap); assertEq(getCountryPolitics('DE').parties.length, 3, 'migracja');
+    }));
+    test('wymiana rządu częstsza przy słabej koniunkturze; kadencja 16 kw. (JP 12)', withC(['DE', 'JP'], () => {
+        assert(getGovernmentStayChance({ econ: -0.8, budget: -2 }) < getGovernmentStayChance({ econ: 0.8, budget: 1 }) - 0.4, 'szansa'); const p = getCountryPolitics('DE'); let bad = 0, good = 0;
+        for (let i = 0; i < 400; i++) { for (const [prem, add] of [[-0.25, () => bad++], [0.25, () => good++]]) { marketRegimes.DE.premium = prem; p.budget = 0; p.ruling = 'state'; p.termLeft = 1; stepCountryPolitics('DE'); if (p.ruling !== 'state') add(); assertEq(p.termLeft, 16); } } assert(bad > good * 1.8, `${bad} / ${good}`);
+        const j = getCountryPolitics('JP'); j.termLeft = 1; stepCountryPolitics('JP'); assertEq(j.termLeft, 12);
+    }));
+    test('programy: średni wpływ na premię 0, stopa ±0,25 pp, obronność średnio 2,5%', withC(ALL, () => {
+        for (let k = 0; k < 20; k++) { for (const id of ALL) { const p = getCountryPolitics(id); p.ruling = getRandomElement(p.parties); } const sum = ALL.reduce((t, id) => t + getCountryProgramPremium(id), 0) / ALL.length; assert(Math.abs(sum) < 1e-9, 'średnia'); assert(ALL.every(id => Math.abs(getCountryProgramPremium(id)) <= 0.01 + 1e-9), 'zakres'); }
+        const p = getCountryPolitics('JP'); p.ruling = 'state'; assertNear(getCountryRateMean('JP') - COUNTRY_DEFS.JP.rateMean, -0.0025, 'gołębi', 1e-9); p.ruling = 'tech'; assertNear(getCountryRateMean('JP') - COUNTRY_DEFS.JP.rateMean, 0.0025, 'jastrzębi', 1e-9);
+        const g = getCountryPolitics('DE'); assertNear(g.parties.reduce((t, x) => { g.ruling = x; return t + getCountryDefenseShare('DE'); }, 0) / 3, 0.025, 'obrona', 1e-9);
+    }));
+    test('nastawienie = suma powodów; bilet ±20%, zgoda nadzoru spada przy wrogim nastawieniu', withC(['DE', 'CN'], () => {
+        const p = getCountryPolitics('DE'); p.ruling = 'state'; p.mods = []; updateCountryStance('DE'); assertEq(p.stance, 20, 'UE'); addCountryStanceMod('DE', 'umowa z Polską', 20); updateCountryStance('DE'); assertEq(p.stance, p.why.reduce((t, w) => t + w.v, 0)); assert(p.stance > 30, 'umowa');
+        const c = getCountryPolitics('CN'); updateCountryStance('CN'); assertEq(c.stance, -15, 'protekcjonizm'); p.stance = 100; const cheap = getTicketPrice('DE'); p.stance = 0; const mid = getTicketPrice('DE'); p.stance = -100; const dear = getTicketPrice('DE'); assert(cheap <= mid && mid <= dear && cheap < dear, 'bilet'); assertNear(getCountryTicketFactor('DE'), 1.2, '+20%', 1e-9); assertEq(getCountryConsentChance('DE'), 0.5); p.stance = 10; assertEq(getCountryConsentChance('DE'), 1);
+    }));
+    test('czas: 10 krajów ≤ 3 ms na kwartał', withC(ALL, () => { const t0 = performance.now(); for (let i = 0; i < 20; i++) { macro.quarter++; processCountryPoliticsQuarterly(); } const ms = (performance.now() - t0) / 20; assert(ms <= 3, `${ms.toFixed(2)} ms`); }));
+});
+
+group('0.19.1a A9 Wydarzenia państw obcych', () => {
+    const withC = (ids, fn) => () => { const q = macro.quarter, keep = JSON.stringify(society), fx = JSON.stringify(fxRates); resetCountriesState(); try { resetWorld([makeCompany('CPB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); for (const id of ids) joinCountry(id); fn(); } finally { resetCountriesState(); macro.quarter = q; society = JSON.parse(keep); fxRates = JSON.parse(fx); } };
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    test('12 wydarzeń, każde działa, ikona i nazwa bez emoji; najwyżej 3 ostatnie w stanie', withC(['DE', 'US', 'FR'], () => {
+        const keys = Object.keys(FOREIGN_POLITICAL_EVENTS); assertEq(keys.length, 12);
+        for (const key of keys) { assert(UI_ICON_PATHS[FOREIGN_POLITICAL_EVENTS[key].icon], key); const e = runForeignPoliticalEvent('DE', key); assert(e.name && e.effect && !/\p{Extended_Pictographic}/u.test(e.name + e.effect), key); assertEq(checkCountryInvariants().length, 0, `${key}: ${checkCountryInvariants()[0] || ''}`); }
+        assertEq(getCountryPolitics('DE').events.length, 3);
+    }));
+    test('limity: ≤ 1 na kraj na rok, ≤ 2 na kwartał; mail tylko posiadaczowi; zamknięta granica blokuje bilet', withC(['DE', 'US', 'FR', 'CZ', 'SE', 'JP'], () => {
+        const chance = FOREIGN_EVENT_RULES.chance; FOREIGN_EVENT_RULES.chance = 1;
+        try { const per = {}; for (let q = 0; q < 12; q++) { macro.quarter++; const out = processForeignPoliticalEvents(); assert(out.length <= 2, 'na kwartał'); for (const e of out) { assert(!(macro.quarter - (per[e.country] ?? -99) < 4), 'na rok'); per[e.country] = macro.quarter; } } } finally { FOREIGN_EVENT_RULES.chance = chance; }
+        const n = mailbox.messages.length; runForeignPoliticalEvent('CZ', 'strike'); assertEq(mailbox.messages.length, n, 'bez akcji bez maila'); const i = getCountryIssuers('CZ')[0]; i.holders.player = 10; society.politicalMail = null; runForeignPoliticalEvent('CZ', 'strike'); assertEq(mailbox.messages.length, n + 1, 'posiadacz dostaje mail');
+        runForeignPoliticalEvent('SE', 'border'); assert(isCountryBorderClosed('SE'), 'granica'); const real = isAirportBuilt; isAirportBuilt = () => true; try { const r = buyTicket('SE'); assert(!r.ok && /Granica/.test(r.reason), r.reason); } finally { isAirportBuilt = real; }
+    }));
+    test('nacjonalizacja: posiadacz dostaje gotówkę po kursie −10%, spółka znika z giełdy', withC(['DE'], () => {
+        const i = getNationalizationCandidates('DE')[0]; i.holders.player = 100; const price = i.price, before = playerCash; const text = nationalizeForeignCompany('DE', i); assert(/−10%/.test(text) && !foreignIssuers[i.id], 'zdjęta'); assertNear(playerCash - before, toPln(price * 0.9 * 100, 'EUR'), 'gotówka', 1);
+    }));
+});
+
+group('0.19.1a A4 i UI polityki', () => {
+    const E = /\p{Extended_Pictographic}/u;
+    const withUi = fn => () => { const keep = JSON.stringify([society, macro, oversight]), t = governmentTreasury, laws = new Set(p19Ui.laws), lob = { ...p19Ui.lobby }, nep = skills.nepotism.unlockedLevel; const host = document.createElement('div'); host.className = 'p19'; document.body.appendChild(host); try { resetWorld([makeCompany('UIA', { sector: ['Budowlany'] }), makeCompany('UIB', { sector: ['Obronność'] })]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); society.ministries = null; macro.election.parties = null; society.greens = false; ensureParties(); ensureMinistries(); society.pendingLaw = null; p19Ui.laws.clear(); p19Ui.lobby.anchor = null; fn(host); } finally { host.remove(); const [s, m, o] = JSON.parse(keep); society = s; macro = m; oversight = o; governmentTreasury = t; p19Ui.laws = laws; p19Ui.lobby = lob; skills.nepotism.unlockedLevel = nep; ensureParties(); } };
+    test('ustawy: jedna funkcja w skrócie (4) i pełnej liście (21), te same poziomy, unikalne id, bez emoji, grupy z makiety 31', withUi(host => {
+        for (const id of getAllLawIds()) p19Ui.laws.add(`d-${id.replace(':', '-')}`);
+        host.innerHTML = renderLawsFull() + renderLawsShort(); const full = [...host.querySelectorAll('.lw-grp .lw-row')], short = [...host.querySelectorAll('.lw-row')].filter(b => !b.closest('.lw-grp'));
+        assertEq(full.length, 21); assertEq(short.length, 4); assert(/4 z 21/.test(host.textContent), 'zdanie skrótu'); assert(!E.test(host.textContent), 'bez emoji'); const ids = [...host.querySelectorAll('[id]')].map(x => x.id); assertEq(new Set(ids).size, ids.length, 'unikalne id');
+        for (const b of short) { const twin = full.find(x => x.dataset.law === b.dataset.law); assertEq(b.querySelector('.lw-now').textContent, twin.querySelector('.lw-now').textContent); }
+        const grp = name => host.querySelector(`.lw-grp[aria-label="${name}"]`); assertEq(grp('Polityki sektorowe').querySelectorAll('.lw-row').length, 8); assert(grp('Energia i klimat').querySelector('[data-law="emissionTrading"]'), 'ETS'); assertEq(host.querySelectorAll('[data-law="ministry:defense"]').length, 1, 'obrona tylko w ministerstwach');
+        assert(full.every(b => b.querySelector('svg') && document.getElementById(b.getAttribute('aria-controls')).querySelectorAll('.lw-levels li').length >= 2), 'rozwinięcie z poziomami'); for (const [id, l] of Object.entries(SOCIAL_LAWS)) assertEq(l.effects?.length, l.levels.length, `skutki ${id}`);
+        society.pendingLaw = { law: 'minWage', delta: 1, from: 1, to: 2 }; assert(/zapowiedź: średnia/.test(renderLawCard('minWage')), 'zapowiedź');
+    }));
+    test('handel emisjami: blok tylko przy poziomie ≥ 1, słowo zgodne z liczbą, lewe nieznane bez audytu; konwersje', withUi(host => {
+        p19Ui.laws.add('d-emissionTrading'); host.innerHTML = renderLawCard('emissionTrading'); assertEq(host.querySelectorAll('.ets').length, 0); society.laws.emissionTrading = 1; society.energy = { emHist: [30, 30, 30, 30], emissions: 30, stats: {}, v: 1, pressure: 10 }; society.ets = { cap: 100, cap0: 100, price: ETS_RULES.p0, fake: 5, priceHist: [1, 1.2], income: 5, incomeTotal: 9, base: {} };
+        host.innerHTML = renderLawCard('emissionTrading'); assertEq(host.querySelectorAll('.ets').length, 1); assert(/powyżej limitu o 20%/.test(host.textContent) && /30%/.test(host.textContent), 'limit i część darmowa'); assert(/lewe: nieznane/.test(host.textContent.replace(/\s+/g, ' ')) && !/lewe \d/.test(host.innerHTML), 'lewe bez audytu'); society.ets.audit = { q: macro.quarter, fake: 5, share: 0.08 }; society.ets.auditUntil = macro.quarter + 4; host.innerHTML = renderLawCard('emissionTrading'); assert(/lewe 8,0%/.test(host.textContent), 'po audycie'); society.laws.emissionTrading = 2; host.innerHTML = renderEtsBlock(); assert(!/Część darmowa/.test(host.textContent), 'bez darmowych');
+        stocks[0].power = { type: 'coal', capacity: 5, conversion: { to: 'gas', start: macro.quarter, due: macro.quarter + 6, quarters: 6, cost: 100, spent: 0 } }; host.innerHTML = renderConversionsCard(); assert(/węgiel/.test(host.textContent) && /gaz/.test(host.textContent) && /za 6 kw/.test(host.textContent), 'konwersja'); stocks[0].power.conversion = null; host.innerHTML = renderConversionsCard(); assert(/Brak konwersji w toku/.test(host.textContent), 'pusto');
+    }));
+    test('ministerstwa: karty 32, 42 i 46 — 3 rodzaje przepustowości ze słowem, plan, 2 polityki, budżet, program, wezwanie; linie budżetu', withUi(host => {
+        getMinistry('infra').plan = [{ q: macro.quarter + 1, type: 'rail' }]; getMinistry('infra').budget = { alloc: 1000, spent: 850, carried: 100, balance: 250, cut: true }; host.innerHTML = renderMinistryCards(); assertEq(host.querySelectorAll('.cap > li').length, 3); assert([...host.querySelectorAll('.cap > li')].every(l => /dobra|w normie|słaba|krytyczna/.test(l.textContent)), 'słowa'); assert(host.querySelectorAll('.prio > li:not(.is-ext)').length <= 4, 'plan'); assertEq(host.querySelectorAll('.pol').length, 2); assert(/przydział −10%/.test(host.textContent), 'cięcie'); assert(/Brak zamówień w tym kwartale/.test(host.textContent), 'zamówienia'); assert(!E.test(host.textContent), 'emoji');
+        society.defense = { boostUntil: macro.quarter + 4, shocks: [], orders: {} }; getMinistry('defense').level = 1; host.innerHTML = renderDefenseMinistryCard(); assert(/tymczasowo do/.test(host.textContent) && host.querySelector('.steps i.next'), 'szok'); getMinistry('defense').program = { sector: 'Obronność', start: macro.quarter, until: macro.quarter + 8, cost: 10, fund: 10 }; getMinistry('defense').budget = { alloc: 100, spent: 85, carried: 0, balance: 15 }; assert(/kwartał 1 z 8/.test(renderDefenseMinistryCard()), 'program');
+        governmentTreasury = 1e9; startNationalization('defense', stocks[1]); assert(/Nie masz akcji tej spółki/.test(renderMinistryNationalization('defense')), 'bez akcji'); stocks[1].tender = null; stocks[1].stateOwnershipPct = 0; stocks[1].isStateOwned = false; playerPortfolio.UIB = { shares: 10, avgPrice: 1, assetType: 'stock' }; startNationalization('defense', stocks[1]); assert(/Odpowiedz na wezwanie/.test(renderMinistryNationalization('defense')), 'odpowiedź'); p19Ui.tender = 'UIB'; assert(/playerTenderDecision\('UIB', 'sell'\)/.test(renderMinistryNationalization('defense')), 'sprzedaż'); p19Ui.tender = null; delete playerPortfolio.UIB; assert(/Ministerstwo Infrastruktury/.test(renderMinistryBudgetLines()) && /Obrony i Bezpieczeństwa/.test(renderMinistryBudgetLines()), 'linie');
+        const panel = renderCountryPanel(); assert(!/<dt>Infrastruktura</.test(panel) && !/<dt>Obronność</.test(panel), 'bez starych wierszy');
+    }));
+    test('scena polityczna: 6 wierszy z typem, rolą i słowem, pula 3, zagrożona tylko spoza rdzenia, kampania, bez drugiej listy i formularza darowizny', withUi(host => {
+        host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties > li').length, 6); assertEq(host.querySelectorAll('.ps-pool > li').length, 3); assert([...host.querySelectorAll('.ps-parties > li')].every(l => /rząd|koalicja|opozycja/.test(l.textContent) && /silne|średnie|słabe|margines/.test(l.textContent)), 'role'); assertEq(host.querySelectorAll('.risk').length, 0); assertEq(host.querySelectorAll('.ps-camp').length, 0); assert(!E.test(host.textContent) && !/bezrobocie ≥|korupcja ≥/.test(host.textContent), 'bez warunków');
+        macro.election.dropWatch = { libert: 1, people: 1 }; macro.election.campaign = true; macro.election.packages = { tech: 2 }; host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties .risk').length, 1); assertEq(host.querySelectorAll('.ps-camp').length, 1); assertEq((host.textContent.match(/Twoje pakiety/g) || []).length, 1); assert(!/donation-amount/.test(renderMacroPanel()), 'bez formularza'); assertEq((renderCountryPanel().match(/class="ps-parties"/g) || []).length, 1, 'jedna lista');
+    }));
+    test('panel lobbingu: sponsoring poza kampanią zablokowany z powodem, limit wyłącza start z opisem, zmiana celu przelicza', withUi(host => {
+        playerCash = 1e8; p19Ui.lobby = { anchor: 'scene', tab: 'lb', kind: 'law', law: 'benefits', lawDir: 1, ministry: 'infra', decision: 'level', policy: 'rndRelief', polDir: 1, quarters: 2 }; macro.election.campaign = false; macro.election.ruling = 'market'; macro.election.coalition = null; host.innerHTML = renderLobbyPanel('scene'); assert(host.querySelector('#lob-t-sp').getAttribute('aria-disabled') === 'true' && /Sponsoring: w kampanii/.test(host.textContent), 'zakładka'); assert(!host.querySelector('#lob-start').disabled, 'start'); const before = host.querySelector('.ch').textContent; p19Ui.lobby.lawDir = -1; host.innerHTML = renderLobbyPanel('scene'); assert(host.querySelector('.ch').textContent !== before, 'przelicza');
+        startLobby(getLobbyTargetFromUi(), 2); host.innerHTML = renderLobbyPanel('scene'); assert(host.querySelector('#lob-start').disabled && host.querySelector('#lob-start').getAttribute('aria-describedby') === 'lob-why' && host.querySelector('#lob-why'), 'limit'); assertEq(host.querySelectorAll('.run > li').length, 1); macro.election.campaign = true; macro.election.support = null; p19Ui.lobby.tab = 'sp'; host.innerHTML = renderLobbyPanel('scene'); assertEq(host.querySelectorAll('.sp > li').length, 6); assertEq(renderLobbyPanel('infra'), '', 'tylko pod swoją kartą'); assert(!E.test(host.textContent), 'emoji');
+    }));
+    test('szara strefa: 7 decyzji przy większości, po 2 w roku wyłączone; afera w karcie 8 kw.', withUi(host => {
+        const c = stocks[0]; assertEq(renderShadySection(c), ''); playerPortfolio.UIA = { shares: 9000, avgPrice: 1, assetType: 'stock' }; c.sharesHeld = 9000; c.fundamentals = { revenue: 1e6, history: [] }; host.innerHTML = renderShadySection(c); assertEq(host.querySelectorAll('.gsd > li').length, 7); assert(!E.test(host.textContent), 'emoji'); submitShadyProposal('UIA', 'hideCosts'); host.innerHTML = renderShadySection(c); assert(/Wycofaj/.test(host.textContent), 'zgłoszona'); withdrawShadyProposal('UIA', 'hideCosts'); takeShadyAct(c, 'hideCosts', 'player'); takeShadyAct(c, 'bidRig', 'player'); c.shady = 95; host.innerHTML = renderShadySection(c); assertEq(host.querySelectorAll('.gsd .btn:not([disabled])').length, 0, 'limit');
+        c.affair = { id: 'bidRig', until: macro.quarter + 8 }; assert(/afera: zmowa przetargowa/.test(renderAffairPill(c)), 'afera'); c.affair.until = macro.quarter; assertEq(renderAffairPill(c), ''); delete playerPortfolio.UIA;
+    }));
+    test('wpływy tylko w spółce państwowej od poziomu 2; mail „Szwagier” ma 3 sekcje; startup z programem ma znaczniki', withUi(host => {
+        const c = stocks[0]; skills.nepotism.unlockedLevel = 2; assertEq(renderInfluenceCard(c), ''); c.isStateOwned = true; c.stateOwnershipPct = 0.02; host.innerHTML = renderInfluenceCard(c); assert(Number(host.querySelector('#nx-r').max) <= 2.0001, 'do pakietu państwa'); assert(host.querySelector('.nx-act.is-locked'), 'poziom 4'); skills.nepotism.unlockedLevel = 1; assertEq(renderInfluenceCard(c), ''); skills.nepotism.unlockedLevel = 4; assert(/Zasugeruj inwestycję/.test(renderInfluenceCard(c)), 'sugestia');
+        const info = getNepotismInfo(); host.innerHTML = renderInsiderMail({ body: getNepotismMailBody(info) }); assertEq(host.querySelectorAll('.insider section').length, 3); getMinistry('defense').program = { sector: 'Obronność', start: 0, until: 99, fund: 0 }; assert(/program MOiB/.test(renderStartupProgramTags(stocks[1])), 'znacznik'); assertEq(renderStartupProgramTags(stocks[0]), '');
+    }));
+    test('polityka kraju obcego: 3 partie i jedna rządząca, CN bez wyborów, brak szansy utrzymania rządu', withUi(host => {
+        resetCountriesState(); try { joinCountry('DE'); joinCountry('CN'); for (const id of ['DE', 'CN']) { stepCountryPolitics(id); host.innerHTML = renderCountryPolitics(id); assertEq(host.querySelectorAll('.cp-parties .pill').length, id === 'CN' ? 1 : 3); assertEq(host.querySelectorAll('.cp-parties .pill.acc').length, 1); assert(!/szansa/i.test(host.textContent) && !E.test(host.textContent), 'bez szansy'); } assert(/Bez wyborów/.test(renderCountryPolitics('CN')) && /brak/.test(renderCountryPolitics('CN')), 'CN'); assertEq(renderCountryPolitics(getStartCountry()), ''); } finally { resetCountriesState(); }
+    }));
+    test('wynik szarej strefy nie wchodzi do księgi oszustw (raport spółki bez oszustwa N3 nie przerywa kwartału)', () => { assert(/fraudEarnings\) : null/.test(String(processFinancialReports)), 'księgowane tylko oszustwa'); });
+});
+
+group('0.19.1a AK Szkolenia (makieta 39)', () => {
+    test('każda umiejętność ma wiersz, rozwinięcie z wszystkimi poziomami, najwyżej jeden przycisk „Kup” w PLN, bez „pkt” i emoji; utracony poziom po aferze', () => {
+        const nep = skills.nepotism.unlockedLevel, open = trainingOpen; resetWorld([makeCompany('TRA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); const host = document.body.appendChild(document.createElement('div'));
+        try {
+            playerWallet.cash = 1e6; trainingOpen = 'nepotism'; skills.nepotism.unlockedLevel = 2; host.innerHTML = renderTrainingList(); const ids = getAvailableTrainings(); assertEq(host.querySelectorAll('.tr-row').length, ids.length);
+            for (const id of ids) { const b = host.querySelector(`#tr-b-${id}`), body = host.querySelector(`#tr-${id}`); assertEq(b.getAttribute('aria-expanded') === 'true', !body.hidden, id); assertEq(body.querySelectorAll('.np > li').length, skills[id].levels.length, id); assert(body.querySelectorAll('button').length <= 1, 'jeden zakup'); assert(b.querySelector('svg'), `ikona ${id}`); assert(!/\p{Extended_Pictographic}/u.test(skills[id].name), `nazwa ${id}`); }
+            assert(!/\bpkt\b|punkt/.test(host.textContent) && !/\p{Extended_Pictographic}/u.test(host.textContent), 'bez punktów i emoji'); assert(/Kup: 2\s?000/.test(host.querySelector('#tr-nepotism').textContent.replace(/\u00a0/g, ' ')), 'cena = cost × 0,25');
+            playerWallet.cash = 0; host.innerHTML = renderTrainingList(); assert(host.querySelector('#tr-nepotism button').disabled, 'brak pieniędzy'); triggerNepotismScandal('x'); host.innerHTML = renderTrainingList(); assert(/utracony/.test(host.querySelector('#tr-nepotism').textContent), 'utracony');
+        } finally { host.remove(); skills.nepotism.unlockedLevel = nep; trainingOpen = open; }
+    });
+});
+
+group('0.19.1a AK Zapis v27', () => {
+    test('zapis v26 z każdą z 5 dawnych partii u władzy i trwającą kampanią wczytuje się: partie, ministerstwa, donacje; nowe pola przeżywają zapis', () => {
+        const snap0 = buildSaveSnapshot();
+        try {
+            for (const ruling of ['market', 'state', 'people', 'social', 'green']) {
+                resetWorld([makeCompany('SVA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+                const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); snap.version = 26; snap.macro.election = { quartersLeft: 1, ruling, campaign: true, coalition: { partner: ruling === 'market' ? 'state' : 'market', weights: {} }, donations: { market: 10, state: 0, people: 0, social: 0 }, terms: 1, history: [] }; delete snap.macro.partyEvents; snap.society.greens = ruling === 'green'; delete snap.society.ministries; snap.society.laws.infrastructure = 3; delete snap.society.laws.emissionTrading; for (const id of SECTOR_POLICY_IDS) delete snap.society.laws[id];
+                const r = applySaveSnapshot(snap); assert(r !== false && macro.election.parties.length === 6 && macro.election.parties.includes(ruling), ruling); assertEq(PARTY_IDS.join(), macro.election.parties.join()); assertEq(macro.election.donations.market, 10); assertEq(getMinistry('infra').level, 3); assert(!('infrastructure' in society.laws) && society.laws.emissionTrading === 0 && society.laws.bankTax === 0, 'ustawy'); advanceElectionCycle(); assert(macro.election.parties.length >= 5 && RULING_PARTIES[macro.election.ruling], 'wybory po wczytaniu');
+            }
+            const c = stocks[0]; c.shady = 30; c.shadyActs = [{ id: 'hideCosts', q: 1, until: 9 }]; c.fakePermits = { share: 0.4, q: 1, until: 9 }; c.esgHits = [{ k: 'g', v: 15, until: 99 }]; c.lobby = { law: 'bankTax', dir: -1, until: 99 }; playerProfile.lobby = { campaigns: [], next: 3 }; playerProfile.nepotism = { lastSale: 2 }; society.ets = { cap: 5, price: 1, fake: 0, priceHist: [] }; getMinistry('defense').program = { sector: 'Obronność', until: 99 };
+            const s2 = JSON.parse(JSON.stringify(buildSaveSnapshot())); applySaveSnapshot(s2); const d = stocks.find(s => s.symbol === 'SVA'); assert(d.shady === 30 && d.shadyActs.length === 1 && d.fakePermits.share === 0.4 && d.esgHits.length === 1 && d.lobby.law === 'bankTax', 'spółka'); assert(playerProfile.lobby.next === 3 && playerProfile.nepotism.lastSale === 2 && society.ets.cap === 5 && getMinistry('defense').program.sector === 'Obronność', 'kraj i gracz');
+        } finally { applySaveSnapshot(snap0); }
     });
 });
