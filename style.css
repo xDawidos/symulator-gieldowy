@@ -3942,13 +3942,6 @@ body.dark-mode .portfolio-kpi-value,
 .cv-medal-gold { background: rgba(255, 215, 0, 0.18); border-color: #ffd700; }
 .cv-history { font-size: 13px; padding-left: 18px; }
 .cv-entry-compliance { color: var(--color-down); }
-.cv-trainings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 900px) { .cv-trainings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .cv-trainings { grid-template-columns: 1fr; } }
-.cv-training { border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 10px; background: var(--bg-elevated); display: flex; flex-direction: column; gap: 4px; }
-.cv-training h4 { margin: 0; font-size: 14px; }
-.cv-training p { margin: 0; font-size: 12px; }
-.cv-training button { margin-top: auto; }
 
 /* Scenka startowa: SMS od babci */
 .intro-overlay { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; background: var(--overlay); padding: 16px; }
@@ -6873,4 +6866,5 @@ fieldset.sector-chips { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
     &.gs > header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 10px; } &.gs > header h3 { margin: 0; font-size: 15px; display: flex; gap: 6px; align-items: center; }
     &.cp { border-top: 1px solid var(--ink-700); padding-top: 10px; } &.cp > h4 { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; font-size: 13px; }
     &.nx { display: grid; gap: 10px; } &.card { padding: 12px 14px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); min-width: 0; }
+    .wallet { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--color-text-secondary); } .wallet .n { font-weight: 600; color: var(--color-text-primary); }
 }

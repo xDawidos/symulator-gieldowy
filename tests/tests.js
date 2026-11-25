@@ -18771,3 +18771,15 @@ group('0.19.1a A4 i UI polityki', () => {
     }));
     test('wynik szarej strefy nie wchodzi do księgi oszustw (raport spółki bez oszustwa N3 nie przerywa kwartału)', () => { assert(/fraudEarnings\) : null/.test(String(processFinancialReports)), 'księgowane tylko oszustwa'); });
 });
+
+group('0.19.1a AK Szkolenia (makieta 39)', () => {
+    test('każda umiejętność ma wiersz, rozwinięcie z wszystkimi poziomami, najwyżej jeden przycisk „Kup” w PLN, bez „pkt” i emoji; utracony poziom po aferze', () => {
+        const nep = skills.nepotism.unlockedLevel, open = trainingOpen; resetWorld([makeCompany('TRA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); const host = document.body.appendChild(document.createElement('div'));
+        try {
+            playerWallet.cash = 1e6; trainingOpen = 'nepotism'; skills.nepotism.unlockedLevel = 2; host.innerHTML = renderTrainingList(); const ids = getAvailableTrainings(); assertEq(host.querySelectorAll('.tr-row').length, ids.length);
+            for (const id of ids) { const b = host.querySelector(`#tr-b-${id}`), body = host.querySelector(`#tr-${id}`); assertEq(b.getAttribute('aria-expanded') === 'true', !body.hidden, id); assertEq(body.querySelectorAll('.np > li').length, skills[id].levels.length, id); assert(body.querySelectorAll('button').length <= 1, 'jeden zakup'); assert(b.querySelector('svg'), `ikona ${id}`); assert(!/\p{Extended_Pictographic}/u.test(skills[id].name), `nazwa ${id}`); }
+            assert(!/\bpkt\b|punkt/.test(host.textContent) && !/\p{Extended_Pictographic}/u.test(host.textContent), 'bez punktów i emoji'); assert(/Kup: 2\s?000/.test(host.querySelector('#tr-nepotism').textContent.replace(/\u00a0/g, ' ')), 'cena = cost × 0,25');
+            playerWallet.cash = 0; host.innerHTML = renderTrainingList(); assert(host.querySelector('#tr-nepotism button').disabled, 'brak pieniędzy'); triggerNepotismScandal('x'); host.innerHTML = renderTrainingList(); assert(/utracony/.test(host.querySelector('#tr-nepotism').textContent), 'utracony');
+        } finally { host.remove(); skills.nepotism.unlockedLevel = nep; trainingOpen = open; }
+    });
+});

@@ -326,3 +326,31 @@ function renderCountryPolitics(id) {
         <div class="sec"><h4>Program partii rządzącej: wpływ na rynek</h4><dl class="kv"><dt>Premia rynku</dt><dd>${p19Sign(prem, 1) || '0'} pp na rok</dd><dt>Stopa w kraju</dt><dd>${prog.econ.bank ? `${p19Sign(prog.econ.bank * COUNTRY_POL_RULES.rate * 100, 2)} pp` : 'bez zmian'}<small>bank ${BANK_STANCE_LABELS[prog.econ.bank]}</small></dd><dt>Wydatki na obronę</dt><dd>${p19Pct(getCountryDefenseShare(id))}</dd><dt>Handel</dt><dd>${TRADE_LABELS[prog.econ.trade]}</dd></dl></div>
         <div class="sec"><h4>Ostatnie wydarzenia</h4><ul class="lst">${p.events.length ? p.events.map(e => `<li class="evt">${uiIcon(e.icon, 16)}<span>${escapeHtml(e.name)}</span><span class="small muted n">${formatQuarterDate(e.q)}</span>${e.effect ? `<small>${escapeHtml(e.effect)}</small>` : ''}</li>`).join('') : '<li class="muted small">brak</li>'}</ul></div></section>`;
 }
+
+// ---------------------------------------------------------------------------------
+// Szkolenia (makieta 39): rozwijana lista wszystkich umiejętności, poziomy z ceną w PLN z konta prywatnego
+// ---------------------------------------------------------------------------------
+const SKILL_LEVEL_NAMES = {
+    financialAnalyst: ['Skaner spółek', 'Wycena', 'Konsensus'], accountant: ['Rachunek zysków i strat', 'Bilans', 'Przepływy', 'Czerwone flagi', 'Audytor'],
+    startupInvestor: ['Inkubator', 'Wsparcie', 'Intuicja', 'Ubezpieczenie', 'Prywatyzacja', 'Detektyw'], sixthSense: ['Przeczucie', 'Znak'], indexAnalystLvl1: ['Indeksy', 'Jednostki indeksów', 'Niestabilność rynku', 'Nastroje rynku', 'Strateg rynku'],
+    optionsMaster: ['Kontrakty długie', 'Kontrakty krótkie'], insiderAccess: ['Oferty prywatne'], sanEscobar: ['Ulga podatkowa']
+};
+let trainingOpen = null;
+function toggleTraining(id) { trainingOpen = trainingOpen === id ? null : id; renderCvPanel(); document.getElementById(`tr-b-${id}`)?.focus(); }
+const skillIcon = id => uiIcon(skills[id].icon || 'akademia', 18) || uiIcon('akademia', 18);
+function renderTrainingRow(id) {
+    const skill = skills[id], own = getSkillLevel(id), n = skill.levels.length, next = getNextSkillLevelInfo(id), open = trainingOpen === id, medal = getTrainingMedal(own), name = escapeHtml(stripEmoji(skill.name)), lost = id === 'nepotism' && playerProfile?.nepotism?.lost?.level === own + 1 ? playerProfile.nepotism.lost : null;
+    const reqMet = !next?.requires || getSkillLevel(next.requires.skillId) >= next.requires.level;
+    const level = (l, i) => {
+        const cost = Math.round(l.cost * TRAINING_COST_FACTOR), st = i < own ? 'own' : i === own ? (lost ? 'lost' : 'next') : 'locked', lname = l.name || SKILL_LEVEL_NAMES[id]?.[i] || `Poziom ${i + 1}`;
+        const buy = `<button type="button" class="btn${playerWallet.cash >= cost && reqMet ? ' pri' : ''} st" ${playerWallet.cash >= cost && reqMet ? '' : 'disabled'} aria-label="Kup poziom ${i + 1}: ${escapeHtml(lname)}, ${formatZl(cost, 0)}" onclick="buyTraining('${id}')">${reqMet ? `Kup: ${formatZl(cost, 0)}` : 'Najpierw wcześniejsze szkolenie'}</button>`;
+        const badge = { own: `<span class="pill acc st">${uiIcon('ok', 12)}masz</span>`, lost: buy, next: buy, locked: `<span class="pill st">${uiIcon('klodka', 12)}poziom ${i}</span>` }[st];
+        return `<li class="is-${st}"><span>${i + 1}</span><div><b>${escapeHtml(lname)}</b><p>${escapeHtml(stripEmoji(l.description || ''))}</p></div>${badge}<span class="meta"><span>${formatZl(cost, 0)}</span>${l.risk ? `<span class="risk">${uiIcon('alert', 12)} afera ${l.risk}%, ${riskWord(l.risk / 100)}</span>` : ''}${st === 'lost' ? `<span class="pill down">${uiIcon('blokada', 12)}utracony ${formatQuarterDate(lost.q)}</span>` : ''}</span></li>`;
+    };
+    const preview = id !== 'indexAnalystLvl1' ? '' : own === 3 ? `<div class="unlock-preview"><span class="label">Odblokuje</span><div class="mood-kpi"><span class="topbar-kpi-label">Nastrój rynku</span><span class="mood-kpi-row"><span class="market-phase phase--bull">${uiIcon('faza-hossa', 16)}<span class="phase-name">Hossa</span></span><span class="mood-value sentiment--greed">62</span><span class="sentiment-word sentiment--greed">chciwość</span></span><span class="mood-meter" style="--mood:62" aria-hidden="true"><i></i></span></div></div>` : own === 4 ? `<div class="unlock-preview"><span class="label">Odblokuje</span><span class="small">${uiIcon('rynek', 14)} okno „Rynek” · ${uiIcon('szukaj', 14)} premia sektora w skanerze i karcie spółki</span></div>` : '';
+    return `<li><button type="button" class="tr-row" id="tr-b-${id}" aria-expanded="${open}" aria-controls="tr-${id}" onclick="toggleTraining('${id}')">${skillIcon(id)}<b>${name}${medal ? ` <span class="cv-medal cv-medal-${medal.id}" title="${medal.label}">${uiIcon('medal', 14)}<span class="sr-only">${medal.label}</span></span>` : ''}</b>${p19Steps(n, own - 1, `poziom ${own} z ${n}`)}<span class="lv">poziom ${own} z ${n}</span><span class="next">${next ? formatZl(getTrainingCost(id), 0) : 'ukończone'}</span><span class="chev">${uiIcon('chevron-down', 16)}</span></button>
+        <div class="tr-body" id="tr-${id}"${open ? '' : ' hidden'}><ol class="np" aria-label="Poziomy: ${name}">${skill.levels.map(level).join('')}</ol>${preview}</div></li>`;
+}
+function renderTrainingList(ids = getAvailableTrainings()) {
+    return `<div class="p19"><p class="wallet"><span>Konto prywatne</span><span class="n">${formatZl(playerWallet.cash, 0)}</span></p><ul class="tr" aria-label="Umiejętności">${ids.map(renderTrainingRow).join('')}</ul></div>`;
+}

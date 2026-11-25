@@ -7501,41 +7501,7 @@ function renderCvPanel() {
         .map(entry => `<li class="cv-entry-${entry.type}">${iconText(entry.text)}</li>`).join('')
         + (older.length ? `<li class="fund-muted">Starsze wpisy: ${older.map(([t, n]) => `${CV_TYPE_LABELS[t] || t} ${n}`).join(', ')}. Podsumowania dekad: Ranking → Historia.</li>` : '');
 
-    const cards = trainings.map(id => {
-        const skill = skills[id];
-        const level = getSkillLevel(id);
-        const next = getNextSkillLevelInfo(id);
-        const medal = getTrainingMedal(level);
-        const cost = getTrainingCost(id);
-        const reqMet = !next?.requires || getSkillLevel(next.requires.skillId) >= next.requires.level;
-        const canBuy = next && reqMet && playerWallet.cash >= cost;
-
-        const steps = Array.from({ length: skill.levels.length }, (_, i) => {
-            const isDone = i < level;
-            const isNext = i === level;
-            return `<i class="${isDone ? 'is-done' : isNext ? 'is-next' : ''}"></i>`;
-        }).join('');
-
-        let unlockPreview = '';
-        if (id === 'indexAnalystLvl1') {
-            if (level === 3) {
-                unlockPreview = `<div class="unlock-preview"><span class="label">Odblokuje</span><div class="mood-kpi"><span class="topbar-kpi-label">Nastrój rynku</span><span class="mood-kpi-row"><span class="market-phase phase--bull">${uiIcon('faza-hossa', 16)}<span class="phase-name">Hossa</span></span><span class="mood-value sentiment--greed">62</span><span class="sentiment-word sentiment--greed">chciwość</span></span><span class="mood-meter" style="--mood:62" aria-hidden="true"><i></i></span></div></div>`;
-            } else if (level === 4) {
-                unlockPreview = `<div class="unlock-preview"><span class="label">Odblokuje</span><div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--color-text-secondary)"><span>${uiIcon('rynek', 14)} okno „Rynek” (kliknij nastrój na pasku)</span><span>${uiIcon('szukaj', 14)} kolumna „Premia sektora” w skanerze</span><span>${uiIcon('karta', 14)} premia sektora w karcie spółki</span></div></div>`;
-            }
-        }
-
-        const reqMsg = next?.requires?.level === 4 ? 'Wymaga poziomu 4 „Nastroje rynku”' : 'Wymaga wcześniejszego szkolenia';
-
-        return `<article class="cv-training">
-            <h4>${id === 'optionsMaster' ? `${uiIcon('umiejetnosc-opcje', 20)} ` : ''}${escapeHtml(stripEmoji(skill.name))} ${medal ? `<span class="cv-medal cv-medal-${medal.id}" title="${medal.label}">${uiIcon('medal', 14)}<span class="sr-only">${medal.label}</span></span>` : ''}</h4>
-            <p class="fund-muted">Poziom ${level}/${skill.levels.length}</p>
-            <div class="level-steps">${steps}</div>
-            ${next ? `<p>${escapeHtml(next.description || '')}</p>` : '<p><strong>Ukończone w pełni.</strong></p>'}
-            ${unlockPreview}
-            ${next ? `<button ${canBuy ? '' : 'disabled'} onclick="buyTraining('${id}')">${reqMet ? `Szkolenie: ${formatZl(cost, 0)}` : reqMsg}</button>` : ''}
-        </article>`;
-    }).join('');
+    const cards = renderTrainingList(trainings); // 0.19.1a (makieta 39): rozwijana lista umiejętności
 
     list.innerHTML = tabs + `
         <section class="cv-card">
@@ -7600,7 +7566,7 @@ function renderCvPanel() {
             })()}
         </div>
         <h4>Dostępne szkolenia</h4>
-        <div class="cv-trainings">${cards}</div>`;
+        ${cards}`;
 }
 
 function displayXP() {

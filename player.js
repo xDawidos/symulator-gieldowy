@@ -67,7 +67,7 @@ let playerStartupAutoInvest = {};
 const skills = {
 
     'adblock': {
-        name: 'Filtr antyspamowy 🚫',
+        name: 'Filtr antyspamowy', icon: 'blokada',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 1000, description: 'Reklamy spółek trafiają do folderu Spam w skrzynce mailowej.' },
@@ -77,7 +77,7 @@ const skills = {
 
 
     'analyticalMind': {
-        name: 'Analityczny Umysł 🧠',
+        name: 'Analityczny Umysł', icon: 'mozg',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 250, description: 'Odblokowuje wgląd w ukryty wskaźnik "Stabilności Zarządu" w opisie spółki.' },
@@ -86,7 +86,7 @@ const skills = {
         ]
     },
     'ironNerves': {
-        name: 'Żelazne Nerwy 🧘',
+        name: 'Żelazne Nerwy', icon: 'tarcza',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 250, description: 'Negatywne zdarzenia rynkowe mają o 5% mniejszy wpływ na Twoje akcje.' },
@@ -95,7 +95,7 @@ const skills = {
         ]
     },
     'sharkCharisma': {
-        name: 'Charyzma Rekina 🦈',
+        name: 'Charyzma Rekina', icon: 'waga',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Otrzymujesz o 0.5% lepszą cenę przy każdej transakcji kupna i sprzedaży.' },
@@ -105,7 +105,7 @@ const skills = {
         ]
     },
     'hardNegotiator': {
-        name: 'Twardy Negocjator 💼',
+        name: 'Twardy Negocjator', icon: 'umowa',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Zmniejsza oprocentowanie naliczane od zaciągniętych pożyczek o 10%.' },
@@ -115,7 +115,7 @@ const skills = {
         ]
     },
     'bankMagnet': {
-        name: 'Bankowy Magnes 🧲',
+        name: 'Bankowy Magnes', icon: 'magnes',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 450, description: 'Zwiększa oprocentowanie depozytów bankowych o 10%.' },
@@ -125,7 +125,7 @@ const skills = {
         ]
     },
     'dividendAnalyst': {
-        name: 'Analityk Dywidend 🧐',
+        name: 'Analityk Dywidend', icon: 'moneta',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Odblokowuje Panel Dywidend, pokazujący, które firmy wkrótce wypłacą dywidendę.' },
@@ -134,7 +134,7 @@ const skills = {
         ]
     },
     'financialAnalyst': {
-        name: 'Analityk Finansowy 🧐',
+        name: 'Analityk Finansowy', icon: 'wykres',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 500, description: 'Skaner spółek (filtry: C/Z względem sektora, C/WK, dywidenda, zadłużenie, kondycja), wycena porównawcza z C/Z sektora fazy cyklu spółek w tabeli rynku i cykle sektorów w zakładce Makro.' },
@@ -143,7 +143,7 @@ const skills = {
         ]
     },
     'etfExpert': {
-        name: 'Ekspert Rynków Globalnych 🌍',
+        name: 'Ekspert Rynków Globalnych', icon: 'kraj',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 300, description: 'Odblokowuje dostęp do handlu funduszami ETF.' },
@@ -152,7 +152,7 @@ const skills = {
         ]
     },
     'optionsMaster': { // 0.17 S7
-        name: 'Mistrz Opcji',
+        name: 'Mistrz Opcji', icon: 'umiejetnosc-opcje',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 1500, description: 'Kontrakty terminowe na surowce: tylko pozycje długie, dźwignia do 1:3 (lub niższa wg surowca).' },
@@ -160,7 +160,7 @@ const skills = {
         ]
     },
     'insiderAccess': {
-        name: 'Dostęp Poufny 💼',
+        name: 'Dostęp Poufny', icon: 'klodka',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 150, description: 'Otrzymujesz 10% szans na ofertę prywatnej emisji akcji po cenie niższej o 10%.' },
@@ -169,11 +169,11 @@ const skills = {
         ]
     },
     'sanEscobar': {
-        name: 'Znajomości w San Escobar 🌴',
+        name: 'Znajomości w San Escobar', icon: 'lombard',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 2000, description: 'Obniża podatek od dywidend, zysków kapitałowych i miejski o 5% wartości podatku.' },
-            { level: 2, cost: 8000, name: 'Firma w Raju', description: 'Całkowicie usuwa podatek dochodowy od Twojej firmy (jeśli ją posiadasz) i obniża podatek od bogactwa o 3 punkty procentowe (np. z 25% na 22%).' },
+            { level: 2, cost: 8000, name: 'Firma w Raju', description: 'Całkowicie usuwa podatek dochodowy od Twojej firmy (jeśli ją posiadasz) i obniża podatek od bogactwa o 3 pp (z 25% na 22%).' },
             { level: 3, cost: 25000, name: 'Obywatel Wyspy', description: 'Usuwa dwa najwyższe progi podatku od bogactwa (35% i 50%), a najniższy próg (25%) obniża do 5%.' },
             { level: 4, cost: 100000, name: 'Przepisanie Majątku', description: 'Całkowite usunięcie wszystkich podatków! UWAGA: Istnieje roczne ryzyko kontroli skarbowej, która może wyzerować poziomy tej umiejętności!' }
         ],
@@ -181,7 +181,7 @@ const skills = {
         hasRiskActive: false
     },
     'sixthSense': {
-        name: 'Szósty Zmysł 💡',
+        name: 'Szósty Zmysł', icon: 'kompas',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 1500, description: 'Niewielka szansa na otrzymanie prywatnego "przeczucia" o przyszłych wynikach losowej firmy.' },
@@ -190,7 +190,7 @@ const skills = {
     },
 
     'indexAnalystLvl1': {
-        name: 'Analityk Indeksowy 📈',
+        name: 'Analityk Indeksowy', icon: 'wzrost',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 150, description: 'Odblokowuje podgląd podstawowych indeksów giełdowych (GIG, SIG20, a po decyzji Banku Centralnego SIG40 i BSIG80) na pulpicie.' },
@@ -201,7 +201,7 @@ const skills = {
         ]
     },
     'nepotism': {
-        name: 'Nepotyzm 🤝',
+        name: 'Nepotyzm', icon: 'znajomy',
         unlockedLevel: 0,
         levels: [
             { level: 1, name: 'Znajomości', cost: 1200, description: 'Dostęp do akcji spółek Skarbu Państwa.' },
@@ -211,7 +211,7 @@ const skills = {
         ]
     },
     'startupInvestor': {
-        name: 'Anioł Biznesu 👼',
+        name: 'Anioł Biznesu', icon: 'rakieta',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 800, description: 'Odblokowuje dostęp do "Inkubatora Start-upów", pozwalając na inwestowanie w ryzykowne, młode firmy.' },
@@ -224,7 +224,7 @@ const skills = {
     },
 
       'charisma': {
-        name: 'Charyzma 🌟',
+        name: 'Charyzma', icon: 'gwiazdka',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 400, description: 'Twoja reputacja Cię wyprzedza. Negatywne efekty zdarzeń losowych i Twoich działań (jak wymuszona dywidenda) są zmniejszone o 15%.' },
@@ -237,7 +237,7 @@ const skills = {
 
     // ZMIANA OD KOLEGI: Dodano nową umiejętność "Księgowy"
     'accountant': {
-        name: 'Księgowy → Audytor 🧐',
+        name: 'Księgowy → Audytor', icon: 'raport',
         unlockedLevel: 0,
         levels: [
             { level: 1, cost: 600, description: 'Rachunek zysków i strat w karcie spółki (8 kwartałów: przychody → EBITDA → amortyzacja → odsetki → podatek → zysk). Obniża podatki prywatne o 2%.' },
@@ -249,7 +249,7 @@ const skills = {
     },
 
     'mediaManipulation': {
-        name: 'Wpływ na Media 📰',
+        name: 'Wpływ na Media', icon: 'news',
         unlockedLevel: 0,
         levels: [
             { 
