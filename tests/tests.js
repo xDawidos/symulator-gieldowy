@@ -18526,6 +18526,23 @@ group('0.19.1a A10 Budżety ministerstw', () => {
         m.infra.budget = { balance: 0, alloc: 1000 }; m.infra.program = { sector: 'Budowlany', start: macro.quarter - 8, until: macro.quarter, cost: 0, fund: 300 }; settleMinistryBudget('infra', 1000); assertEq(m.infra.program, null); assertNear(m.infra.budget.balance, 450, 'rezerwa 150 + pula 300', 1e-6);
         m.infra.program = { sector: 'Budowlany', start: macro.quarter, until: macro.quarter + 8, cost: 0, fund: 1e9 }; for (let i = 0; i < 20; i++) assert(!generateNewStartup('Budowlany').grant, 'bez dotacji'); assertEq(m.infra.program.fund, 1e9, 'pula cała');
     }));
+    test('wezwanie z kolejki: prawdziwy termin, kończy się z końcem tego kwartału i nie przychodzi po terminie', withMin(() => {
+        const a = makeCompany('NATQ', { sector: ['Obronność'] }), q = macro.quarter; resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); governmentTreasury = 1e9; ensureMinistries();
+        playerPortfolio.NATQ = { shares: 2000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 2000;
+        try {
+            society.politicalMail = { q, n: 3, queue: Array.from({ length: 3 }, (_, i) => ({ sender: 'KNF', subject: `zaległy ${i}`, body: '' })) }; const n = mailbox.messages.length, tn = startNationalization('defense', a);
+            assertEq(mailbox.messages.length, n); assertEq(society.politicalMail.queue[0].action?.type, 'tender', 'wezwanie pierwsze w kolejce'); const copy = { ...society.politicalMail.queue[0] };
+            processSubsidiariesQuarterly(); assert(a.tender, 'trwa w kwartale ogłoszenia'); macro.quarter++; getPoliticalMailState(); const mail = mailbox.messages.find(x => x.action?.symbol === 'NATQ'); assert(mail && mail.body.includes(formatQuarterDate(tn.until)), 'termin w treści'); assertEq(tn.until, macro.quarter, 'jeszcze cały kwartał'); assert(/Sprzedaj po/.test(renderMailPreview(mail)), 'decyzja możliwa');
+            processSubsidiariesQuarterly(); assertEq(a.tender, null, 'koniec z końcem kwartału z treści'); macro.quarter++; society.politicalMail.queue = [copy]; const k = mailbox.messages.length; getPoliticalMailState(); assertEq(mailbox.messages.length, k, 'po terminie nie przychodzi'); assertEq(society.politicalMail.queue.length, 0);
+        } finally { macro.quarter = q; delete playerPortfolio.NATQ; society.politicalMail = null; }
+    }));
+    test('zwrot puli programu nie daje ujemnego „Wydane” w karcie', withMin(m => {
+        m.infra.budget = { balance: 0, alloc: 1000 }; m.infra.program = { sector: 'Budowlany', start: macro.quarter - 8, until: macro.quarter, cost: 0, fund: 1100 }; settleMinistryBudget('infra', 1000); assertNear(m.infra.budget.balance, 1250, 'saldo', 1e-6); const html = renderMinistryBudget('infra'); assert(/Zwrot z programu/.test(html) && !/[-−]\d/.test(html.split('Wydane')[1].slice(0, 60)), 'bez minusa');
+    }));
+    test('„Szwagier w ministerstwie” przy pełnym limicie maili zostaje w karcie umiejętności', withMin(() => {
+        const lv = skills.nepotism.unlockedLevel, plan = macro.nextStateEvent; startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); skills.nepotism.unlockedLevel = 3; society.politicalMail = { q: macro.quarter, n: 3, queue: [] }; const n = mailbox.messages.length;
+        try { const info = processNepotismQuarterly(); assertEq(mailbox.messages.length, n); const html = renderTrainingRow('nepotism'); assert(html.includes('Szwagier w ministerstwie') && html.includes(MINISTRIES.defense.levels[info.defense.next]), 'treść w karcie'); } finally { skills.nepotism.unlockedLevel = lv; macro.nextStateEvent = plan; society.politicalMail = null; }
+    }));
     test('W3, W4: część wezwania czeka na gracza, flaga państwowa dopiero od 50%, martwej oferty nie ma', withMin(() => {
         const a = makeCompany('NATD', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); governmentTreasury = 1e9; ensureMinistries();
         const bot = aiCompetitors[0]; bot.portfolio.NATD = { shares: 3000, avgPrice: 1 }; playerPortfolio.NATD = { shares: 2000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 5000; const n = mailbox.messages.length;

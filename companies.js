@@ -13390,7 +13390,7 @@ function applyGroupPolicy(parent) {
 function processSubsidiariesQuarterly(quarter = getSubQuarter()) {
     for (const child of [...stocks]) {
         if (child.isBankrupt) continue;
-        if (child.tender && quarter > child.tender.until) { if (child.tender.buyerKind === 'state') endStateTender(child); child.tender = null; } // koniec wezwania
+        if (child.tender && (child.tender.buyerKind === 'state' ? quarter >= child.tender.until : quarter > child.tender.until)) { if (child.tender.buyerKind === 'state') endStateTender(child); child.tender = null; } // koniec wezwania; państwo: z końcem kwartału `until` (krok jest przed macro.quarter++)
         if (!child.isSubsidiaryOf) continue;
         const parent = getParentOf(child);
         if (!parent) { settleGroupLoanOnExit(child, null); child.isSubsidiaryOf = null; continue; }

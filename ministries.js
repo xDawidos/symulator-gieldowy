@@ -232,7 +232,7 @@ function startNationalization(id, stock) {
     logPolitics(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, { mail: false });
     applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
     runStateTenderRound(stock);
-    if (held > 0) politicalMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca przyszłego kwartału.`, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } }, true);
+    if (held > 0) politicalMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca: ${formatQuarterDate(stock.tender.until)}.`, untilQ: stock.tender.until, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } }, true);
     return stock.tender;
 }
 /** Runda wezwania państwa: boty, banki, ETF-y i drobni akcjonariusze (wolny obrót). Na początku i na końcu wezwania. */
@@ -491,7 +491,7 @@ function processNepotismQuarterly() {
         if (Math.random() < getNepotismRisk(NEPOTISM_INFO_RISK)) { triggerNepotismScandal(`handel akcjami ${symbol} przed decyzją rządu`); if (getSkillLevel('nepotism') < 3) return null; }
     }
     st.info = getNepotismInfo();
-    politicalMail({ sender: CORPORATION_SENDER, subject: 'Szwagier w ministerstwie', body: getNepotismMailBody(st.info), importance: 2, action: { type: 'insider' } });
+    politicalMail({ sender: CORPORATION_SENDER, subject: 'Szwagier w ministerstwie', body: getNepotismMailBody(st.info), importance: 2, action: { type: 'insider' } }, true, false); // przy pełnym limicie treść jest w karcie umiejętności
     return st.info;
 }
 /** Wspólny limit maili politycznych: 3 na kwartał (H9), nadmiar zwykłych zostaje w dzienniku, priorytetowe czekają na następny kwartał. */
@@ -499,12 +499,12 @@ const POLITICAL_MAIL_LIMIT = 3;
 function getPoliticalMailState() { // w zapisie: limit działa też po wczytaniu w tym samym kwartale
     if (!society) return { q: macro.quarter, n: 0, queue: [] };
     const m = society.politicalMail || (society.politicalMail = { q: macro.quarter, n: 0, queue: [] });
-    if (m.q !== macro.quarter) { m.q = macro.quarter; m.n = 0; for (const mail of m.queue.splice(0, POLITICAL_MAIL_LIMIT)) if (addMail(mail)) m.n++; }
+    if (m.q !== macro.quarter) { m.q = macro.quarter; m.n = 0; m.queue = m.queue.filter(x => !(x.untilQ < m.q)); for (const mail of m.queue.splice(0, POLITICAL_MAIL_LIMIT)) if (addMail(mail)) m.n++; }
     return m;
 }
 function politicalMail(mail, priority = false, wait = priority) { // priorytet (wybory, oferty, wezwania, afery) ma zarezerwowane 3. miejsce
     const m = getPoliticalMailState();
-    if (m.n >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) { if (wait) m.queue.push(mail); return null; }
+    if (m.n >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) { if (wait) m.queue[mail.untilQ != null ? 'unshift' : 'push'](mail); return null; } // z terminem najpierw, po terminie nie przychodzi
     const sent = addMail(mail);
     if (sent) m.n++;
     return sent;
