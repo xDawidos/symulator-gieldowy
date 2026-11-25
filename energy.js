@@ -708,7 +708,7 @@ function detectFakePermits(stock, by = 'Urząd Energii i Ekologii', fromAct = fa
     applyPriceEffect(stock.symbol, -getRandomInRange(...R.drop), 'negative', 'company');
     society.energy.stats.fakeCaught = (society.energy.stats.fakeCaught || 0) + 1;
     logEvent(`${by}: ${stock.name} rozliczała emisje lewymi uprawnieniami. Kara ${formatZl(fine, 0)}.`, 'company');
-    if (!fromAct && typeof addMail === 'function' && isPlayerHolding(stock)) addMail({ sender: 'FLESZ', subject: `Lewe uprawnienia do emisji: ${stock.name}`, body: `${by} wykrył, że ${stock.name} (${stock.symbol}) rozliczała emisje fałszywymi uprawnieniami. Kara ${formatZl(fine, 0)}, uprawnienia unieważnione.`, importance: 2, symbol: stock.symbol });
+    if (!fromAct && typeof politicalMail === 'function' && isPlayerHolding(stock)) politicalMail({ sender: 'FLESZ', subject: `Lewe uprawnienia do emisji: ${stock.name}`, body: `${by} wykrył, że ${stock.name} (${stock.symbol}) rozliczała emisje fałszywymi uprawnieniami. Kara ${formatZl(fine, 0)}, uprawnienia unieważnione.`, importance: 2, symbol: stock.symbol }, true);
     return fine;
 }
 function processFakePermits(e, x) {

@@ -79,6 +79,7 @@ const isLobbyHeld = (m, key, step) => step < 0 && macro.quarter < (m.lobbyUntil?
 function processMinistriesQuarterly() {
     const m = ensureMinistries();
     if (!m) return;
+    getPoliticalMailState(); // zaległe maile z poprzedniego kwartału
     for (const id of MINISTRY_IDS) if (!isPartyInPower(m[id].minister.party)) appointMinister(id);
     // MI: reguła stanu (przepustowość < 0,85: +1 na 4 kw., najwyżej raz na 6 lat — seria A2: +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
     const inf = m.infra, weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger), party = inf.minister.party;
@@ -430,7 +431,7 @@ function triggerNepotismScandal(why) {
     getRecord('player').suspicion += NEPOTISM_RULES.suspicion;
     if (playerFund) playerFund.trust = Math.max(0, playerFund.trust - NEPOTISM_RULES.trust);
     logEvent(`Afera nepotyzmu: media opisują znajomości Twojego funduszu w rządzie (${why}). Podejrzenia KNF +${NEPOTISM_RULES.suspicion}, zaufanie klientów −${NEPOTISM_RULES.trust}, Nepotyzm spada do poziomu ${lost - 1}.`, 'error');
-    addMail({ sender: 'FLESZ', subject: 'Afera nepotyzmu', body: `Znajomości funduszu ${playerProfile?.fundName || ''} w rządzie wyszły na jaw (${why}). KNF przygląda się uważniej.`, importance: 3 });
+    politicalMail({ sender: 'FLESZ', subject: 'Afera nepotyzmu', body: `Znajomości funduszu ${playerProfile?.fundName || ''} w rządzie wyszły na jaw (${why}). KNF przygląda się uważniej.`, importance: 3 }, true);
     return lost;
 }
 
@@ -471,14 +472,19 @@ function processNepotismQuarterly() {
     politicalMail({ sender: CORPORATION_SENDER, subject: 'Szwagier w ministerstwie', body: getNepotismMailBody(st.info), importance: 2, action: { type: 'insider' } });
     return st.info;
 }
-/** Wspólny limit maili politycznych: 3 na kwartał (H9), nadmiar zostaje w dzienniku. */
+/** Wspólny limit maili politycznych: 3 na kwartał (H9), nadmiar zwykłych zostaje w dzienniku, priorytetowe czekają na następny kwartał. */
 const POLITICAL_MAIL_LIMIT = 3;
-const politicalMailLog = {};
-function politicalMail(mail, priority = false) { // priorytet (wybory, oferty, wezwania) ma zarezerwowane 3. miejsce
-    const q = macro.quarter;
-    if ((politicalMailLog[q] || 0) >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) return null;
+function getPoliticalMailState() { // w zapisie: limit działa też po wczytaniu w tym samym kwartale
+    if (!society) return { q: macro.quarter, n: 0, queue: [] };
+    const m = society.politicalMail || (society.politicalMail = { q: macro.quarter, n: 0, queue: [] });
+    if (m.q !== macro.quarter) { m.q = macro.quarter; m.n = 0; for (const mail of m.queue.splice(0, POLITICAL_MAIL_LIMIT)) if (addMail(mail)) m.n++; }
+    return m;
+}
+function politicalMail(mail, priority = false) { // priorytet (wybory, oferty, wezwania, afery) ma zarezerwowane 3. miejsce
+    const m = getPoliticalMailState();
+    if (m.n >= POLITICAL_MAIL_LIMIT - (priority ? 0 : 1)) { if (priority) m.queue.push(mail); return null; }
     const sent = addMail(mail);
-    if (sent) politicalMailLog[q] = (politicalMailLog[q] || 0) + 1;
+    if (sent) m.n++;
     return sent;
 }
 

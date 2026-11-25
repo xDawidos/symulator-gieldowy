@@ -2147,7 +2147,7 @@ function revealShadyAct(stock, act, by = SHADY_ACTS[act.id].by[0]) {
     const held = (playerPortfolio?.[stock.symbol]?.shares || 0) > 0;
     if (act.by === 'player' && playerFund) playerFund.trust = Math.max(0, playerFund.trust - getRandomInRange(...SHADY_RULES.trust));
     if (act.id === 'hideReport' && act.playerSold) getRecord('player').suspicion += SHADY_RULES.insider;
-    if ((held || act.by === 'player') && typeof addMail === 'function') addMail({ sender: 'FLESZ', subject: `Afera: ${def.name.toLowerCase()} w ${stock.name}`, body: `${by} ujawnia: ${def.name.toLowerCase()} w ${stock.name} (${stock.symbol}).${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, importance: 2, symbol: stock.symbol });
+    if ((held || act.by === 'player') && typeof politicalMail === 'function') politicalMail({ sender: 'FLESZ', subject: `Afera: ${def.name.toLowerCase()} w ${stock.name}`, body: `${by} ujawnia: ${def.name.toLowerCase()} w ${stock.name} (${stock.symbol}).${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, importance: 2, symbol: stock.symbol }, true);
     return stock.affair;
 }
 /** Sprzedaż akcji przez gracza w czasie ukrywania złych danych (insider trading po ujawnieniu). */
