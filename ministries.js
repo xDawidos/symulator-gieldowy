@@ -1,9 +1,9 @@
 // =================================================================================
-// 0.19.1a A2: MINISTERSTWA — Infrastruktury (MI) oraz Obrony i Bezpieczeństwa (MOiB). Logika bez DOM.
+// 0.19.1a A2: MINISTERSTWA — Infrastruktury (MI) oraz Obrony i Bezpieczeństwa (MOiB); 0.19.1b B3: Zdrowia (MZ) i Nauki (MN). Logika bez DOM.
 // =================================================================================
 // Ministerstwo przejmuje politykę, która wcześniej była ustawą (finansowanie infrastruktury) albo parametrem partii (udział obronny).
 // Poziomy 0–4 i kwoty zostają te same, zmienia się tylko decydent: minister z partii rządzącej albo koalicjanta.
-// Stan w society.ministries (zapis w całości): { infra, defense } z level, minister, lastChange, plan.
+// Stan w society.ministries (zapis w całości): { infra, defense, health, science } z level, minister, lastChange, plan.
 
 const MINISTRIES = {
     infra: { id: 'infra', name: 'Ministerstwo Infrastruktury', short: 'MI', icon: 'budownictwo', sectors: ['Budowlany', 'Transport i logistyka'],
@@ -11,8 +11,17 @@ const MINISTRIES = {
         program: { market: -1, libert: -1, state: 1, people: 1, tech: 1 }, // dawne ruchy `infrastructure` partii
         moveChance: 0.025 }, // na kwartał; tempo dawnej ustawy (1 zmiana ustaw na 4 kw., ok. 1 z 8 ruchów), żeby poziom został w ±0,3 od A0
     defense: { id: 'defense', name: 'Ministerstwo Obrony i Bezpieczeństwa', short: 'MOiB', icon: 'tarcza', sectors: ['Obronność'],
-        policy: 'Wydatki na obronę', levels: ['minimalne', 'umiarkowane', 'standardowe', 'wysokie', 'bardzo wysokie'], shares: [0.015, 0.02, 0.025, 0.03, 0.035] }
+        policy: 'Wydatki na obronę', levels: ['minimalne', 'umiarkowane', 'standardowe', 'wysokie', 'bardzo wysokie'], shares: [0.015, 0.02, 0.025, 0.03, 0.035] },
+    // 0.19.1b B3 (D4): poziom 2 = udział dawnych programów zdrowia i oświaty na starcie (pomiar B0: 4,0% dochodów każdy; 3,6%, żeby suma z rodzinami była w ±10%), pozostałe proporcjonalnie
+    health: { id: 'health', name: 'Ministerstwo Zdrowia', short: 'MZ', icon: 'sektor-medycyna', sectors: ['Medycyna'], service: true,
+        policy: 'Finansowanie zdrowia', levels: ['niedofinansowane', 'oszczędne', 'standardowe', 'wysokie', 'priorytet'], shares: [0.018, 0.027, 0.036, 0.045, 0.054], start: 2,
+        program: { market: -1, libert: -1, state: 1, people: 1, social: 1, commie: 1 }, moveChance: 0.025, rule: () => society.health?.index < MINISTRY_RULES.healthTrigger ? `zdrowie ${formatNumberPl(society.health.index, 0)}` : null },
+    science: { id: 'science', name: 'Ministerstwo Nauki', short: 'MN', icon: 'badania', sectors: ['Badania', 'Technologia'], service: true, noTakeover: true,
+        policy: 'Finansowanie nauki', levels: ['niedofinansowane', 'oszczędne', 'standardowe', 'wysokie', 'priorytet'], shares: [0.018, 0.027, 0.036, 0.045, 0.054], start: 2,
+        program: { market: -1, libert: -1, people: -1, tech: 1, social: 1, green: 1, state: 1 }, moveChance: 0.025, rule: () => society.shortage > MINISTRY_RULES.shortageTrigger ? `niedobór specjalistów ${formatNumberPl(society.shortage, 2)}` : null }
 };
+MINISTRIES.infra.rule = () => { const weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger); return weak ? `przepustowość ${formatNumberPl(getInfraCapacity(weak), 2)}` : null; };
+const SERVICE_IDS = ['health', 'science'];
 const MINISTRY_IDS = Object.keys(MINISTRIES);
 const POLICE_LEVELS = ['niedofinansowana', 'oszczędna', 'standardowa', 'wzmocniona', 'priorytet'];
 const POLICE_FUNDING = [0.4, 0.7, 1, 1.3, 1.6]; // mnożnik dawnej kwoty; poziom 3 = dawne ×1,3 przy Bloku Państwowym
@@ -20,7 +29,8 @@ const POLICE_PROGRAM = { state: 1, people: 1, commie: 1, libert: -1, anarch: -1 
 // A10: z przydziału 15% to rezerwa (programy sektora, upaństwowienia), reszta idzie na bieżące wydatki; koszt dla skarbu jak przed A10.
 const MINISTRY_BUDGET = { reserve: 0.15, maxAllocs: 4, deficitQuarters: 2, deficitCut: 0.10, programShare: 0.15, programQuarters: 8, programChance: 0.05, successBonus: 0.10, grant: [0.10, 0.20], debutWeight: 1.5, takeoverLock: 4 };
 const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5, max: 3, maxQ: 80 };
-const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 3, stateEvery: 4, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
+const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 3, stateEvery: 4, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1, healthTrigger: 40, shortageTrigger: 1.1 };
+const SERVICE_RECIPIENTS = { companies: 3, share: 0.1, revenue: 0.02 }; // spółka-odbiorca: najwyżej 10% wydatków i 2% swojego kwartalnego przychodu, reszta to placówki publiczne
 
 function ensureMinistries() {
     if (typeof society !== 'object' || !society) return null;
@@ -29,9 +39,16 @@ function ensureMinistries() {
     if (!m.infra) m.infra = { level: clampValue(Number(society.laws?.infrastructure ?? MINISTRIES.infra.start), 0, 4), plan: null }; // migracja v26: poziom ustawy
     if (society.laws) delete society.laws.infrastructure;
     if (!m.defense) m.defense = { level: getDefenseProgramLevel(), police: getPoliceProgramLevel() }; // migracja v26: defenseShare partii rządzącej → poziom
+    for (const id of SERVICE_IDS) if (!m[id]) m[id] = { level: getServiceStartLevel(id) }; // migracja v27: udział programu
     for (const id of MINISTRY_IDS) if (!m[id].minister) appointMinister(id);
     if (!Array.isArray(m.infra.plan)) m.infra.plan = Array.from({ length: MINISTRY_RULES.planQuarters }, (_, i) => drawInfraPlanItem((Number(macro?.quarter) || 0) + 1 + i)).filter(Boolean);
     return m;
+}
+/** Poziom najbliższy udziałowi dawnego programu w dochodach (stary zapis); nowa gra: standardowe. */
+function getServiceStartLevel(id) {
+    const def = MINISTRIES[id], b = society.budget, spent = Number(b?.programs?.[id === 'health' ? 'health' : 'schools']) || 0;
+    if (!(spent > 0 && b.revenue > 0)) return def.start;
+    return def.shares.reduce((best, v, i) => Math.abs(v - spent / b.revenue) < Math.abs(def.shares[best] - spent / b.revenue) ? i : best, 0);
 }
 function getMinistry(id) { return ensureMinistries()?.[id] || null; }
 
@@ -76,26 +93,40 @@ function setMinistryLevel(id, delta, why, key = 'level') {
 const MINISTRY_EFFECTS = { infra: { 1: { 'Budowlany': 0.03, 'Transport i logistyka': 0.01 }, '-1': { 'Budowlany': -0.02, 'Transport i logistyka': -0.005 } } }; // dawne LAW_ANNOUNCEMENT_EFFECTS.infrastructure
 
 const isLobbyHeld = (m, key, step) => step < 0 && macro.quarter < (m.lobbyUntil?.[key] ?? -1);
+/** Reguła stanu (+1 na 3 kw., najwyżej raz na rok — +1 bez terminu dawało średni poziom 3,2), poza nią program partii z tempem dawnej ustawy. */
+function processMinistryLevel(id) {
+    const m = getMinistry(id), def = MINISTRIES[id], party = m.minister.party, why = def.rule();
+    if (m.boostUntil != null && macro.quarter >= m.boostUntil) { // podniesienie z reguły stanu jest czasowe
+        m.boostUntil = null;
+        setMinistryLevel(id, -1, 'koniec programu naprawczego');
+    } else if (why && m.level < 4 && !(macro.quarter - (m.lastStateQ ?? -99) < MINISTRY_RULES.stateEvery)) {
+        m.lastStateQ = macro.quarter;
+        m.boostUntil = macro.quarter + MINISTRY_RULES.stateQuarters;
+        m.boostWhy = why;
+        setMinistryLevel(id, 1, why);
+    } else if (Math.random() < def.moveChance) { // partia bez programu wraca do poziomu startowego
+        const step = def.program[party] || Math.sign(def.start - m.level);
+        if (step && !isLobbyHeld(m, 'level', step)) setMinistryLevel(id, step, `program: ${RULING_PARTIES[party].name}`);
+    }
+}
+/** Poziom w następnym kwartale, o ile wynika z reguły stanu (poufna informacja). */
+function getServiceNextLevel(id) {
+    const m = getMinistry(id);
+    if (m.boostUntil != null && macro.quarter + 1 >= m.boostUntil) return Math.max(0, m.level - 1);
+    return MINISTRIES[id].rule() && m.level < 4 && !(macro.quarter + 1 - (m.lastStateQ ?? -99) < MINISTRY_RULES.stateEvery) ? m.level + 1 : m.level;
+}
+/** Program rządu słowem (karty i ustawy). */
+const getMinistryProgramWord = id => { const def = MINISTRIES[id], move = def.program[getMinistry(id).minister.party] || 0; return move > 0 ? 'w górę' : move < 0 ? 'w dół' : `do „${def.levels[def.start]}”`; };
 /** Decyzje ministrów co kwartał: nowy minister po zmianie władzy, program partii, reguły stanu. */
 function processMinistriesQuarterly() {
     const m = ensureMinistries();
     if (!m) return;
     getPoliticalMailState(); // zaległe maile z poprzedniego kwartału
     for (const id of MINISTRY_IDS) if (!isPartyInPower(m[id].minister.party)) appointMinister(id);
-    // MI: reguła stanu (przepustowość < 0,85: +1 na 3 kw., najwyżej raz na rok — +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
-    const inf = m.infra, weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger), party = inf.minister.party;
-    if (inf.boostUntil != null && macro.quarter >= inf.boostUntil) { // podniesienie z reguły stanu jest czasowe
-        inf.boostUntil = null;
-        setMinistryLevel('infra', -1, 'koniec programu naprawczego');
-    } else if (weak && inf.level < 4 && !(macro.quarter - (inf.lastStateQ ?? -99) < MINISTRY_RULES.stateEvery)) {
-        inf.lastStateQ = macro.quarter;
-        inf.boostUntil = macro.quarter + MINISTRY_RULES.stateQuarters;
-        setMinistryLevel('infra', 1, `przepustowość ${formatNumberPl(getInfraCapacity(weak), 2)}`);
-    } else if (Math.random() < MINISTRIES.infra.moveChance) { // partia bez programu infrastruktury wraca do „Utrzymania”
-        const step = MINISTRIES.infra.program[party] || Math.sign(MINISTRIES.infra.start - inf.level);
-        if (step && !isLobbyHeld(inf, 'level', step)) setMinistryLevel('infra', step, `program: ${RULING_PARTIES[party].name}`);
-    }
-    processInfraPlan(inf);
+    processMinistryLevel('infra');
+    processInfraPlan(m.infra);
+    m.infra.lowSince = m.infra.level <= LIFE_RULES.infraLow ? m.infra.lowSince ?? macro.quarter : null; // 0.19.1b B4
+    for (const id of SERVICE_IDS) processMinistryLevel(id); // 0.19.1b B3
     // MOiB: obrona i policja o krok w stronę programu rządu; korupcja albo mafia podnosi policję o 1
     const def = m.defense, step = Math.sign(getDefenseProgramLevel() - def.level), target = Math.min(4, getPoliceProgramLevel() + (isPoliceReinforced() ? 1 : 0)), pStep = Math.sign(target - def.police);
     if (step && !isLobbyHeld(def, 'level', step)) setMinistryLevel('defense', step, `program: ${RULING_PARTIES[def.minister.party].name}`);
@@ -140,6 +171,34 @@ function settleMinistryBudget(id, amount) {
     governmentTreasury += surplus - alloc;
     return alloc;
 }
+/** B3: zdrowie i nauka płacą z dochodów według poziomu, najwyżej tyle, ile jest w skarbie (skarb nie schodzi przez nie poniżej zera). Zwraca wydatek ponad poziom startowy (tylko on wchodzi do salda budżetu: dawne programy też były poza saldem). */
+function settleServiceMinistries(revenue) {
+    let extra = 0;
+    for (const id of SERVICE_IDS) {
+        const m = getMinistry(id), def = MINISTRIES[id], rev = Math.max(0, revenue), base = rev * def.shares[def.start];
+        const alloc = settleMinistryBudget(id, Math.min(rev * def.shares[m.level], Math.max(0, governmentTreasury)));
+        m.funding = base > 0 ? alloc / base : 1;
+        society.budget[`${id}Spending`] = alloc;
+        payServiceRecipients(id, alloc * (1 - MINISTRY_BUDGET.reserve));
+        extra += alloc - base;
+    }
+    return extra;
+}
+/** Odbiorcy wydatków: spółki (SZK; uczelnie) i placówki publiczne. Suma = wydatki bez programu sektora. */
+function payServiceRecipients(id, spent) {
+    const R = SERVICE_RECIPIENTS, companies = (id === 'health' ? [getClinicalHospital()].filter(Boolean) : getUniversities().filter(x => !x.assetType)).slice(0, R.companies), list = [];
+    let left = spent;
+    for (const stock of companies) {
+        const revenue = Number(stock.fundamentals?.history?.at(-1)?.revenue) || 0, amount = Math.round(Math.max(0, Math.min(spent * R.share, revenue * R.revenue)));
+        if (!(amount > 0)) continue;
+        adjustCompanyCash(stock, amount);
+        adjustBalanceSheet(stock, { assets: amount, retainedEarnings: amount });
+        recordPayment('external:skarb-panstwa', stock, amount, `${MINISTRIES[id].name}: finansowanie`);
+        list.push({ symbol: stock.symbol, amount });
+        left -= amount;
+    }
+    society.ministries[id].recipients = [...list, { symbol: null, amount: left }];
+}
 function payMinistryProgram(m, alloc, available) {
     const p = m.program;
     if (!p) return 0;
@@ -168,12 +227,13 @@ function maybeStartMinistryProgram(id) {
     logSociety(`${MINISTRIES[id].name}: program finansowania nowych spółek, sektor ${sector}, do ${formatQuarterDate(m.program.until)}.`);
     return m.program;
 }
-/** Pula sektorów nowych startupów: sektor z programem 1,5 × częściej (sektor spoza listy dostaje wagę 1,5). */
+/** Pula sektorów nowych startupów: sektor z programem i sektory nauki (indeks ≥ 60) 1,5 × częściej; sektor spoza listy dostaje wagę 1,5 z programu, 1 z nauki. */
 function getStartupSectorPool(base) {
-    const programs = getMinistryPrograms().map(p => p.sector);
-    if (!programs.length) return base;
+    const programs = [...new Set(getMinistryPrograms().map(p => p.sector))], science = isScienceStrong() ? INDEX_RULES.science.sectors.filter(s => !programs.includes(s)) : []; // 0.19.1b B2: nauka ≥ 60
+    const boosted = [...programs, ...science];
+    if (!boosted.length) return base;
     const k = MINISTRY_BUDGET.debutWeight * 2;
-    return [...base.flatMap(s => programs.includes(s[0]) ? [] : [s, s]), ...programs.flatMap(sector => Array(k).fill(base.find(s => s[0] === sector) || [sector]))];
+    return [...base.flatMap(s => boosted.includes(s[0]) ? [] : [s, s]), ...boosted.flatMap(sector => { const known = base.find(s => s[0] === sector); return Array(known || programs.includes(sector) ? k : 2).fill(known || [sector]); })];
 }
 /** Dotacja 10–20% rundy dla nowego startupu z sektora programu: cel zbiórki spada, wycena debiutu zostaje. */
 function grantStartup(startup) {
@@ -215,6 +275,7 @@ function getNationalizationTargets(id) {
 }
 function maybeNationalize(id) {
     const m = getMinistry(id), R = NATIONALIZATION_RULES;
+    if (MINISTRIES[id].noTakeover) return null;
     if (getRulingParty().nationalization < R.minProgram || macro.quarter - (m.lastNationalization?.q ?? -99) < R.every || Math.random() >= R.chance) return null;
     if ((society.nationalizationLog || []).filter(q => macro.quarter - q < R.maxQ).length >= R.max) return null; // najwyżej 3 na 20 lat (bramka)
     const list = getNationalizationTargets(id).filter(s => (R.target - (Number(s.stateOwnershipPct) || 0)) * s.totalShares * s.price * (1 + R.premium[1]) <= Math.max(0, governmentTreasury) * 0.5);
@@ -264,6 +325,80 @@ function processMinistryInitiatives() {
 }
 
 // ---------------------------------------------------------------------------------
+// 0.19.1b B2: indeksy zdrowia i nauki (0–100) — sumy źródeł, każde źródło wygładzone; skutki liczone od wartości startowej
+// ---------------------------------------------------------------------------------
+const INDEX_RULES = {
+    keep: 0.75, // co kwartał źródło przechodzi 25% drogi do wartości docelowej
+    health: { ministry: 26, goods: 24, hospital: 7, hospitals: 2, pollution: 0.5, pollutionStart: 8, population: 0.00001, productivity: 0.0004, productivityMax: 0.01, demand: 0.0008, demandMax: 0.02 },
+    science: { ministry: 24, university: 5, universityMax: 15, education: 0.3, tech: 2, techMax: 10, supply: 0.002, supplyMax: 0.1, research: 0.003, researchMax: 0.1, startupFrom: 60, startup: 0.001, startupMax: 0.04, sectors: ['Badania', 'Technologia', 'Medycyna'] },
+    spinoff: { every: 4, chance: 0.10, log: 8 }
+};
+const HEALTH_GOODS = ['drugs', 'med_equipment'];
+/** Uczelnie: Kampus Technologiczny i spółki z sektora Badania (także instytuty, np. Uniwersytet Nadmorski); spin-off nie jest uczelnią. */
+const getUniversities = () => stocks.filter(x => (!x.assetType || x.assetType === 'ResearchInstitute') && !x.isBankrupt && !x.spinoffOf && (x.superproject === 'techcampus' || getMainSector(x) === 'Badania'));
+const getClinicalHospital = () => stocks.find(x => x.superproject === 'hospital' && !x.isBankrupt) || null;
+const getHospitalCount = () => INDEX_RULES.health.hospitals + (getClinicalHospital() ? 1 : 0);
+/** Finansowanie wobec poziomu startowego (1 = start). */
+function getServiceFunding(id) {
+    const m = getMinistry(id), def = MINISTRIES[id];
+    return society[id] && Number.isFinite(m?.funding) ? m.funding : def.shares[m?.level ?? def.start] / def.shares[def.start];
+}
+function getHealthTargets() {
+    const R = INDEX_RULES.health, home = typeof getStartCountry === 'function' ? getStartCountry() : 'PL';
+    const goods = HEALTH_GOODS.map(id => typeof getChainGoodView === 'function' ? getChainGoodView(id, home)?.b : null).filter(Number.isFinite);
+    const b = goods.length ? goods.reduce((t, v) => t + clampValue(v, 0, 1), 0) / goods.length : 1;
+    return { ministry: R.ministry * getServiceFunding('health'), goods: R.goods * b, hospitals: R.hospital * getHospitalCount(), pollution: Math.min(0, -R.pollutionStart - R.pollution * ((Number(society.energy?.pollution) || POLLUTION_RULES.start) - POLLUTION_RULES.start)) };
+}
+function getScienceTargets() {
+    const R = INDEX_RULES.science, techs = stocks.reduce((sum, x) => sum + Object.values(x.research?.completedInvestments || {}).reduce((a, v) => a + (Number(v) || 0), 0), 0);
+    return { ministry: R.ministry * getServiceFunding('science'), universities: Math.min(R.universityMax, R.university * getUniversities().length), education: R.education * (Number(society.education) || 0), tech: Math.min(R.techMax, techs / Math.max(1, stocks.length) * R.tech) };
+}
+/** Krok indeksu; pierwszy ustala wartość startową (skutki od zera, także w starym zapisie). */
+function stepPublicIndex(id, targets) {
+    const old = society[id]?.parts, parts = {};
+    for (const key of Object.keys(targets)) parts[key] = +(old && Number.isFinite(old[key]) ? old[key] * INDEX_RULES.keep + targets[key] * (1 - INDEX_RULES.keep) : targets[key]).toFixed(3);
+    const index = +clampValue(Object.values(parts).reduce((a, v) => a + v, 0), 0, 100).toFixed(2);
+    society[id] = { index, start: society[id]?.start ?? index, parts };
+    return society[id];
+}
+function ensurePublicIndices() {
+    if (!society.health) stepPublicIndex('health', getHealthTargets());
+    if (!society.science) stepPublicIndex('science', getScienceTargets());
+}
+function processPublicIndices() {
+    stepPublicIndex('health', getHealthTargets());
+    stepPublicIndex('science', getScienceTargets());
+    society.population = Math.round(society.population * (1 + getHealthPopulationAdj()));
+    processSpinoffs();
+}
+const getIndexDelta = id => { const x = typeof society === 'object' ? society?.[id] : null; return x ? x.index - x.start : 0; };
+const getHealthPopulationAdj = () => getIndexDelta('health') * INDEX_RULES.health.population;
+/** Wydajność pracy: ±1% kosztu pracy. */
+const getHealthProductivity = () => clampValue(getIndexDelta('health') * INDEX_RULES.health.productivity, -INDEX_RULES.health.productivityMax, INDEX_RULES.health.productivityMax);
+/** Popyt Medycyny: gorsze zdrowie = więcej leczenia. */
+const getHealthDemandAdj = () => clampValue(-getIndexDelta('health') * INDEX_RULES.health.demand, -INDEX_RULES.health.demandMax, INDEX_RULES.health.demandMax);
+const getScienceSupplyFactor = () => 1 + clampValue(getIndexDelta('science') * INDEX_RULES.science.supply, -INDEX_RULES.science.supplyMax, INDEX_RULES.science.supplyMax);
+const getScienceResearchFactor = () => 1 + clampValue(getIndexDelta('science') * INDEX_RULES.science.research, -INDEX_RULES.science.researchMax, INDEX_RULES.science.researchMax);
+const isScienceStrong = () => (society?.science?.index || 0) >= INDEX_RULES.science.startupFrom;
+/** Szansa sukcesu startupów: +0,1 pp na punkt ponad 60, najwyżej +4 pp. */
+const getScienceStartupBonus = () => clampValue(((society?.science?.index || 0) - INDEX_RULES.science.startupFrom) * INDEX_RULES.science.startup, 0, INDEX_RULES.science.startupMax);
+/** Raz w roku każda uczelnia z szansą 10% zakłada startup ze swojego sektora („z uczelni”). */
+function processSpinoffs() {
+    const R = INDEX_RULES.spinoff;
+    if (macro.quarter % R.every !== 0) return;
+    for (const uni of getUniversities()) {
+        if (Math.random() >= R.chance) continue;
+        const sector = getMainSector(uni), startup = generateNewStartup(sector, true);
+        startup.spinoffOf = uni.symbol;
+        grantStartup(startup);
+        stocks.push(startup);
+        society.spinoffs = [{ symbol: startup.symbol, name: startup.name, uni: uni.symbol, uniName: uni.name, sector, q: macro.quarter }, ...(society.spinoffs || [])].slice(0, R.log);
+        society.stats = { ...(society.stats || {}), uniSpinoffs: (Number(society.stats?.uniSpinoffs) || 0) + 1 }; // stats.spinoffs liczy wydzielenia spółek
+        logSociety(`${uni.name}: spin-off uczelni ${startup.name} (${sector}) szuka finansowania w Inkubatorze.`, 'market');
+    }
+}
+
+// ---------------------------------------------------------------------------------
 // A5: lobbing gracza (cel: ustawa albo polityka sektorowa, poziom ministerstwa, pozycja planu MI)
 // ---------------------------------------------------------------------------------
 const LOBBY_RULES = { cost: 0.001, minCost: 5000, // minimum: w małym funduszu 0,1% aktywów to 10 PLN
@@ -283,7 +418,7 @@ function getLobbyProgramFit(target) {
         return sum + w * dir * target.dir;
     }, 0));
     if (target.kind === 'ministry' && target.key === 'police') return Math.sign(getPoliceProgramLevel() - getMinistry('defense').police);
-    if (target.kind === 'ministry') return target.ministry === 'infra' ? Math.sign(getProgramParties().reduce((s, [id, w]) => s + w * (MINISTRIES.infra.program[id] || 0), 0)) : Math.sign(getDefenseProgramLevel() - getMinistry('defense').level);
+    if (target.kind === 'ministry') return target.ministry !== 'defense' ? Math.sign(getProgramParties().reduce((s, [id, w]) => s + w * (MINISTRIES[target.ministry].program[id] || 0), 0)) : Math.sign(getDefenseProgramLevel() - getMinistry('defense').level);
     return 0;
 }
 /** Szansa powodzenia na kwartał z rozbiciem (suma = razem po przycięciu 5–45%). */
@@ -462,7 +597,7 @@ function getNepotismInfo() {
     if (!macro.nextStateEvent) macro.nextStateEvent = pickStateCompanyEvent()?.id || null;
     const plan = society.plannedLaw, law = plan?.law && isPlannedLawValid(plan) ? { ...plan, name: SOCIAL_LAWS[plan.law].name, to: (Number(society.laws[plan.law]) || 0) + plan.delta } : null;
     const infra = getMinistry('infra'), def = getMinistry('defense'), event = STATE_COMPANY_EVENTS.find(e => e.id === macro.nextStateEvent) || null;
-    return { q: macro.quarter, law, infra: infra.plan.filter(p => p.q > macro.quarter).map(p => ({ ...p })), infraLevel: infra.level, defense: { level: def.level, next: def.level + Math.sign(getDefenseProgramLevel() - def.level) }, event: event ? { id: event.id, text: event.text, type: event.type, sectors: event.sectors || null } : null };
+    return { q: macro.quarter, law, infra: infra.plan.filter(p => p.q > macro.quarter).map(p => ({ ...p })), infraLevel: infra.level, defense: { level: def.level, next: def.level + Math.sign(getDefenseProgramLevel() - def.level) }, services: SERVICE_IDS.map(id => ({ id, level: getMinistry(id).level, next: getServiceNextLevel(id) })), event: event ? { id: event.id, text: event.text, type: event.type, sectors: event.sectors || null } : null };
 }
 /** Czy informacja dotyczy spółki: sektory planowanej ustawy albo spółki państwowe ze zdarzenia. */
 function isNepotismInfoAbout(info, stock) {
@@ -478,7 +613,7 @@ function noteNepotismTrade(symbol) {
 }
 function getNepotismMailBody(info) {
     const parts = [info.law ? `Zapowiedź ustawy: ${info.law.name} (${describeLawLevel(info.law.law)} → ${describeLawLevel(info.law.law, info.law.to)}).` : 'Ustawy: brak zapowiedzi.',
-        `Ministerstwa: ${info.infra.length ? info.infra.map(p => `${INFRA_TYPES[p.type].name}, ${formatQuarterDate(p.q)}`).join('; ') : 'brak nowych inwestycji'}; obrona: ${MINISTRIES.defense.levels[info.defense.next]}.`,
+        `Ministerstwa: ${info.infra.length ? info.infra.map(p => `${INFRA_TYPES[p.type].name}, ${formatQuarterDate(p.q)}`).join('; ') : 'brak nowych inwestycji'}; obrona: ${MINISTRIES.defense.levels[info.defense.next]}${(info.services || []).map(x => `; ${x.id === 'health' ? 'zdrowie' : 'nauka'}: ${MINISTRIES[x.id].levels[x.next]}`).join('')}.`,
         info.event ? `Spółki państwowe: ${info.event.text}` : 'Spółki państwowe: brak zapowiedzi.'];
     return parts.join('\n\n');
 }

@@ -1,5 +1,5 @@
 // =================================================================================
-// 0.19.1a: UI POLITYKI — ustawy (makieta 31), ministerstwa (32, 42, 46), scena polityczna (37), sponsoring i lobbing (38),
+// 0.19.1a/b: UI POLITYKI I SPOŁECZEŃSTWA (klasy, zdrowie, nauka, poziom życia: makieta 43; Ministerstwa Zdrowia i Nauki: 44) — ustawy (makieta 31), ministerstwa (32, 42, 46), scena polityczna (37), sponsoring i lobbing (38),
 // handel emisjami (41), szara strefa (45), wpływy w spółce państwowej (39). Style: .p19 w style.css. Logika: core.js, ministries.js, energy.js, ma.js.
 // =================================================================================
 const p19Ui = { laws: new Set(), lobby: { anchor: null, tab: 'lb', kind: 'law', law: 'benefits', lawDir: 1, ministry: 'infra', decision: 'level', policy: 'rndRelief', polDir: 1, quarters: 2 }, tender: null, sale: {} };
@@ -20,10 +20,11 @@ const LAW_SHORT = ['minWage', 'benefits', 'climatePolicy', 'ministry:infra'];
 function getLawDescriptor(id) {
     if (id.startsWith('ministry:')) {
         const key = id.slice(9), def = MINISTRIES[key], m = getMinistry(key);
+        const last = m.lastChange && m.lastChange.key !== 'police' ? m.lastChange : null, boost = m.boostUntil != null ? `do ${formatQuarterDate(m.boostUntil)}` : null;
+        if (def.service) return { id, name: def.policy, icon: def.icon, levels: def.levels, level: m.level, next: null, effects: def.shares.map(s => `${formatNumberPl(s * 100, 1)}% wpływów`), changes: null, by: def, group: 'ministry', last, program: getMinistryProgramWord(key), rule: boost ? `${key === 'health' ? 'zdrowie' : 'niedobór specjalistów'}: wyższy poziom ${boost}` : null }; // 0.19.1b B3
         const infra = key === 'infra', effects = infra ? INFRA_LEVELS.map(l => l.spend ? `${formatNumberPl(l.spend * 100, 1)}% wpływów, zużycie ${formatNumberPl(l.wear * 100, 1)}% na rok` : 'brak wydatków, szybkie zużycie') : def.shares.map(s => `${formatNumberPl(s * 100, 1)}% wpływów${s > DEFENSE_RULES.neutralShare ? ', zamówienia obronne' : ''}`);
-        const last = m.lastChange && m.lastChange.key !== 'police' ? m.lastChange : null;
         return { id, name: def.policy, icon: infra ? 'budownictwo' : 'tarcza', levels: def.levels, level: infra ? m.level : getDefenseLevel(), next: null, effects, changes: null, by: def, group: 'ministry', last,
-            program: infra ? (MINISTRIES.infra.program[m.minister.party] > 0 ? 'w górę' : MINISTRIES.infra.program[m.minister.party] < 0 ? 'w dół' : `do „${def.levels[def.start]}”`) : `${def.levels[getDefenseProgramLevel()]} (${p19Pct(def.shares[getDefenseProgramLevel()])})`,
+            program: infra ? getMinistryProgramWord('infra') : `${def.levels[getDefenseProgramLevel()]} (${p19Pct(def.shares[getDefenseProgramLevel()])})`,
             rule: infra ? (m.boostUntil != null ? `przepustowość: wyższy poziom do ${formatQuarterDate(m.boostUntil)}` : null) : (isDefenseBoosted() ? `szok geopolityczny do ${formatQuarterDate(society.defense.boostUntil)}` : null) };
     }
     const law = SOCIAL_LAWS[id], pending = society.pendingLaw?.law === id ? society.pendingLaw : null;
@@ -145,7 +146,7 @@ function toggleLobbyPanel(anchor, tab = 'lb') {
     const u = p19Ui.lobby;
     u.anchor = u.anchor === anchor ? null : anchor;
     u.tab = tab === 'sp' && macro.election.campaign ? 'sp' : 'lb';
-    if (u.anchor === 'infra' || u.anchor === 'defense') { u.kind = 'ministry'; u.ministry = u.anchor; u.decision = 'level'; }
+    if (MINISTRIES[u.anchor]) { u.kind = 'ministry'; u.ministry = u.anchor; u.decision = 'level'; }
     p19Refresh(`lob-b-${anchor}`);
 }
 function setLobby(patch, focusId = null) { Object.assign(p19Ui.lobby, patch); p19Refresh(focusId); }
@@ -173,12 +174,12 @@ function renderLobbyTab(u, susText) {
     const opt = (v, label, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${escapeHtml(label)}</option>`, seg = (items, cur, fn) => `<span class="seg">${items.map(([v, l]) => `<button type="button" aria-pressed="${v === cur}" onclick="${fn(v)}">${l}</button>`).join('')}</span>`;
     const radio = (kind, icon, title, sub, small = '') => `<label><input type="radio" name="lob-kind" id="lob-k-${kind}" ${u.kind === kind ? 'checked' : ''} onchange="setLobby({ kind: '${kind}' }, 'lob-k-${kind}')">${uiIcon(icon, 16)}<b>${title}</b><span class="sub">${sub}</span>${small ? `<small>${escapeHtml(small)}</small>` : ''}</label>`;
     const laws = Object.keys(SOCIAL_LAWS).filter(id => !SOCIAL_LAWS[id].sectorPolicy), plan = [...new Set(getMinistry('infra').plan.map(p => p.type))];
-    const decisions = u.ministry === 'infra' ? [['level', 'poziom +1'], ...plan.map(t => [`plan:${t}`, `pozycja planu: ${INFRA_TYPES[t].name}`])] : [['level', 'obrona: poziom +1'], ['police', 'policja: poziom +1']];
+    const decisions = u.ministry === 'infra' ? [['level', 'poziom +1'], ...plan.map(t => [`plan:${t}`, `pozycja planu: ${INFRA_TYPES[t].name}`])] : u.ministry === 'defense' ? [['level', 'obrona: poziom +1'], ['police', 'policja: poziom +1']] : [['level', 'poziom +1']];
     const bots = u.kind === 'policy' ? getBotLobbyists(u.policy) : u.kind === 'law' ? getBotLobbyists(u.law) : [];
     const rows = [['Baza', `${formatNumberPl(ch.base * 100, 0)}%`], ['Program partii rządzącej', `${p19Sign(ch.program * 100, 0)} pp`], ['Przychylność rządu', `${p19Sign(ch.favor * 100, 0)} pp`], ['Razem', `${formatNumberPl(ch.total * 100, 0)}%`]];
     return `<div role="tabpanel" aria-labelledby="lob-t-lb" class="two"><div class="sec"><fieldset><legend>Cel kampanii</legend><div class="tg">
         ${radio('law', 'waga', 'Ustawa', `<select id="lob-law" aria-label="Ustawa" onchange="setLobby({ kind: 'law', law: this.value }, 'lob-law')">${laws.map(id => opt(id, SOCIAL_LAWS[id].name, id === u.law)).join('')}</select>${seg([[1, 'w górę'], [-1, 'w dół']], u.lawDir, v => `setLobby({ kind: 'law', lawDir: ${v} })`)}`, u.kind === 'law' && bots.length ? `Lobbuje też: ${bots.map(b => b.name).join(', ')}` : '')}
-        ${radio('ministry', u.ministry === 'defense' ? 'tarcza' : 'budownictwo', 'Ministerstwo', `<select id="lob-min" aria-label="Ministerstwo" onchange="setLobby({ kind: 'ministry', ministry: this.value, decision: 'level' }, 'lob-min')">${MINISTRY_IDS.map(id => opt(id, MINISTRIES[id].name.replace('Ministerstwo ', ''), id === u.ministry)).join('')}</select><select id="lob-dec" aria-label="Decyzja" onchange="setLobby({ kind: 'ministry', decision: this.value }, 'lob-dec')">${decisions.map(([v, l]) => opt(v, l, v === u.decision)).join('')}</select>`)}
+        ${radio('ministry', MINISTRIES[u.ministry].icon, 'Ministerstwo', `<select id="lob-min" aria-label="Ministerstwo" onchange="setLobby({ kind: 'ministry', ministry: this.value, decision: 'level' }, 'lob-min')">${MINISTRY_IDS.map(id => opt(id, MINISTRIES[id].name.replace('Ministerstwo ', ''), id === u.ministry)).join('')}</select><select id="lob-dec" aria-label="Decyzja" onchange="setLobby({ kind: 'ministry', decision: this.value }, 'lob-dec')">${decisions.map(([v, l]) => opt(v, l, v === u.decision)).join('')}</select>`)}
         ${radio('policy', 'etykieta', 'Polityka sektorowa', `<select id="lob-pol" aria-label="Polityka sektorowa" onchange="setLobby({ kind: 'policy', policy: this.value, polDir: Number(society.laws[this.value]) ? -1 : 1 }, 'lob-pol')">${SECTOR_POLICY_IDS.map(id => opt(id, SOCIAL_LAWS[id].name, id === u.policy)).join('')}</select>${seg([[1, 'włączyć'], [-1, 'wyłączyć']], u.polDir, v => `setLobby({ kind: 'policy', polDir: ${v} })`)}`, u.kind === 'policy' && bots.length ? `Lobbuje też: ${bots.map(b => b.name).join(', ')}` : '')}</div></fieldset>
         <fieldset><legend>Długość</legend>${seg([1, 2, 3, 4].map(n => [n, `${n} kw.`]), u.quarters, v => `setLobby({ quarters: ${v} })`)}</fieldset>
         <div class="ch"><span>Szansa w kwartale: <b>${lobbyChanceWord(ch.total)}</b></span><span class="big">${formatNumberPl(ch.total * 100, 0)}%</span>${p19Meter((ch.total - LOBBY_RULES.min) / (LOBBY_RULES.max - LOBBY_RULES.min) * 100, `Szansa ${formatNumberPl(ch.total * 100, 0)}% w skali 5–45%`)}<ul>${rows.map(([a, b], i) => `<li><span class="${i === 3 ? 'sum' : ''}">${a}</span><b class="${i === 3 ? 'sum' : ''}">${b}</b></li>`).join('')}</ul></div></div>
@@ -242,11 +243,68 @@ function renderDefenseMinistryCard() {
         <h4>Plan zamówień: 3 największe w kwartale</h4>${orders.length ? `<ol class="orders">${orders.map(o => { const s = stocks.find(x => x.symbol === o.symbol), mine = s && (playerPortfolio[o.symbol]?.shares || 0) > s.totalShares * 0.5; return `<li>${sectorIcon('Obronność', 16)}<span class="${mine ? 'mine' : ''}">${escapeHtml(s?.name || o.symbol)}${mine ? ' (Twoja spółka)' : ''}</span><span class="n">${formatZl(o.amount, 0)}</span><small>${s ? p19Pct(getMarketCapValue(s) / total, 0) : '—'} kapitalizacji spółek obronnych</small></li>`; }).join('')}</ol>` : '<p class="muted">Brak zamówień w tym kwartale</p>'}</div></div>
         ${renderMinistryExtras('defense')}${renderLobbyPanel('defense')}</article>`;
 }
-function renderMinistryCards() { ensureMinistries(); return renderInfraMinistryCard() + renderDefenseMinistryCard(); }
+/** 0.19.1b B5 (makieta 44): wspólna karta Ministerstw Zdrowia i Nauki. */
+function renderServiceMinistryCard(id) {
+    const m = getMinistry(id), def = MINISTRIES[id], health = id === 'health', b = m.budget, x = society[id], lvl = m.level, p = `m${health ? 'z' : 'n'}`, rule = m.boostUntil != null, label = health ? 'Indeks zdrowia' : 'Indeks nauki';
+    const rec = (m.recipients || []).map(r => { const s = r.symbol && stocks.find(y => y.symbol === r.symbol); return `<li>${uiIcon(health ? 'blok' : 'akademia', 16)}<span>${s ? `${escapeHtml(s.name)} (${escapeHtml(s.symbol)})` : health ? `Szpitale publiczne (${INDEX_RULES.health.hospitals})` : 'Uczelnie publiczne'}</span><span class="n">${formatZl(r.amount, 0)}</span>${s ? `<small>${s.isStateOwned ? 'spółka państwowa' : health ? 'szpital' : 'uczelnia'}</small>` : ''}</li>`; }).join('');
+    return `<article class="card p19 mo full" id="${p}" aria-labelledby="${p}-t"><header class="hd"><span>${uiIcon(def.icon, 18)}</span><div><h3 id="${p}-t">${def.name}</h3><small>Minister ${escapeHtml(m.minister.name)} (${escapeHtml(RULING_PARTIES[m.minister.party].name)}).</small></div>${renderLobbyButton(id)}</header>
+        <div class="two full"><div class="sec"><h4>Polityka ministerstwa</h4><div class="pol"><h5>${uiIcon(def.icon, 16)}Finansowanie: udział wpływów</h5><div class="lvl"><b>${def.levels[lvl]}, ${p19Pct(def.shares[lvl])} wpływów</b><span class="muted">poziom ${lvl + 1} z 5</span>${rule ? `<span class="pill warn">${uiIcon('alert', 12)}${escapeHtml(m.boostWhy || '')}</span>` : ''}</div>${p19Steps(5, lvl, `Finansowanie: poziom ${lvl + 1} z 5, ${def.levels[lvl]}`)}<small>${rule ? `Podniesione w ${formatQuarterDate(m.lastStateQ)}` : `Program partii: ${getMinistryProgramWord(id)}`}</small></div></div>
+        <div class="sec"><h4>${label}</h4>${renderIndexHead(label, x, id)}<dl class="kv"><dt>w tym ministerstwo</dt><dd>${p19Sign(x?.parts.ministry || 0)}</dd></dl>
+        <h4>${health ? 'Szpitale' : 'Uczelnie'}</h4><ul class="rec" aria-label="${health ? 'Szpitale' : 'Uczelnie'}">${rec || '<li><span></span><span class="muted">Brak wydatków w tym kwartale</span></li>'}</ul></div></div>
+        ${renderMinistryExtras(id)}
+        <div class="acts full"><span></span><span><button type="button" class="btn" onclick="closeModalFrom(this); setSectorFilter({ sector: '${def.sectors[0]}' })">Sektor ${def.sectors[0]}</button> <button type="button" class="btn" onclick="switchStateTab('country')">Budżet państwa</button></span></div>
+        ${renderLobbyPanel(id)}</article>`;
+}
+function renderMinistryCards() { ensureMinistries(); ensurePublicIndices(); return renderInfraMinistryCard() + renderDefenseMinistryCard() + SERVICE_IDS.map(renderServiceMinistryCard).join(''); }
+
+// ---------------------------------------------------------------------------------
+// 0.19.1b B5 (makieta 43): struktura społeczna, zdrowie, nauka, poziom życia
+// ---------------------------------------------------------------------------------
+const indexWord = v => v >= 70 ? 'wysoki' : v >= 55 ? 'dobry' : v >= 40 ? 'przeciętny' : 'niski';
+const giniWord = v => v > GINI_RULES.high ? 'wysokie' : v >= GINI_RULES.low ? 'umiarkowane' : 'niskie';
+const p19Trend = (v, d = 1) => { const r = +Number(v || 0).toFixed(d); return `${r > 0 ? '▲ +' : r < 0 ? '▼ −' : '■ '}${formatNumberPl(Math.abs(r), d)}`; };
+/** Zmiana w 4 kwartałach z historii kwartałów (0, gdy historia jest krótsza). */
+function getSocietyTrend(now, pick) {
+    const old = society.history.length >= 5 ? pick(society.history[society.history.length - 5]) : null;
+    return Number.isFinite(old) ? now - old : 0;
+}
+function renderIndexHead(title, x, key) {
+    const v = x?.index || 0;
+    return `<div class="sec-big"><b>${indexWord(v)}</b><span class="n">${Math.round(v)}</span><span class="muted small">na 100</span><span class="d">${p19Trend(getSocietyTrend(v, h => h[key]))} w 4 kw.</span></div>${p19Meter(v, `${title}: ${Math.round(v)} na 100, ${indexWord(v)}`, { cls: v < 40 ? 'warn' : '' })}`;
+}
+function renderIndexCard(id) {
+    const x = society[id], health = id === 'health', title = health ? 'Zdrowie' : 'Nauka', p = x.parts, hidden = health && typeof canSeeCountryEmissions === 'function' && !canSeeCountryEmissions();
+    const src = health ? [['panstwo', 'Ministerstwo Zdrowia', p.ministry], ['sektor-medycyna', 'Leki i sprzęt', p.goods], ['blok', `Szpitale (${getHospitalCount()})`, p.hospitals], ['emisje', 'Zanieczyszczenie', hidden ? null : p.pollution]]
+        : [['panstwo', 'Ministerstwo Nauki', p.ministry], ['akademia', `Uczelnie (${getUniversities().length})`, p.universities], ['raport', 'Edukacja', p.education], ['firma', 'Technologie spółek', p.tech]];
+    const eff = health ? [['Przyrost populacji', `${p19Sign((getHealthPopulationAdj() + 0.0002 * Math.min(1, getServiceFunding('health'))) * 100, 3)}% na kw.`], ['Wydajność pracy', `${p19Sign(getHealthProductivity() * 100)}%`], ['Popyt: Medycyna', `${p19Sign(getHealthDemandAdj() * 100)}%`]]
+        : [['Niedobór specjalistów', formatNumberPl(society.shortage, 2)], ['Tempo badań', `${p19Sign((getScienceResearchFactor() - 1) * 100)}%`], ['Szansa startupów', `${p19Sign(getScienceStartupBonus() * 100)} pp`]];
+    const spin = health ? '' : `<h4>Spin-offy uczelni</h4><ul class="lst">${(society.spinoffs || []).slice(0, 4).map(s => `<li class="evt">${uiIcon('rakieta', 16)}<span>${escapeHtml(s.name)} <span class="pill">z uczelni</span></span><span class="small muted n">${formatQuarterDate(s.q)}</span><small>${escapeHtml(s.uniName)} · ${escapeHtml(s.sector)}</small></li>`).join('') || '<li class="muted small">brak</li>'}</ul>`;
+    return `<article class="card p19" aria-labelledby="so-${id}"><header class="hd"><span>${uiIcon(health ? 'sektor-medycyna' : 'badania', 18)}</span><div><h3 id="so-${id}">${title}</h3></div></header>${renderIndexHead(title, x, id)}
+        <div class="sec"><h4>Źródła</h4><dl class="kv">${src.map(([i, n, v]) => `<dt>${uiIcon(i, 14)} ${n}</dt><dd>${v === null ? 'brak pomiaru' : p19Sign(v)}</dd>`).join('')}</dl><h4>Skutki</h4><dl class="kv">${eff.map(([n, v]) => `<dt>${n}</dt><dd>${v}</dd>`).join('')}</dl>${spin}</div></article>`;
+}
+function renderClassCard() {
+    const max = Math.max(32, ...SOCIETY_CLASSES.map(c => Math.max(society.classes[c.id], c.start, society.classTarget[c.id]) * 100)), gini = getGini();
+    const rows = SOCIETY_CLASSES.map(c => { const now = society.classes[c.id] * 100, goal = society.classTarget[c.id] * 100, start = c.start * 100, f = v => formatNumberPl(v, 1);
+        return `<li><span>${c.name}</span><span class="meter" role="img" aria-label="${c.name}: dziś ${f(now)}%, start ${f(start)}%, cel ${f(goal)}%"><i style="--v:${(now / max * 100).toFixed(1)}%"></i><b style="--mark:${(start / max * 100).toFixed(1)}%"></b><u style="--goal:${(goal / max * 100).toFixed(1)}%"></u></span><span class="n">${f(now)}%</span><span class="tr">${p19Trend(getSocietyTrend(now, h => (h.classes?.[c.id] ?? NaN) * 100))} pp</span></li>`; }).join('');
+    return `<article class="card p19 full" aria-labelledby="so-c"><header class="hd"><span>${uiIcon('klienci', 18)}</span><div><h3 id="so-c">Struktura społeczna</h3><small>6 klas zamożności</small></div></header><ul class="cls" aria-label="Udziały klas">${rows}</ul>
+        <p class="leg"><span><i></i>dziś</span><span><b></b>start</span><span><u></u>cel</span><span>trend: 4 kw.</span></p>
+        <div class="gini"><span>Nierówności (Gini)</span><span><b>${giniWord(gini)}</b> <span class="n">${formatNumberPl(gini, 2)}</span> <span class="n muted small">${p19Trend(getSocietyTrend(gini, h => h.gini), 2)} w 4 kw.</span></span>${p19Meter(gini / 0.6 * 100, `Nierówności ${formatNumberPl(gini, 2)}, ${giniWord(gini)}`, { cls: gini > GINI_RULES.high ? 'warn' : '' })}</div></article>`;
+}
+function renderLifeCard(e = society.energy) {
+    if (!e) return '';
+    const f = getLifeFactors(e), life = Number(e.life) || getLifeQuality(e), hist = e.lifeHist || [], change = hist.length >= 5 ? hist[hist.length - 1] - hist[0] : 0, pen = getInfraNeglectPenalty();
+    const src = { consumption: ['koszyk', `klasy średnie i wyższe ${p19Pct(getMiddleUpperShare())}`], health: ['sektor-medycyna', `indeks zdrowia ${Math.round(f.health)}`], safety: ['odznaka', 'MOiB, policja'], education: ['badania', `indeks nauki ${Math.round(f.education)}`], information: ['news', 'media, łącza'] };
+    return `<article class="card p19 full" aria-labelledby="so-l"><header class="hd"><span>${uiIcon('poziom-zycia', 18)}</span><div><h3 id="so-l">Poziom życia</h3></div></header><div class="sec-big"><b>${indexWord(life)}</b><span class="n">${Math.round(life)}</span><span class="muted small">na 100</span><span class="d">${p19Trend(change)} w 4 kw.</span></div>
+        <ul class="fx" aria-label="Czynniki poziomu życia">${LIFE_RULES.factors.map(id => `<li>${uiIcon(src[id][0], 16)}<span>${LIFE_NAMES[id]}</span><span class="n">${Math.round(f[id])}</span>${p19Meter(f[id], `${LIFE_NAMES[id]}: ${Math.round(f[id])} na 100`, { cls: f[id] < 40 ? 'warn' : '' })}<small>${src[id][1]}</small></li>`).join('')}${pen ? `<li>${uiIcon('alert', 16)}<span>Zaniedbana infrastruktura</span><span class="n">−${pen}</span></li>` : ''}</ul></article>`;
+}
+function renderSocietyCards() {
+    ensurePublicIndices();
+    return `<div class="p19 so mt-3">${renderClassCard()}${renderIndexCard('health')}${renderIndexCard('science')}${renderLifeCard()}</div>`;
+}
 /** Budżet państwa: jedna linia na ministerstwo. */
 function renderMinistryBudgetLines() {
     const b = society.budget;
-    return `<div><dt>${MINISTRIES.infra.name}</dt><dd>${formatZl(b.infrastructureSpending || 0, 0)}</dd></div><div><dt>${MINISTRIES.defense.name}</dt><dd>${formatZl((b.defense || 0) + (Number(getMinistry('defense').policeSpent) || 0), 0)}<small class="d-block text-xs text-muted">obrona ${p19Pct(getDefenseShare())} wpływów</small></dd></div>`;
+    return `<div><dt>${MINISTRIES.infra.name}</dt><dd>${formatZl(b.infrastructureSpending || 0, 0)}</dd></div><div><dt>${MINISTRIES.defense.name}</dt><dd>${formatZl((b.defense || 0) + (Number(getMinistry('defense').policeSpent) || 0), 0)}<small class="d-block text-xs text-muted">obrona ${p19Pct(getDefenseShare())} wpływów</small></dd></div>${SERVICE_IDS.map(id => `<div><dt>${MINISTRIES[id].name}</dt><dd>${formatZl(b[`${id}Spending`] || 0, 0)}</dd></div>`).join('')}${SOCIAL_PROGRAMS.map(p => `<div><dt>${p.name}</dt><dd>${formatZl((b.programs || {})[p.id] || 0, 0)}</dd></div>`).join('')}`;
 }
 /** Karuzela kadrowa w karcie Spółki Skarbu Państwa (8 kw.). */
 function renderCarousel() {
@@ -258,6 +316,7 @@ function renderCarousel() {
 function renderStartupProgramTags(startup) {
     const p = getSectorProgram(getMainSector(startup)), tags = [];
     if (p) tags.push(`<span class="pill acc">${uiIcon('rakieta', 12)}program ${MINISTRIES[p.id].short}: +10 pp</span>`);
+    if (startup.spinoffOf) tags.push(`<span class="pill">${uiIcon('akademia', 12)}z uczelni</span>`); // 0.19.1b B2
     if (startup.grant) tags.push(`<span class="pill">${uiIcon('moneta', 12)}dotacja ${formatNumberPl(startup.grant.pct * 100, 0)}% rundy</span>`, `<span class="pill">${uiIcon('klodka', 12)}blokada przejęcia ${MINISTRY_BUDGET.takeoverLock} kw.</span>`);
     return tags.length ? `<span class="p19 tags">${tags.join('')}</span>` : '';
 }

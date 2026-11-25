@@ -871,35 +871,43 @@ function processEnergyEvents(e) {
 // ---------------------------------------------------------------------------------
 // E6: poziom życia. E7: OZE i atom. E8: opinia publiczna. E9: technologie
 // ---------------------------------------------------------------------------------
-const LIFE_RULES = { factors: ['consumption', 'health', 'safety', 'education', 'information'], attractiveness: 0.1, population: 0.00001, vote: 0.3, voteMax: 3 };
+const LIFE_RULES = { factors: ['consumption', 'health', 'safety', 'education', 'information'], attractiveness: 0.1, population: 0.00001, vote: 0.3, voteMax: 3, infraLow: 1, infraQuarters: 4, infraPenalty: 3, model: 2 };
 const LIFE_NAMES = { consumption: 'Konsumpcja i zadowolenie', health: 'Zdrowie', safety: 'Bezpieczeństwo', education: 'Edukacja i nauka', information: 'Informacja' };
 function countSectorStocks(sector) {
     let n = 0;
     for (const stock of stocks) if (!stock.isBankrupt && !stock.assetType && getStockSegments(stock).some(seg => seg.sector === sector)) n++;
     return n;
 }
-/** 5 czynników 0–100 z istniejących wskaźników kraju. */
+/** 5 czynników 0–100. 0.19.1b B4: zdrowie i nauka z indeksów S2, konsumpcja także z udziału klas średnich i wyższych. */
 function getLifeFactors(e = society.energy) {
     const satisfaction = typeof getAverageSatisfaction === 'function' ? getAverageSatisfaction() : 60;
     const wage = typeof getAverageWageIndex === 'function' ? getAverageWageIndex() : 1;
-    const budget = society.budget, healthFunding = clampValue((Number(budget.programs?.health) || 0) / Math.max(1, (Number(budget.taxBase) || 0) * SOCIAL_PROGRAM_FULL * 0.3), 0, 1);
-    const pollution = Number(e?.pollution) || POLLUTION_RULES.start, police = typeof oversight === 'object' && oversight?.police ? oversight.police.level : 0;
-    const security = typeof getHomeSecurityLevel === 'function' ? getHomeSecurityLevel() : 50, techs = stocks.reduce((sum, stock) => sum + Object.values(stock.research?.completedInvestments || {}).reduce((a, b) => a + (Number(b) || 0), 0), 0);
+    const upperStart = getMiddleUpperShare(Object.fromEntries(SOCIETY_CLASSES.map(c => [c.id, c.start])));
+    ensurePublicIndices();
+    const police = typeof oversight === 'object' && oversight?.police ? oversight.police.level : 0;
+    const security = typeof getHomeSecurityLevel === 'function' ? getHomeSecurityLevel() : 50;
     return {
-        consumption: clampValue(0.5 * satisfaction + 20 * wage + 15 * (Number(society.demandIndex) || 1), 0, 100),
-        health: clampValue(45 + 25 * healthFunding + 1.2 * Math.min(10, countSectorStocks('Medycyna')) - 0.5 * (pollution - POLLUTION_RULES.start), 0, 100),
+        consumption: clampValue(0.5 * satisfaction + 20 * wage + 15 * getMiddleUpperShare() / upperStart, 0, 100),
+        health: society.health.index,
         safety: clampValue(0.8 * security + 4 * police, 0, 100),
-        education: clampValue(0.6 * (Number(society.education) || 50) + 1.5 * Math.min(8, countSectorStocks('Badania')) + Math.min(10, techs / Math.max(1, stocks.length) * 2), 0, 100),
+        education: society.science.index,
         information: clampValue(50 + 1.5 * Math.min(10, countSectorStocks('Media')) + 3 * Math.min(4, stocks.filter(stock => !stock.isBankrupt && getStockSegments(stock).some(seg => seg.subsector === 'Telekomunikacja')).length) - (Number(oversight?.corruption) || 0) / 5 - Math.min(10, Number(e?.stats?.events?.scandal) || 0), 0, 100)
     };
 }
 function getLifeQuality(e = society.energy) {
     const factors = getLifeFactors(e);
-    return LIFE_RULES.factors.reduce((sum, id) => sum + factors[id], 0) / LIFE_RULES.factors.length;
+    return LIFE_RULES.factors.reduce((sum, id) => sum + factors[id], 0) / LIFE_RULES.factors.length - getInfraNeglectPenalty();
+}
+/** B4: poziom infrastruktury 0–1 przez co najmniej 4 kwartały. */
+function getInfraNeglectPenalty() {
+    const since = society.ministries?.infra?.lowSince;
+    return since != null && macro.quarter - since >= LIFE_RULES.infraQuarters ? LIFE_RULES.infraPenalty : 0;
 }
 function processLifeQuality(e) {
     const value = getLifeQuality(e);
     if (!(e.life0 > 0)) e.life0 = +value.toFixed(2);
+    else if (e.lifeModel !== LIFE_RULES.model) { const shift = value - e.life; e.life0 += shift; e.lifeHist = (e.lifeHist || []).map(v => +(v + shift).toFixed(2)); } // zapis v27: nowe źródła nie ruszają migracji ani głosów
+    e.lifeModel = LIFE_RULES.model;
     e.life = +value.toFixed(2);
     e.lifeHist = [...(e.lifeHist || []), e.life].slice(-5);
     society.population = Math.round(society.population * (1 + (e.life - e.life0) * LIFE_RULES.population));

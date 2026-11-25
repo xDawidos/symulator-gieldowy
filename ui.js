@@ -216,6 +216,7 @@ function renderSectorFilters() {
 // 24×24, kreska 1,8, kolor = currentColor. Bez <title> (tekst niesie etykieta / aria-label).
 // =================================================================================
 const UI_ICON_PATHS = {
+    'sektor-medycyna': 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
     odznaka: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM12 8.5l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z', // 0.19.1a (makieta 42)
     rynek: 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6',
     bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z',
@@ -9519,23 +9520,12 @@ function dismissNotification(id) {
 // 0.13: ZAKŁADKA „KRAJ” (okno Państwo) i „ZATRUDNIENIE” (karta spółki)
 // =================================================================================
 
-const CLASS_COLORS = { poor: '#c2410c', lowerMid: '#d97706', mid: '#16a34a', upperMid: '#0891b2', rich: '#2563eb', veryRich: '#7c3aed' };
 const PARTY_COLORS = { people: '#65a30d', state: '#dc2626', market: '#2563eb', social: '#db2777', tech: '#0891b2', green: '#16a34a', libert: '#ca8a04', commie: '#b91c1c', anarch: '#64748b' };
 
 function openCountryPanel() {
     stateTab = 'country';
     openStateModal();
-    if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('strukturaSpoleczna');
-}
-
-function renderSocietyClassBar() {
-    const segments = SOCIETY_CLASSES.map(cls => {
-        const share = society.classes[cls.id] || 0;
-        return `<span class="society-seg" style="width:${(share * 100).toFixed(2)}%;background:${CLASS_COLORS[cls.id]}" title="${escapeHtml(cls.name)}: ${formatNumberPl((share * 100), 1)}%"></span>`;
-    }).join('');
-    const legend = SOCIETY_CLASSES.map(cls => `<li><span class="society-dot" style="background:${CLASS_COLORS[cls.id]}"></span>${cls.icon} ${escapeHtml(cls.name)} <strong>${formatNumberPl(((society.classes[cls.id] || 0) * 100), 1)}%</strong>
-        <span class="text-xs text-muted">konsumpcja ×${formatNumberPl(getClassWeight(cls), 2)} · ${escapeHtml(cls.sectors.join(', '))}</span></li>`).join('');
-    return `<div class="society-classbar" role="img" aria-label="Struktura klas">${segments}</div><ul class="list-plain society-legend">${legend}</ul>`;
+    if (typeof unlockAcademyEntry === 'function') ['strukturaSpoleczna', 'nierownosci', 'zdrowieNauka'].forEach(id => unlockAcademyEntry(id));
 }
 
 function renderCountryPanel() {
@@ -9558,15 +9548,12 @@ function renderCountryPanel() {
         <div class="bank-grid">
             ${card('👥', 'Populacja', formatPopulation(society.population), `${lastGrowth >= 0 ? '+' : ''}${formatNumberPl((lastGrowth * 100), 2)}% w kwartale`, 'population')}
             ${card('🛒', 'Indeks popytu', formatNumberPl(society.demandIndex, 3), 'start = 1,000 · Σ udział × waga', 'demand')}
-            ${card('🎓', 'Edukacja', `${formatNumberPl(society.education, 0)}/100`, `priorytet państwa: ${EDUCATION_LABELS[society.educationPriority]} (cel ${EDUCATION_TARGETS[society.educationPriority]})`, 'education')}
             ${card('✈️', 'Migracja', `${(m.lastPeople || 0) >= 0 ? '+' : ''}${formatInt(Math.round(m.lastPeople || 0))}`, `atrakcyjność kraju ${formatNumberPl(Number(m.attractiveness || 0), 0)}/100${m.lowQuarters ? ` · ${uiIcon('alert', 14)} ${m.lowQuarters} kw. poniżej 40` : ''}`, 'migration')}
             ${card('🧠', 'Niedobór specjalistów', formatNumberPl(society.shortage, 2), society.shortage > 1 ? 'popyt > podaż: płace specjalistów rosną' : 'podaż wystarcza', 'shortage')}
         </div>
         <div class="mt-3">${renderPartyScene()}</div>
+        ${renderSocietyCards()}
         <div class="bank-grid mt-3">
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('dom', 20)}</span><div><h4>Struktura społeczna</h4><span class="bank-card-type">6 klas zamożności</span></div></header>
-                ${renderSocietyClassBar()}
-                <p class="text-xs text-muted">Co kwartał część każdej klasy awansuje albo spada o szczebel: wzrost PKB pomaga, bezrobocie i inflacja szkodzą. Płaca minimalna i mieszkania socjalne przesuwają biednych do klasy średniej niższej.</p></article>
             <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('teczka', 20)}</span><div><h4>Rynek pracy</h4><span class="bank-card-type">bezrobocie ${pct(macro.unemployment)} · indeksy płac realnych</span></div></header>
                 <table class="asset-mini-table w-full"><tbody>${wages}</tbody></table>
                 <p class="text-xs text-muted">Krzywa Phillipsa: niskie bezrobocie podnosi płace, wysokie je hamuje. Niedobór specjalistów zależy od edukacji i drenażu mózgów.</p>
@@ -9579,7 +9566,6 @@ function renderCountryPanel() {
                     <div><dt>Saldo kwartału</dt><dd class="${budget.balance < 0 ? 'text-down' : 'text-up'}">${formatZl(budget.balance || 0, 0)}</dd></div>
                     <div><dt>Deficyt od</dt><dd>${budget.deficitQuarters} kw.</dd></div>
                     <div><dt>Zasiłki</dt><dd>${formatZl(budget.socialSpending || 0, 0)}</dd></div>
-                    <div><dt>Programy socjalne ze skarbu</dt><dd>${formatZl(budget.programSpending || 0, 0)}</dd></div>
                     ${renderMinistryBudgetLines()}
                     ${typeof renderEnergyBudgetLines === 'function' ? renderEnergyBudgetLines() : ''}
                     <div><dt>Bezpieczeństwo państwa</dt><dd>${getSecurityLabel(getHomeSecurityLevel())}</dd></div>
@@ -9588,7 +9574,6 @@ function renderCountryPanel() {
                     <div><dt>CIT</dt><dd>${formatNumberPl((getCompanyIncomeTaxRate() * 100), 0)}%${Number(society.laws.corpTaxBrackets) ? ` (małe ${formatNumberPl(((getCompanyIncomeTaxRate() + CORP_TAX_BRACKETS[society.laws.corpTaxBrackets][0]) * 100), 0)}%, duże ${formatNumberPl(((getCompanyIncomeTaxRate() + CORP_TAX_BRACKETS[society.laws.corpTaxBrackets][1]) * 100), 0)}%)` : ''}</dd></div>
                 </dl>
                 <p class="p19 small"><button type="button" class="lk" onclick="switchStateTab('overview')">Gospodarka → Przegląd: karty ministerstw</button></p>
-                <p class="text-xs text-muted">Programy socjalne (${SOCIAL_PROGRAMS.map(p => `${escapeHtml(p.name)} ${formatZl((budget.programs || {})[p.id] || 0, 0)}`).join(' · ')}) skarb finansuje z nadwyżki ponad rezerwę — poza saldem budżetu: ${SOCIAL_PROGRAMS.map(p => `${escapeHtml(p.name)}: ${escapeHtml(p.text)}`).join('; ')}.</p>
                 <p class="text-xs text-muted">Deficyt przez 4 kwartały podnosi rentowność obligacji skarbowych o 0,25 pp${budget.bondPremium ? ` (teraz: ${uiIcon('ok', 14)} premia naliczana)` : ''}. Przez 8 kwartałów — rząd podnosi CIT albo tnie ustawy (zależnie od partii).</p></article>
         </div>
         ${typeof renderEnergyCountryFacts === 'function' && hasEnergyState() ? `<dl class="country-facts mt-3">${renderEnergyCountryFacts()}</dl>` : ''}

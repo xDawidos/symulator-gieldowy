@@ -4774,9 +4774,9 @@ function triggerPrivatizedStartupComplication(startup) {
     }
 }
 
-function generateNewStartup(preferredSector = null) {
+function generateNewStartup(preferredSector = null, exact = false) { // exact: sektor także spoza listy startupów (spin-off uczelni)
     let name;
-    let sector = preferredSector && preferredSector !== 'Bankowość' ? startupSectors.find(x => x[0] === preferredSector) : null; // 0.16.9: debiut w miejsce przejętej spółki — ten sam sektor
+    let sector = exact ? [preferredSector] : preferredSector && preferredSector !== 'Bankowość' ? startupSectors.find(x => x[0] === preferredSector) : null; // 0.16.9: debiut w miejsce przejętej spółki — ten sam sektor
     const sectorPool = typeof getStartupSectorPool === 'function' ? getStartupSectorPool(startupSectors) : startupSectors; // 0.19.1a A10: program sektora ministerstwa
     while (!sector || sector[0] === 'Bankowość') {
         sector = getRandomElement(sectorPool);
@@ -6393,7 +6393,7 @@ function updateResearchProgress(deltaTime) {
                     if (stock.ceo.traits.some(t => t.id === 'ksiegowy')) ceoMultiplier *= 0.95;
                     if (stock.ceo.traits.some(t => t.id === 'lowca_glow')) ceoMultiplier *= 1.10;
                 }
-                if (stock.departments && stock.departments.research.level >= 3) {
+                if (stock.departments?.research?.level >= 3) { // 0.19.1b: spółka bez działu badań zatrzymywała grę
             baseSpeedMultiplier *= 1.10; // +10% prędkości
                 }
 
@@ -6405,7 +6405,7 @@ function updateResearchProgress(deltaTime) {
                 }
 
                 // Dodaj punkty postępu
-                stock.research.progress += researchPoints * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
+                stock.research.progress += researchPoints * getScienceResearchFactor() * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
 
                 // Sprawdź, czy badanie zostało ukończone
                 const currentTechCost = technologies[stock.research.currentTech]?.cost;
@@ -7527,7 +7527,7 @@ function finalizeStartup(startup) {
     }
 
     // KROK 1: Obliczamy ostateczną szansę i wykonujemy rzut kostką
-    let finalSuccessChance = startup.successChance + (typeof getProgramSuccessBonus === 'function' ? getProgramSuccessBonus(startup) : 0); // 0.19.1a A10: program sektora +10 pp
+    let finalSuccessChance = startup.successChance + (typeof getProgramSuccessBonus === 'function' ? getProgramSuccessBonus(startup) : 0) + getScienceStartupBonus(); // 0.19.1a A10: program sektora +10 pp
     if (getSkillLevel('startupInvestor') >= 2 && playerPortfolio[symbol]) {
         finalSuccessChance += 0.05;
     }
@@ -10627,7 +10627,7 @@ function getLaborCostIndex(stock) {
     const wf = stock?.workforce;
     if (!wf) return 1;
     const productivity = Math.max(0.5, (Number(wf.productivity) || 1) + (Number(wf.productivityBonus) || 0));
-    let index = getWorkforceCostRatio(stock) * (Number(wf.payMult) || 1) / productivity;
+    let index = getWorkforceCostRatio(stock) * (Number(wf.payMult) || 1) / (productivity * (1 + getHealthProductivity())); // 0.19.1b B2: zdrowie
     if (stock.ceo?.traits?.some(t => t.id === 'etyk')) index *= 1.01; // 0.18.9 G3: etyk płaci o 1% więcej
     if (wf.union || getSectorUnion(stock)) index += UNION_COST;
     index += (Number(wf.rotation) || 0) * 0.3;
@@ -10909,7 +10909,7 @@ function getUnionChance(stock) {
     const wf = stock.workforce;
     const policy = LABOR_POLICIES[wf.policy] || LABOR_POLICIES.standard;
     const strike = stock.ceo?.traits?.some(t => t.id === 'greve_generale') ? 2 : 1; // 0.16.3: Grève générale — silniejsze związki
-    return UNION_BASE_CHANCE * Math.max(0.2, (50 - wf.satisfaction) / 10) * policy.union * RIGHTS_UNION_MULT[getRightsLevel()] * (wf.employees >= 200 ? 1 : 0.3) * strike * (stock.deputies ? getDeputyFactor(stock, 'union') : 1); // 0.17.3 R3: Kadrowy
+    return UNION_BASE_CHANCE * Math.max(0.2, (50 - wf.satisfaction) / 10) * policy.union * RIGHTS_UNION_MULT[getRightsLevel()] * (wf.employees >= 200 ? 1 : 0.3) * strike * (getGini() > GINI_RULES.high ? GINI_RULES.strike : 1) * (stock.deputies ? getDeputyFactor(stock, 'union') : 1); // 0.17.3 R3: Kadrowy
 }
 
 function processUnionFormation(companies) {

@@ -9,8 +9,6 @@ const POLLUTION_WORDS = ['bardzo niskie', 'niskie', 'umiarkowane', 'wysokie', 'k
 const LIFE_WORDS = ['bardzo niski', 'niski', 'przeciętny', 'wysoki', 'bardzo wysoki'];
 const OPINION_WORDS = ['bardzo nieprzychylna', 'nieprzychylna', 'neutralna', 'przychylna', 'bardzo przychylna'];
 const UEIE_LEVELS = [['Bez limitów', 'brak pomiaru'], ['Pomiar kraju', 'bez limitów'], ['Pomiar spółek', 'limit, kara'], ['Częstsze kontrole', 'ścieżka ESG'], ['Dokładny pomiar', 'wyższe kary'], ['Pełny nadzór', 'najwyższa skuteczność']];
-const LIFE_ICONS = { consumption: 'koszyk', health: 'serce', safety: 'tarcza', education: 'akademia', information: 'news' };
-const LIFE_WEAK = { consumption: 'niskie płace albo słabe zadowolenie', health: 'obniża zanieczyszczenie', safety: 'słabe służby albo obronność', education: 'mało nauki', information: 'korupcja i skandale' };
 
 const formatGw = mw => (Number(mw) || 0) < 1000 ? `${formatNumberPl(Number(mw) || 0, 0)} MW` : `${formatNumberPl((Number(mw) || 0) / 1000, 1)} GW`; // 0.17.1 U4: mały blok w MW, nie „0,0 GW”
 const scoreWord = (value, words) => words[Math.min(words.length - 1, Math.floor(clampValue(value, 0, 99.99) / 20))];
@@ -112,20 +110,6 @@ function renderEcoPressureCard(e) {
         <h5 class="mb-1">Źródła</h5><ul class="list-plain text-sm"><li>Zanieczyszczenie ponad ${ECO_PRESSURE_RULES.from}: ${Math.round(e.pollution)}/100</li><li>Smog ${ev.smog || 0}, protesty ${ev.protest || 0}, kwaśne deszcze ${ev.acidRain || 0}, strajki ekologiczne ${ev.ecoStrike || 0} (od początku gry)</li></ul>
         <h5 class="mb-1">Skutki</h5><ul class="list-plain text-sm"><li>Budżet UEiE: ${formatNumberPl(share * 100, 0)}% opłat za emisje${greens ? ' (Zieloni w rządzie)' : ''}</li><li>Smog i protesty ${formatNumberPl(mult, 2)}× częściej</li><li>Poparcie Zielonych +${formatNumberPl(p * ECO_PRESSURE_RULES.greensSupport, 1)} pp${p >= ECO_PRESSURE_RULES.greensPressure ? `; wchodzą do polityki już przy zanieczyszczeniu ${ECO_PRESSURE_RULES.greensPollution}` : ''}</li>${p >= ECO_PRESSURE_RULES.strikeFrom ? `<li>Strajki ekologiczne u dużych emitentów (szansa ${formatNumberPl(ECO_PRESSURE_RULES.strikeChance * p, 0)}% na kwartał)</li>` : ''}</ul></article>`;
 }
-function renderLifeCard(e) {
-    const factors = getLifeFactors(e), life = Number(e.life) || 0, hist = e.lifeHist || [], change = hist.length > 1 ? hist[hist.length - 1] - hist[hist.length - 2] : 0;
-    const hideHealth = !getEnergyOfficeLevel() && !(typeof isDebugMode === 'function' && isDebugMode());
-    const rows = LIFE_RULES.factors.map(id => {
-        const value = factors[id], name = LIFE_NAMES[id];
-        if (id === 'health' && hideHealth) return `<li>${uiIcon(LIFE_ICONS[id], 16)}<span>${name}</span><strong class="en-num">brak pomiaru</strong><small>Pojawi się od poziomu 1 UEiE.</small></li>`;
-        const weak = value < 50;
-        return `<li${weak ? ' class="is-warn"' : ''}>${uiIcon(LIFE_ICONS[id], 16)}<span>${name}</span><strong class="en-num">${Math.round(value)}</strong>${renderLimitMeter(value, null, `${Math.round(value)} na 100${weak ? `, ${LIFE_WEAK[id]}` : ''}`, weak)}${weak ? `<small>${LIFE_WEAK[id]}</small>` : ''}</li>`;
-    }).join('');
-    const word = scoreWord(life, LIFE_WORDS);
-    return `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('poziom-zycia', 20)}</span><div><h4>Poziom życia</h4><span class="bank-card-type">5 czynników po 20%</span></div></header>
-        <div class="en-state"><span class="en-value">${Math.round(life)}<small> /100</small></span><span class="badge badge--${life >= 60 ? 'up' : life < 40 ? 'warn' : 'neutral'}">${capitalize(word)}</span> ${signed(change)} w kwartale</div>
-        <ul class="en-factors">${rows}</ul></article>`;
-}
 function renderEnergyAlerts(e) {
     const state = getEnergyBalanceState(e), alerts = [];
     if (state.id === 'blackout') alerts.push(['blackout', 'Blackout.', 'Przemysł traci przychody, zadowolenie spada. Skutki trwają do końca kwartału.']);
@@ -149,7 +133,7 @@ function renderEnergyPanel() {
         ${renderEnergyAlerts(e)}
         <div class="bank-grid mt-3">${renderEnergyMixCard(e)}${renderEnergyBalanceCard(e)}${renderEnergyPriceCard(e)}</div>
         ${renderConversionsCard()}
-        <div class="bank-grid mt-3">${renderEnergyBuildCard()}${renderPollutionCard(e)}${renderEcoPressureCard(e)}${renderLifeCard(e)}</div>`;
+        <div class="bank-grid mt-3">${renderEnergyBuildCard()}${renderPollutionCard(e)}${renderEcoPressureCard(e)}</div>`;
 }
 
 /** Nadzór: oś poziomów UEiE. */

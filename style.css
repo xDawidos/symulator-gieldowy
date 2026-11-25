@@ -4612,10 +4612,6 @@ body.dark-mode #startup-incubator-panel.panel, #startup-incubator-panel.panel { 
 .stock-drawer-impact { color: var(--text-muted, #8b949e); padding: 4px 2px 0; }
 
 /* 0.13: Kraj (struktura klas, partie, ustawy) i Zatrudnienie */
-.society-classbar { display: flex; height: 18px; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-elevated, #1c2128); margin: 6px 0 8px; }
-.society-seg { display: block; height: 100%; min-width: 2px; }
-.society-legend li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13px; padding: 2px 0; }
-.society-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .party-row { display: grid; grid-template-columns: minmax(110px, 1.2fr) 2fr auto; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
 .party-bar { display: block; height: 10px; border-radius: var(--radius-sm); background: var(--bg-elevated, #1c2128); overflow: hidden; }
 .party-bar > span { display: block; height: 100%; }
@@ -5626,10 +5622,6 @@ body.dark-mode .ceo-link { background: none; border: 0; color: var(--color-text-
 .en-value { font-family: var(--font-family-mono); font-size: var(--text-num-xl-size); font-weight: 600; line-height: 1.2; }
 .en-value small { font-size: var(--text-body-sm-size); color: var(--color-text-muted); }
 .bank-card .limit-meter.en-wide, .en-wide.limit-meter { max-width: none; }
-.en-factors { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--text-body-sm-size); }
-.en-factors li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-2); }
-.en-factors .limit-meter { grid-column: 2 / -1; max-width: none; margin: 0; }
-.en-factors small { grid-column: 2 / -1; color: var(--color-text-muted); font-size: var(--text-caption-size); }
 .en-rows { list-style: none; margin: 0; padding: 0; }
 .en-rows > li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border-subtle); font-size: var(--text-body-sm-size); }
 .en-rows > li:last-child { border-bottom: 0; }
@@ -6870,6 +6862,23 @@ fieldset.sector-chips { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
     &.gs > header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 10px; } &.gs > header h3 { margin: 0; font-size: 15px; display: flex; gap: 6px; align-items: center; }
     &.cp { border-top: 1px solid var(--ink-700); padding-top: 10px; } &.cp > h4 { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; font-size: 13px; }
     &.nx { display: grid; gap: 10px; } &.card { padding: 12px 14px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); min-width: 0; }
+    /* 0.19.1b: klasy, zdrowie, nauka, poziom życia (43), Ministerstwa Zdrowia i Nauki (44) */
+    &.so { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; } &.so > .full { grid-column: 1 / -1; }
+    .cls { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+    .cls li { display: grid; grid-template-columns: 130px minmax(0, 1fr) 62px 92px; gap: 10px; align-items: center; }
+    .cls .n { text-align: right; font-weight: 600; } .cls .tr { text-align: right; font-size: 12px; color: var(--color-text-secondary); font-family: var(--font-family-mono); }
+    .cls .meter { height: 10px; } .cls .meter > b { top: -3px; height: 16px; box-shadow: 0 0 0 1px var(--color-bg-raised); }
+    .meter > u { position: absolute; top: -3px; left: var(--goal); height: 16px; border-left: 2px dashed var(--color-text-primary); text-decoration: none; }
+    .leg { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 12px; color: var(--color-text-muted); } .leg span { display: inline-flex; align-items: center; gap: 6px; }
+    .leg b, .leg u { display: inline-block; height: 12px; } .leg b { width: 2px; background: var(--color-text-primary); } .leg u { border-left: 2px dashed var(--color-text-primary); } .leg i { width: 14px; height: 6px; border-radius: 2px; background: var(--color-text-secondary); }
+    .gini { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ink-700); } .gini .meter { grid-column: 1 / -1; } .gini > span:not(.meter) { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+    .sec-big .d { font-size: 12px; color: var(--color-text-secondary); font-family: var(--font-family-mono); } .sec-big + .meter { margin-bottom: 12px; }
+    .fx, .rec { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; } .rec { gap: 0; }
+    .fx li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; } .fx svg, .rec svg { color: var(--color-text-muted); }
+    .fx .n { font-weight: 600; } .fx .meter { grid-column: 2 / -1; } .fx small, .rec small { grid-column: 2 / -1; color: var(--color-text-muted); font-size: 12px; }
+    .rec li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--ink-800); } .rec li:last-child { border-bottom: 0; }
+    @media (max-width: 860px) { &.so { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 560px) { .cls li { grid-template-columns: minmax(0, 1fr) auto auto; } .cls .meter { grid-column: 1 / -1; grid-row: 2; } }
     .wallet { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--color-text-secondary); } .wallet .n { font-weight: 600; color: var(--color-text-primary); }
 }
 .p19-stack { display: grid; gap: 12px; }
