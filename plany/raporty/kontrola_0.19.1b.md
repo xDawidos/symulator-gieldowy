@@ -13,6 +13,8 @@ Testy: **1249/1249** (start gałęzi 1226/1226). Zapis v27 → v28.
 | f (po poprawce spin-offów) | 49ab7d1 | 24 × 6,5 roku, 6 × 20 lat |
 | cz (pary czasu) | B5 część 1 | 6 + 6 × 6,5 roku, 6 + 6 × 20 lat, szeregowo |
 
+Procesy f20 były wstrzymane ok. 17:56–18:01 (dyrygent, na prośbę użytkownika), więc ich czas kroku jest zawyżony. Bramka czasu go nie używa (tylko pary cz), pozostałe miary f20 są ważne.
+
 Niżej „razem” = k + f + cz: 48 × 6,5 roku i 22 × 20 lat. Po serii f zmieniły się tylko: najmniejsza część programu „Wsparcie rodzin” (40% → 20% dawnej puli; kwota, nie siła skutku), bez nowej serii.
 
 ## Bramki
