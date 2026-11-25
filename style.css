@@ -5695,23 +5695,18 @@ body.dark-mode #stock-table tr.sector-subheader td, #stock-table tr.sector-subhe
   #internet-modal .net-body { overflow: auto; }
 }
 
-/* 0.18.1 P4 (Z10): baner kryzysu — niemodalny, u góry ekranu; animacja tylko bez prefers-reduced-motion */
-.crisis-banner { position: fixed; top: var(--space-3); left: 50%; transform: translateX(-50%); z-index: 900; width: min(640px, calc(100vw - 32px));
-  display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border-radius: var(--radius-md);
-  background: var(--color-bg-raised); border: 1px solid var(--color-border-warn); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); color: var(--color-text-primary); font-size: var(--text-body-sm-size); }
-.crisis-banner[hidden] { display: none; }
-.crisis-banner-chart { flex: 0 0 64px; height: 32px; }
-.crisis-banner-chart polyline { fill: none; stroke: var(--color-text-down); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.crisis-banner-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.crisis-banner-text strong { color: var(--color-text-warn); display: inline-flex; gap: 6px; align-items: center; }
-.crisis-banner-stage { color: var(--color-text-secondary); }
-.crisis-banner-close { flex: 0 0 auto; }
-@media (prefers-reduced-motion: no-preference) {
-  .crisis-banner.is-anim { animation: crisis-banner-in 0.35s ease-out; }
-  .crisis-banner.is-anim .crisis-banner-chart polyline { stroke-dasharray: 120; stroke-dashoffset: 120; animation: crisis-banner-fall 1.2s ease-in forwards; }
-}
-@keyframes crisis-banner-in { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
-@keyframes crisis-banner-fall { to { stroke-dashoffset: 0; } }
+/* 0.19.1c Z4 (makieta 63): panel kryzysu w lewym dolnym rogu, nie modalny, poniżej okien */
+.crisis-panel { position: fixed; left: 16px; bottom: 16px; z-index: 900; }
+.crisis-panel .cr { width: 300px; box-sizing: border-box; border: 1px solid var(--ink-600); border-left: 5px solid var(--color-text-down); border-radius: 6px; background: var(--color-bg-raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); padding: 10px 12px; }
+.crisis-panel .cr header { display: grid; grid-template-columns: 22px minmax(0, 1fr) 28px; gap: 8px; align-items: center; } .crisis-panel .cr header svg { color: var(--color-text-down); } .crisis-panel .cr h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.crisis-panel .x { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; } .crisis-panel .cr header .x svg { color: var(--color-text-secondary); }
+.crisis-panel .stg { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; } .crisis-panel .n { color: var(--color-text-muted); font-family: var(--font-family-mono); }
+.crisis-panel .steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 5px 0 8px; } .crisis-panel .steps i { height: 6px; border-radius: 2px; background: var(--ink-700); } .crisis-panel .steps i.on { background: var(--color-text-secondary); } .crisis-panel .steps i.now { background: var(--color-text-primary); }
+.crisis-panel .chips { display: flex; flex-wrap: wrap; gap: 4px; } .crisis-panel .pill { padding: 1px 7px; border: 1px solid var(--ink-600); border-radius: 999px; font-size: 12px; } .crisis-panel .pill.down { color: var(--color-text-down); } .crisis-panel .pill.up { color: var(--color-text-up); }
+.crisis-panel .crb { display: inline-flex; gap: 8px; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--ink-600); border-left: 5px solid var(--color-text-down); border-radius: 999px; background: var(--color-bg-raised); color: var(--color-text-primary); font: 600 12px var(--font-family-sans); cursor: pointer; } .crisis-panel .crb svg { color: var(--color-text-down); }
+@media (max-width: 640px) { .crisis-panel { left: 10px; right: 10px; bottom: 70px; } .crisis-panel .cr { width: 100%; } }
+@media (prefers-reduced-motion: no-preference) { .crisis-panel.is-new { animation: crisis-panel-in 0.35s ease-out; } }
+@keyframes crisis-panel-in { from { transform: translateY(12px); opacity: 0; } }
 
 /* ===== 0.18 (z plany/design/makiety/018.css, wklejone w P5 0.18.1) ===== */
 /* 0.18: Łańcuchy, bilans dóbr, IPO, szlaki i miasta (projekt: plany/design/13–16_*.md).

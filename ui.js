@@ -9938,28 +9938,36 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 // 0.18.1 P4 (Z10): BANER KRYZYSU — niemodalny, u góry ekranu, przy starcie linii i każdym etapie (wszystkie 6 linii).
 // Animacja spadającego wykresu tylko bez prefers-reduced-motion (CSS). Czeka na zgodność z makietą (ekran 22 listy designu).
 // =================================================================================
-const CRISIS_BANNER_HINTS = {
-    banking: 'Banki, finanse i nieruchomości tanieją, a kredyt drożeje. Bronią się Żywność i Medycyna.',
-    dotcom: 'Technologia, Gaming i Media tracą najmocniej. Energia, Żywność i dobra konsumpcyjne trzymają się lepiej.',
-    oil: 'Drogie paliwo uderza w transport, turystykę i chemię. Zyskuje Energia, rośnie inflacja.',
-    black: 'Cały rynek gwałtownie spada i długo się podnosi. Gotówka daje czas na zakupy po dnie.',
-    pandemic: 'Turystyka, usługi i lotnictwo stoją. Zyskują Medycyna, Technologia, Gaming i magazyny.',
-    supply: 'Fabryki zależne od dostaw tracą (motoryzacja, przemysł), drożeją półprodukty. Zyskują magazyny i dostawcy z innych krajów.'
-};
-function showCrisisBanner(line, stage) {
-    if (typeof document === 'undefined' || !line || !CRISIS_LINES[line.id]) return null;
+// 0.19.1c Z4 (makieta 63): mały panel kryzysu w lewym dolnym rogu, zwijany do plakietki; wybór gracza zostaje w ustawieniach przeglądarki.
+const CRISIS_PANEL_KEY = 'gra_inwestycyjna_crisis_collapsed';
+function isCrisisPanelCollapsed() { try { return localStorage.getItem(CRISIS_PANEL_KEY) === '1'; } catch (e) { return false; } }
+function toggleCrisisPanel() {
+    try { localStorage.setItem(CRISIS_PANEL_KEY, isCrisisPanelCollapsed() ? '0' : '1'); } catch (e) { /* brak localStorage */ }
+    renderCrisisPanel();
+    document.querySelector('#crisis-panel button')?.focus();
+}
+/** Rysuje panel albo plakietkę bieżącego kryzysu; bez kryzysu znika. Przerysowuje tylko po zmianie. */
+function renderCrisisPanel() {
+    if (typeof document === 'undefined') return null;
+    let el = document.getElementById('crisis-panel');
+    const line = typeof crisisLine === 'object' ? crisisLine : null, def = line && CRISIS_LINES[line.id];
+    if (!def) { el?.remove(); document.getElementById('crisis-live')?.remove(); return null; }
     if (line.id === 'supply' && typeof unlockAcademyEntry === 'function') unlockAcademyEntry('efektByka');
-    const def = CRISIS_LINES[line.id], variant = def.variants?.[line.variant];
-    let el = document.getElementById('crisis-banner');
-    if (!el) { el = document.createElement('div'); el.id = 'crisis-banner'; el.className = 'crisis-banner'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
-    const idx = CRISIS_STAGES.indexOf(stage);
-    el.dataset.line = line.id; el.dataset.stage = stage; el.hidden = false;
-    el.innerHTML = `<svg class="crisis-banner-chart" viewBox="0 0 64 32" aria-hidden="true"><polyline points="2,6 14,9 22,7 32,16 40,14 50,25 62,28"/></svg>
-        <div class="crisis-banner-text"><strong>${uiIcon(def.svg || 'alert', 16)} ${escapeHtml(def.name)}${variant ? `: ${escapeHtml(variant.name.toLowerCase())}` : ''}</strong>
-        <span class="crisis-banner-stage">Etap ${idx + 1} z ${CRISIS_STAGES.length}: ${escapeHtml(CRISIS_STAGE_NAMES[stage] || stage)}</span>
-        <span class="crisis-banner-hint">Co to znaczy dla Ciebie: ${escapeHtml(CRISIS_BANNER_HINTS[line.id] || '')}</span></div>
-        <button type="button" class="btn-ghost-icon crisis-banner-close" aria-label="Zamknij baner kryzysu" onclick="closeCrisisBanner()">${uiIcon('zamknij', 16)}</button>`;
-    el.classList.remove('is-anim'); void el.offsetWidth; el.classList.add('is-anim'); // animacja od nowa przy każdym etapie
+    const collapsed = isCrisisPanelCollapsed(), idx = Math.max(0, CRISIS_STAGES.indexOf(line.stage)), total = CRISIS_STAGES.length, stage = CRISIS_STAGE_NAMES[line.stage] || line.stage, variant = def.variants?.[line.variant];
+    const name = `${def.name}${variant ? `: ${variant.name.toLowerCase()}` : ''}`, sig = [name, line.stage, collapsed].join('|');
+    if (el?.dataset.sig === sig) return el;
+    const isNew = !el, stageChanged = el?.dataset.stage !== line.stage;
+    if (!el) { el = document.createElement('div'); el.id = 'crisis-panel'; document.body.appendChild(el); }
+    let live = document.getElementById('crisis-live');
+    if (!live) { live = document.createElement('div'); live.id = 'crisis-live'; live.className = 'sr-only'; live.setAttribute('aria-live', 'polite'); document.body.appendChild(live); }
+    if (stageChanged) live.textContent = `${name}: ${stage}, etap ${idx + 1} z ${total}`;
+    Object.assign(el.dataset, { sig, stage: line.stage, line: line.id });
+    el.className = `crisis-panel${isNew ? ' is-new' : ''}`;
+    el.innerHTML = collapsed
+        ? `<button type="button" class="crb" aria-expanded="false" aria-label="Pokaż panel kryzysu: ${escapeHtml(name)}, ${stage}, etap ${idx + 1} z ${total}" onclick="toggleCrisisPanel()">${uiIcon(def.svg || 'alert', 16)}${escapeHtml(def.name)} <span class="n">${idx + 1} z ${total}</span></button>`
+        : `<aside class="cr" role="region" aria-label="Kryzys: ${escapeHtml(name)}"><header>${uiIcon(def.svg || 'alert', 20)}<h3>${escapeHtml(name)}</h3><button type="button" class="x" aria-expanded="true" aria-controls="crisis-body" aria-label="Zwiń panel kryzysu" onclick="toggleCrisisPanel()">${uiIcon('chevron-down', 16)}</button></header>
+        <div id="crisis-body"><div class="stg"><b>${stage}</b><span class="n">etap ${idx + 1} z ${total}</span></div><div class="steps" role="img" aria-label="Etap ${idx + 1} z ${total}: ${stage}">${CRISIS_STAGES.map((_, i) => `<i class="${i === idx ? 'now' : i < idx ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="chips">${def.down.map(s => `<span class="pill down">▼ ${escapeHtml(s)}</span>`).join('')}${def.up.map(s => `<span class="pill up">▲ ${escapeHtml(s)}</span>`).join('')}</div></div></aside>`;
     return el;
 }
 /** 0.18.8 D5 (makieta 29): baner „Czarny łabędź” — osobny wariant `.swan` (role=alert raz), fakty, chipy sektorów, plakietka w pasku do końca łabędzia. */
@@ -10009,7 +10017,6 @@ function updateSwanChip(show = !document.getElementById('swan-banner') || docume
     chip.innerHTML = `${uiIcon(SWAN_ICONS[swan.id] || 'kryzys-bank', 14)}${escapeHtml(swan.name)} · ${now} z ${of} kw.`;
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('swan-banner') && !document.getElementById('swan-banner').hidden) closeSwanBanner(); });
-function closeCrisisBanner() { const el = document.getElementById('crisis-banner'); if (el) el.hidden = true; }
 
 
 // =================================================================================

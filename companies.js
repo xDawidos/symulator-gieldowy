@@ -10267,7 +10267,7 @@ function revealFraud(stock, by) {
     const text = `🧾 KOREKTA WYNIKÓW: ${stock.name} (${stock.symbol}) zawyżała zyski — odpis ${formatZl(writeOff, 0)}, kurs −${formatNumberPl((drop * 100), 0)}%, zarząd odwołany (wykrył: ${by}).`;
     logEvent(text, 'company'); // pasek newsów (P7); mail tylko gdy gracz ma akcje (routeEventToMail)
     const heldNow = (playerPortfolio[stock.symbol]?.shares || 0) > 0 || (playerWallet?.portfolio?.[stock.symbol]?.shares || 0) > 0;
-    if (heldNow && typeof showBreakingNews === 'function') showBreakingNews(text, false); // 0.14.2 P7: „PILNE” tylko dla spółek gracza
+    if (heldNow && typeof showBreakingNews === 'function') showBreakingNews(text, [stock.symbol], false); // 0.14.2 P7: „PILNE” tylko dla spółek gracza
 
     // Afera audytora: firma, która niedawno dała „czystą” opinię.
     if (stock.audit?.done && stock.audit.clean && stock.audit.missed) {

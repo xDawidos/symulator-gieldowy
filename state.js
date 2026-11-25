@@ -2304,7 +2304,7 @@ function processMafiaQuarterly() {
     if (mafia.demand) {
         const deadline = mafia.demand.deadline ?? mafia.demand.quarter + 1;
         if (quarter > deadline) answerMafiaDemand(false);
-        else if (quarter === deadline && typeof showBreakingNews === 'function') showBreakingNews('Pan Gato czeka na odpowiedź — termin mija w tym kwartale (Szara strefa).', false);
+        else if (quarter === deadline && typeof pushNotification === 'function') pushNotification('Pan Gato czeka na odpowiedź, termin mija w tym kwartale (Szara strefa).', () => document.getElementById('mail-overlay') && openMailbox()); // 0.19.1c Z4: zwykłe powiadomienie
     }
 
     // Boty współpracujące z mafią; wrogie boty zlecają sabotaż spółek gracza.
@@ -2622,15 +2622,20 @@ function ensureScandals() {
 let breakingNewsTimer = null;
 
 /** Pasek pilnych wiadomości (u góry ekranu, ~5 s) + mail z gazety. */
-function showBreakingNews(text, mail = true) {
-    const bar = document.getElementById('breaking-news');
-    if (bar) {
-        bar.innerHTML = `<strong>🔴 PILNE</strong> ${escapeHtml(text)}`;
+/** Akcje spółki w funduszu albo na koncie prywatnym (także zagraniczne). */
+const isHeldByPlayer = symbol => (playerPortfolio[symbol]?.shares || 0) > 0 || (playerWallet?.portfolio?.[symbol]?.shares || 0) > 0 || (typeof foreignIssuers === 'object' && (foreignIssuers[symbol]?.holders?.player || 0) > 0);
+/** 0.19.1c Z4: pasek „Pilne” tylko, gdy gracz ma akcje którejś ze spółek; inaczej zwykłe powiadomienie i mail. Zwraca, czy pokazano pasek. */
+function showBreakingNews(text, symbols, mail = true) {
+    const urgent = symbols.some(isHeldByPlayer), bar = document.getElementById('breaking-news');
+    if (urgent && bar) {
+        bar.innerHTML = `${uiIcon('alert', 16)} <strong>PILNE</strong> ${escapeHtml(stripEmoji(text))}`;
         bar.hidden = false;
         clearTimeout(breakingNewsTimer);
         breakingNewsTimer = setTimeout(() => { bar.hidden = true; }, 5000);
     }
-    if (mail && typeof addMail === 'function') addMail({ sender: 'OBSER', subject: `🔴 PILNE: ${text.slice(0, 100)}`, body: text, importance: 3 });
+    if (!urgent && typeof pushNotification === 'function') pushNotification(text, () => document.getElementById('mail-overlay') && openMailbox());
+    if ((mail || !urgent) && typeof addMail === 'function') addMail({ sender: 'OBSER', subject: `${urgent ? 'PILNE: ' : ''}${text.slice(0, 100)}`, body: text, importance: urgent ? 3 : 2 });
+    return urgent;
 }
 
 // =================================================================================
@@ -2778,13 +2783,13 @@ function processParabanksQuarterly() {
 function collapseParabank(parabank, phase) {
     const scenario = PARABANK_SCENARIOS.find(s => s.id === parabank.scenario);
     const bank = commercialBanks.find(b => b.id === parabank.bankId);
-    const stock = getParabankStock(parabank);
+    const stock = getParabankStock(parabank), linked = [parabank.foreignId || parabank.symbol, ...stocks.filter(s => s.isBankStock && s.symbol === bank?.symbol).map(s => s.symbol)]; // parabank i bank (0.19.1c h5: lokata nie wystarcza)
     parabank.phase = phase;
 
     if (phase === 'investigation') {
         if (bank) bank.frozen = true;
         if (stock) { stock.price = 0.01; stock.isTradeLocked = true; stock.tradeHalted = true; if (parabank.foreignId) stock.history.push(stock.price); }
-        showBreakingNews(`Dziennikarskie śledztwo w sprawie ${scenario.bankName}! Notowania zawieszone, wypłaty wstrzymane.`);
+        showBreakingNews(`Dziennikarskie śledztwo w sprawie ${scenario.bankName}! Notowania zawieszone, wypłaty wstrzymane.`, linked);
         settleParabankDeposits(parabank, 0.2);
         // Kredyt z parabanku: syndyk żąda natychmiastowej spłaty.
         if (parabank.loan) {
@@ -2794,7 +2799,7 @@ function collapseParabank(parabank, phase) {
             addMail({ sender: CORPORATION_SENDER, subject: `🧾 Syndyk ${scenario.bankName}: natychmiastowa spłata kredytu`, body: `Syndyk ściąga kredyt funduszu (${formatZl(paid, 0)}).`, importance: 3 });
         }
     } else if (phase === 'police') {
-        showBreakingNews(`Policja prowadzi śledztwo w sprawie ${scenario.bankName}. Zarząd zatrzymany?`, false);
+        showBreakingNews(`Policja prowadzi śledztwo w sprawie ${scenario.bankName}. Zarząd zatrzymany?`, linked, false);
         logEvent(`🚓 Policja prowadzi śledztwo w sprawie ${scenario.bankName}.`, 'state');
         if (stock) {
             stock.price = Math.max(0.01, parabank.peakPrice * getRandomInRange(0.05, 0.15)); // wycena likwidacyjna
@@ -2802,7 +2807,7 @@ function collapseParabank(parabank, phase) {
             stock.tradeHalted = false;
         }
     } else if (phase === 'fled') {
-        showBreakingNews(`Prezes ${scenario.bankName} uciekł za granicę z pieniędzmi klientów.`);
+        showBreakingNews(`Prezes ${scenario.bankName} uciekł za granicę z pieniędzmi klientów.`, linked);
         if (stock) { if (parabank.foreignId) delistForeignIssuer(stock, stock.price); else delistStockAtPrice(stock, stock.price); }
         if (bank) { bank.isActive = false; bank.cash = 0; }
         parabank.phase = 'gone';

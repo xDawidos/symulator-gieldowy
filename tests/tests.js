@@ -17358,18 +17358,25 @@ group('0.18.1 P4 Szok podażowy i baner kryzysu', () => {
         } finally { resetCrises(); }
     });
 
-    test('baner kryzysu: niemodalny, pokazuje nazwę, etap i „co to znaczy dla Ciebie” przy starcie i każdym etapie; można zamknąć', () => {
+    test('panel kryzysu (0.19.1c Z4): widoczny przez cały kryzys i po wczytaniu, nie modalny, 6 odcinków, zwijanie zapamiętane, znika po końcu', () => {
         resetWorld([makeCompany('AAA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); resetCrises();
         try {
-            startCrisisLine('supply', { forced: true, skipSpark: true, variant: 'strait' });
-            const el = document.getElementById('crisis-banner');
-            assert(el && !el.hidden && el.getAttribute('role') === 'status', 'baner widoczny, rola status');
-            assert(/Szok podażowy/.test(el.textContent) && /Wybuch/.test(el.textContent) && /Co to znaczy dla Ciebie/.test(el.textContent), el.textContent);
-            assert(!/\p{Extended_Pictographic}/u.test(el.textContent), 'bez emoji');
-            enterCrisisStage('spread'); assert(/Zarażanie/.test(el.textContent) && el.dataset.stage === 'spread', 'nowy etap');
-            closeCrisisBanner(); assert(el.hidden, 'zamknięty');
-            for (const id of Object.keys(CRISIS_LINES)) assert(CRISIS_BANNER_HINTS[id], `podpowiedź dla linii ${id}`);
-        } finally { resetCrises(); document.getElementById('crisis-banner')?.remove(); }
+            localStorage.removeItem(CRISIS_PANEL_KEY); startCrisisLine('supply', { forced: true, skipSpark: true, variant: 'strait' });
+            let el = document.getElementById('crisis-panel'); assert(el && /Szok podażowy/.test(el.textContent) && /Wybuch/.test(el.textContent) && /etap 2 z 6/.test(el.textContent), el?.textContent);
+            assert(!el.querySelector('[role=dialog]') && el.querySelector('aside[role=region]'), 'nie modalny'); assertEq(el.querySelectorAll('.steps i').length, 6); assertEq([...el.querySelectorAll('.steps i')].findIndex(i => i.className === 'now'), 1); assert(!/\p{Extended_Pictographic}/u.test(el.textContent), 'bez emoji'); assert(/▼ Motoryzacja/.test(el.textContent) && /▲ Magazyny/.test(el.textContent), 'sektory');
+            for (const stage of ['spread', 'intervention', 'bottom', 'recovery']) { enterCrisisStage(stage); el = document.getElementById('crisis-panel'); assert(el && el.dataset.stage === stage && new RegExp(CRISIS_STAGE_NAMES[stage]).test(document.getElementById('crisis-live').textContent), stage); }
+            el.querySelector('button').click(); el = document.getElementById('crisis-panel'); assertEq(el.querySelector('button').getAttribute('aria-expanded'), 'false'); assertEq(document.activeElement, el.querySelector('button'), 'fokus'); el.remove(); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); applySaveSnapshot(snap); el = document.getElementById('crisis-panel'); assert(el && el.querySelector('.crb'), 'po wczytaniu plakietka'); el.querySelector('button').click(); assert(document.querySelector('#crisis-panel .cr'));
+            for (const [id, def] of Object.entries(CRISIS_LINES)) assert(def.down.length && def.up.length, `sektory linii ${id}`);
+            crisisLine = null; renderCrisisPanel(); assert(!document.getElementById('crisis-panel'), 'koniec');
+        } finally { resetCrises(); localStorage.removeItem(CRISIS_PANEL_KEY); renderCrisisPanel(); }
+    });
+    test('„Pilne” (0.19.1c Z4): pasek tylko przy akcjach gracza, inaczej powiadomienie i mail', () => {
+        resetWorld([makeCompany('AAA'), makeCompany('BBB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const bar = document.body.appendChild(document.createElement('div')), keep = [pushNotification, playerPortfolio], seen = []; bar.id = 'breaking-news'; bar.hidden = true; pushNotification = t => seen.push(t);
+        try {
+            playerPortfolio = { BBB: { shares: 1, avgPrice: 1, assetType: 'stock' } }; const n = mailbox.messages.length; assertEq(showBreakingNews('Zła wiadomość', ['AAA'], false), false); assert(bar.hidden, 'bez paska'); assertEq(seen.length, 1); assertEq(mailbox.messages.length, n + 1, 'mail'); assert(!mailbox.messages.some(m => /PILNE: Zła/.test(m.subject)));
+            assertEq(showBreakingNews('Zła wiadomość 2', ['AAA', 'BBB']), true); assert(!bar.hidden && /PILNE/.test(bar.textContent) && !/\p{Extended_Pictographic}/u.test(bar.textContent), 'pasek'); assertEq(seen.length, 1); bar.hidden = true; playerPortfolio = {}; playerWallet.portfolio = { AAA: { shares: 2, avgPrice: 1 } }; assertEq(showBreakingNews('x', ['AAA'], false), true, 'konto prywatne');
+        } finally { bar.remove(); [pushNotification, playerPortfolio] = keep; playerWallet.portfolio = {}; }
     });
 });
 

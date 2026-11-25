@@ -854,6 +854,7 @@ function applySaveSnapshot(snapshot) {
     restoreIndexLevels(snapshot.indexes); // 0.17.1: po funduszu i spółkach (stary zapis bierze poziom z tygodni okresu funduszu)
     syncGameChartClock(); // 0.15.4 P2: zegar osi wykresów nie cofa się za zapisane punkty
     report.ok = true;
+    if (typeof renderCrisisPanel === 'function') renderCrisisPanel(); // 0.19.1c Z4: panel po wczytaniu
     return report;
 }
 
@@ -1287,6 +1288,7 @@ function runStockTick(skipUi, speedMultiplier, tickSteps) {
         displayStartups(currentStartupInputs);
         displayEtfs();
         displayPortfolio();
+        renderCrisisPanel(); // 0.19.1c Z4
         displayFundPanel();
         updateTopbarKPIs(); // 0.19.1a E7: NAV w nagłówku po każdym ticku ceny (rysowanie i tak najwyżej raz na klatkę)
         if (openStockDrawerSymbol) updateDrawerImpact(openStockDrawerSymbol); // E7: „Wartość ~…” w otwartej szufladzie z bieżącym kursem
