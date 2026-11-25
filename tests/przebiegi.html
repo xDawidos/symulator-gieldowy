@@ -1590,7 +1590,8 @@ const PROBE_SOCIETY = `(function () {
     };
     const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
     // 0.19.1c S5: wydatki skarbu na kwartał: dotacje strat, dopłaty kryzysowe, wezwania, zakupy pakietów; największy bot zagraniczny (akcje, gotówka PLN)
-    const X = { sub: 0, cri: 0, ten: 0, pak: 0 };
+    const X = { sub: 0, cri: 0, ten: 0, pak: 0, en: 0 };
+    { const f = settleEnergySubsidy; settleEnergySubsidy = function () { const r = f.apply(this, arguments); X.en += Number(r) || 0; return r; }; }
     { const f = computeQuarterResults; computeQuarterResults = function () { const r = f.apply(this, arguments); X.sub += Number(r?.subsidy) || 0; return r; }; }
     { const f = crisisSubsidy; crisisSubsidy = function () { const r = f.apply(this, arguments); X.cri += Number(r) || 0; return r; }; }
     if (typeof payFromMinistry === 'function') { const f = payFromMinistry; payFromMinistry = function () { const r = f.apply(this, arguments); X.ten += Number(r) || 0; return r; }; }
