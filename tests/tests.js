@@ -6188,7 +6188,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 27, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 28, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -14568,7 +14568,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 27, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 28, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15066,7 +15066,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 27); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 28); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -18930,3 +18930,31 @@ group('0.19.1a AK Zapis v27', () => {
         } finally { applySaveSnapshot(snap0); }
     });
 });
+
+group('0.19.1b B1 Klasy i nierówności', () => {
+    const world = fn => () => { const keep = JSON.stringify([society, macro]); try { resetWorld([makeCompany('KLA')]); society = createSocietyState(); macro.election.ruling = 'market'; macro.election.coalition = null; fn(); } finally { [society, macro] = JSON.parse(keep); syncParties(); } };
+    const top = (c = society.classes) => c.mid + c.upperMid + c.rich, sum = c => Object.values(c).reduce((a, b) => a + b, 0);
+    const run = (q, gdp, unemployment) => { for (let i = 0; i < q; i++) { macro.gdpAnnual = gdp; macro.unemployment = unemployment; macro.inflation = 0.03; society.education = 60; society.population = Math.round(society.population * 1.0005); updateClassTarget(); applyClassMobility(society, getClassMobilityShift(), 0); } };
+    test('PKB 2,5% przez 20 lat: średnia, wyższa średnia i zamożna razem +3–8 pp; cel powyżej startu, suma 100%', world(() => {
+        run(80, 0.025, 0.06); const d = (top() - 0.49) * 100; assert(d >= 3 && d <= 8, `zmiana ${d}`); assert(society.classTarget.poor < 0.22 && society.classTarget.rich > 0.10, 'cel'); assertNear(sum(society.classTarget), 1, 1e-9); assertNear(sum(society.classes), 1, 1e-9);
+    }));
+    test('recesja ≥ 2 lata obniża klasy wyższe; warunki średniej cyklu nie dają dryfu', world(() => {
+        run(8, -0.02, 0.09); assert(top() < 0.485, 'recesja'); society = createSocietyState(); society.income = null; run(80, 0.01, 0.07); assert(Math.abs(top() - 0.49) < 0.01, `dryf ${top()}`);
+        society = createSocietyState(); for (let i = 0; i < 400; i++) applyClassMobility(society, i % 2 ? 0.008 : -0.008); assert(Math.abs(society.classes.veryRich - 0.03) < 0.002, 'cykl zero nie puchnie');
+    }));
+    test('edukacja podnosi awans, bezrobocie i inflacja obniżają, limit ±0,8%; ustawy liczone od poziomu startowego', world(() => {
+        macro.gdpAnnual = 0.01; macro.unemployment = 0.07; macro.inflation = 0.03; society.education = 60; assertNear(getClassMobilityShift(), 0, 1e-9); society.education = 70; assert(getClassMobilityShift() > 0, 'edukacja'); society.education = 60; macro.unemployment = 0.10; assert(getClassMobilityShift() < 0, 'bezrobocie'); macro.gdpAnnual = 1; assertNear(getClassMobilityShift(), 0.008, 1e-9);
+        assertNear(getLawPoorMobility(), 0, 1e-12); society.laws.minWage++; assert(getLawPoorMobility() > 0, 'płaca wyżej'); society.laws.minWage -= 2; assert(getLawPoorMobility() < 0, 'niżej'); const poor = society.classes.poor; applyClassMobility(society, 0, -0.002); assert(society.classes.poor > poor, 'spadek do biednych');
+    }));
+    test('Gini: start ok. 0,30; progi 0,28 i 0,38 zmieniają poparcie, strajki i wejście komunistów', world(() => {
+        assert(Math.abs(getGini() - 0.30) < 0.01, `start ${getGini()}`); macro.election.parties = ['market', 'state', 'people', 'social', 'commie', 'libert']; syncParties(); const base = computePartySupport(false), union = getUnionChance(makeUnionStock());
+        society.classes = { poor: 0.45, lowerMid: 0.2, mid: 0.1, upperMid: 0.08, rich: 0.07, veryRich: 0.10 }; const g = getGini(); assert(g > 0.38, `wysoki ${g}`); assert(getUnionChance(makeUnionStock()) > union * 1.19, 'związki'); macro.unemployment = 0.05; assert(PARTY_ENTRY.commie(), 'wejście komunistów');
+        const hi = computePartySupport(false); const orig = GINI_RULES.high; try { GINI_RULES.high = 1; const no = computePartySupport(false); assert(hi.people > no.people && hi.commie > no.commie, 'protest'); } finally { GINI_RULES.high = orig; }
+        society.classes = { poor: 0, lowerMid: 0.1, mid: 0.8, upperMid: 0.1, rich: 0, veryRich: 0 }; assert(getGini() < 0.28, 'niski'); const low = computePartySupport(false); GINI_RULES.gov = 0; try { assert(low.market > computePartySupport(false).market, 'rząd +1'); } finally { GINI_RULES.gov = 1; } assert(base.market > 0);
+    }));
+    test('historia kwartału ma klasy i Giniego; zapis v27 bez pól wczytuje się z celem startowym', world(() => {
+        advanceSocietyQuarter(); const h = society.history.at(-1); assert(h.classes.poor > 0 && h.gini > 0.2 && society.income.gdp > 0, 'historia');
+        const snap = JSON.parse(JSON.stringify(society)); delete snap.classTarget; delete snap.income; society = snap; ensureSocietyState(); assertNear(sum(society.classTarget), 1, 1e-9); society.classTarget.rich = 0.12; society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(society.classTarget.rich, 0.12);
+    }));
+});
+function makeUnionStock() { const s = makeCompany('UNI'); s.workforce = { satisfaction: 40, policy: 'standard', employees: 300 }; return s; }

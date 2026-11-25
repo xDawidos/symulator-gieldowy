@@ -4860,7 +4860,7 @@ const PARTY_ENTRY = {
     tech: () => (Number(society.education) || 0) >= 60,
     green: () => (Number(society.energy?.pollution) || 0) >= GREENS_SWAP_POLLUTION,
     libert: () => (Number(society.budget?.deficitQuarters) || 0) >= 4,
-    commie: () => macro.unemployment >= 0.10 || (typeof crisisLine === 'object' && crisisLine ? CRISIS_STAGES.indexOf(crisisLine.stage) >= 2 : false),
+    commie: () => macro.unemployment >= 0.10 || getGini() > GINI_RULES.high || (typeof crisisLine === 'object' && crisisLine ? CRISIS_STAGES.indexOf(crisisLine.stage) >= 2 : false),
     anarch: () => (Number(oversight?.corruption) || 0) >= 60 || (typeof getLifeQuality === 'function' && getLifeQuality() < 30)
 };
 
@@ -5546,7 +5546,13 @@ const DEMAND_ELASTICITY = { 'Motoryzacja': 1.3, 'Alkohole': 0.4, 'Rybołówstwo'
 const DEMAND_GROWTH_SCALE = 0.02;           // +(popyt − 1) × elastyczność × 2 pp na kwartał
 const POPULATION_NATURAL_GROWTH = 0.0005;   // +0,05% na kwartał
 const CLASS_MOBILITY_LIMIT = 0.008;         // ±0,8% udziału klasy na kwartał
-const CLASS_REVERSION = 0.03;               // pokoleniowa wymiana: powolny powrót do struktury startowej
+const CLASS_REVERSION = 0.01;               // 0.19.1b B1: powolny powrót do celu struktury (dawniej 3% do startu)
+// 0.19.1b B1: cel struktury klas = start przesunięty o szczebel z logarytmem realnego dochodu na mieszkańca (wygładzony 8 kw.)
+const CLASS_TARGET_RULES = { smooth: 1 / 8, income: 0.3, max: 0.3 };
+// Ruch klas to odchylenie od średniej cyklu (diagnoza B0: PKB 0,9%, bezrobocie 7,3%, inflacja 3,0%). Dawne progi 2% i 6% spychały klasy w dół w każdej grze.
+const CLASS_SHIFT_RULES = { gdp: 0.2, gdpBase: 0.01, unemployment: 0.1, unemploymentBase: 0.07, inflation: 0.2, inflationBase: 0.03, education: 0.0001, educationBase: 60 };
+// 0.19.1b B1 (D3): Gini z udziałów i wag klas + stała za rozrzut wewnątrz klas; progi skutków
+const GINI_RULES = { spread: 0.08, high: 0.38, low: 0.28, protest: 50, gov: 1, strike: 1.2 };
 const EDUCATION_TARGETS = { low: 45, medium: 60, high: 75 };
 const EDUCATION_LABELS = { low: 'niski', medium: 'średni', high: 'wysoki' };
 const SPECIALIST_SHORTAGE_SECTORS = ['Technologia', 'Badania', 'Medycyna'];
@@ -5776,6 +5782,8 @@ function createSocietyState() {
     const state = {
         population: Math.round(getRandomInRange(36e6, 40e6)),
         classes,
+        classTarget: { ...classes },
+        income: null, // 0.19.1b B1: { gdp, pop, smooth }
         demandIndex: 1,
         education: 55,
         educationPriority: 'medium',
@@ -5885,17 +5893,38 @@ function applyClassMobility(state, s, poorUp = 0) {
     const ids = SOCIETY_CLASSES.map(c => c.id);
     const shares = ids.map(id => Number(state.classes[id]) || 0);
     const next = [...shares];
-    if (s > 0) {
-        for (let i = 0; i < shares.length - 1; i++) { const moved = shares[i] * s; next[i] -= moved; next[i + 1] += moved; }
-    } else if (s < 0) {
-        for (let i = 1; i < shares.length; i++) { const moved = shares[i] * -s; next[i] -= moved; next[i - 1] += moved; }
-    }
-    if (poorUp > 0) { const moved = next[0] * poorUp; next[0] -= moved; next[1] += moved; }
-    // Wymiana pokoleń: powolny powrót do struktury startowej (bez dryfu do 0 albo 50%).
-    SOCIETY_CLASSES.forEach((cls, i) => { next[i] += (cls.start - next[i]) * CLASS_REVERSION; });
+    // 0.19.1b B1: przepływ przez granicę klas liczony od mniejszej z nich, więc cykl o średniej zero nie daje dryfu (klasa bardzo zamożna nie puchnie)
+    for (let i = 0; i < shares.length - 1; i++) { const moved = Math.min(shares[i], shares[i + 1]) * s; next[i] -= moved; next[i + 1] += moved; }
+    if (poorUp) { const moved = (poorUp > 0 ? next[0] : next[1]) * poorUp; next[0] -= moved; next[1] += moved; }
+    // Wymiana pokoleń: powolny powrót do celu struktury (0.19.1b B1: cel rośnie z realnym dochodem).
+    SOCIETY_CLASSES.forEach((cls, i) => { next[i] += ((state.classTarget?.[cls.id] ?? cls.start) - next[i]) * CLASS_REVERSION; });
     const total = next.reduce((a, b) => a + Math.max(0, b), 0) || 1;
     ids.forEach((id, i) => { state.classes[id] = Math.max(0, next[i]) / total; });
 }
+
+/** Struktura startowa przesunięta o szczebel: t > 0 w górę, t < 0 w dół. */
+function shiftClassStructure(t) {
+    const out = SOCIETY_CLASSES.map(c => c.start), n = out.length;
+    SOCIETY_CLASSES.forEach((c, i) => { const to = i + Math.sign(t); if (to >= 0 && to < n && t) { const moved = c.start * Math.abs(t); out[i] -= moved; out[to] += moved; } });
+    return Object.fromEntries(SOCIETY_CLASSES.map((c, i) => [c.id, out[i]]));
+}
+/** Co kwartał: realny dochód (płace realne × PKB na mieszkańca względem startu, wygładzony) i cel struktury. */
+function updateClassTarget() {
+    const inc = society.income || (society.income = { gdp: 1, pop: society.population, smooth: 1 });
+    inc.gdp *= 1 + (Number(macro?.gdpAnnual) || 0) / 4;
+    const now = getAverageWageIndex() * inc.gdp * inc.pop / Math.max(1, society.population);
+    inc.smooth += (now - inc.smooth) * CLASS_TARGET_RULES.smooth;
+    society.classTarget = shiftClassStructure(clampValue(CLASS_TARGET_RULES.income * Math.log(Math.max(0.2, inc.smooth)), -CLASS_TARGET_RULES.max, CLASS_TARGET_RULES.max));
+}
+/** Wskaźnik Giniego z klas (średnia różnica wag / 2 × średnia) + stała za rozrzut wewnątrz klas. */
+function getGini(classes = society.classes) {
+    const rows = SOCIETY_CLASSES.map(c => [Number(classes?.[c.id]) || 0, c.weight]), mean = rows.reduce((t, [p, w]) => t + p * w, 0) || 1;
+    let diff = 0;
+    for (const [p, w] of rows) for (const [q, v] of rows) diff += p * q * Math.abs(w - v);
+    return diff / (2 * mean) + GINI_RULES.spread;
+}
+/** Średnia, średnia wyższa i zamożne razem z bardzo zamożnymi (poziom życia). */
+const getMiddleUpperShare = (classes = society.classes) => ['mid', 'upperMid', 'rich', 'veryRich'].reduce((t, id) => t + (Number(classes?.[id]) || 0), 0);
 
 /** Dopisuje udział do klasy biednej (imigracja) i normalizuje sumę do 100%. */
 function addToPoorClass(share) {
@@ -5904,12 +5933,13 @@ function addToPoorClass(share) {
     for (const id of Object.keys(society.classes)) society.classes[id] /= total;
 }
 
-/** Przesunięcie klas z gospodarki: PKB, bezrobocie, inflacja. */
+/** Przesunięcie klas z gospodarki: PKB, bezrobocie, inflacja, edukacja. */
 function getClassMobilityShift() {
     const gdp = Number(macro?.gdpAnnual) || 0;
     const unemployment = Number(macro?.unemployment) || NATURAL_UNEMPLOYMENT;
     const inflation = Number(macro?.inflation) || INFLATION_TARGET;
-    return clampValue((gdp - 0.02) * 0.4 - (unemployment - 0.06) * 0.5 - (inflation - INFLATION_TARGET) * 0.2, -CLASS_MOBILITY_LIMIT, CLASS_MOBILITY_LIMIT);
+    const R = CLASS_SHIFT_RULES, education = ((Number(society?.education) || R.educationBase) - R.educationBase) * R.education;
+    return clampValue((gdp - R.gdpBase) * R.gdp - (unemployment - R.unemploymentBase) * R.unemployment - (inflation - R.inflationBase) * R.inflation + education, -CLASS_MOBILITY_LIMIT, CLASS_MOBILITY_LIMIT);
 }
 
 /** Wpis do dziennika bez osobnego maila (trafia do kwartalnego raportu kraju). */
@@ -5995,6 +6025,7 @@ function advanceSocietyQuarter() {
     if (typeof advanceSocialPolicy === 'function') advanceSocialPolicy();    // S5: ustawy, budżet
 
     const poorUp = typeof getLawPoorMobility === 'function' ? getLawPoorMobility() : 0;
+    updateClassTarget(); // 0.19.1b B1
     applyClassMobility(society, getClassMobilityShift(), poorUp);
     society.demandIndex = getDemandIndex() + (typeof getSecurityDemandAdj === 'function' ? getSecurityDemandAdj() : 0); // 0.17 S6: bezpieczeństwo
     advanceEducation();
@@ -6005,7 +6036,8 @@ function advanceSocietyQuarter() {
 
     society.history.push({
         quarter: society.quarter, population: society.population, demand: society.demandIndex, education: society.education,
-        poor: society.classes.poor, migration: society.migration.last, shortage: society.shortage, wages: { ...society.wages }
+        poor: society.classes.poor, migration: society.migration.last, shortage: society.shortage, wages: { ...society.wages },
+        classes: Object.fromEntries(Object.entries(society.classes).map(([id, v]) => [id, +v.toFixed(4)])), gini: +getGini().toFixed(4) // 0.19.1b B1
     });
     if (society.history.length > SOCIETY_HISTORY_LIMIT) society.history.shift();
 }
@@ -6149,10 +6181,10 @@ const LAW_ANNOUNCEMENT_EFFECTS = {
     emissionTrading: { 1: { 'Energia': -0.015, 'Chemia': -0.01, 'Przemysł': -0.01 }, '-1': { 'Energia': 0.015, 'Chemia': 0.01, 'Przemysł': 0.01 } } // 0.19.1a A3
 };
 
-/** Przesunięcia biednych do średniej niższej z ustaw (na kwartał). */
+/** Przesunięcia biednych do średniej niższej z ustaw (na kwartał) względem poziomu startowego (0.19.1b B1). */
 function getLawPoorMobility() {
     const laws = society?.laws || {};
-    return 0.002 * (Number(laws.minWage) || 0) + 0.0015 * (Number(laws.housing) || 0);
+    return 0.002 * ((Number(laws.minWage) || 0) - SOCIAL_LAWS.minWage.start) + 0.0015 * ((Number(laws.housing) || 0) - SOCIAL_LAWS.housing.start);
 }
 
 function describeLawLevel(lawId, level = society.laws[lawId]) {
@@ -6457,6 +6489,9 @@ function computePartySupport(withNoise = true) {
     if (badTimes && ruling !== 'social' && support.social !== undefined) support.social += SOCIAL_CRISIS_BONUS;
     if (support[ruling] !== undefined && typeof getLifeVoteAdj === 'function') support[ruling] += getLifeVoteAdj(); // 0.17.2 E6
     if (support.green !== undefined) support.green += Math.max(0, (Number(society.energy?.pollution) || 0) - 30) * GREENS_POLLUTION_SUPPORT + (typeof getEcoPressure === 'function' ? getEcoPressure() * ECO_PRESSURE_RULES.greensSupport : 0); // 0.18.6 O5: + presja × 0,05 pp
+    const gini = getGini(); // 0.19.1b B1: nierówności
+    if (gini > GINI_RULES.high) for (const id of ['people', 'commie']) { if (support[id] !== undefined) support[id] += (gini - GINI_RULES.high) * GINI_RULES.protest; }
+    else if (gini < GINI_RULES.low && support[ruling] !== undefined) support[ruling] += GINI_RULES.gov;
     PARTY_IDS.forEach(id => { support[id] *= 1 + SPONSOR_RULES.boost * getSponsorPackages(id); }); // 0.19.1a A5: pakiety sponsoringu zamiast dawnego +10 pp z kwoty
     if (withNoise) PARTY_IDS.forEach(id => { support[id] += (Math.random() - 0.5) * 10 * Math.min(1, support[id] / 20); }); // 0.19.1a A1: mała partia ma mniejszy błąd sondażu
     PARTY_IDS.forEach(id => { support[id] = Math.max(1, support[id]); });
