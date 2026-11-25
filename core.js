@@ -5728,7 +5728,7 @@ function maybeSwapGreens(pollution = Number(society?.energy?.pollution) || 0, ro
     const support = computePartySupport(false), out = PARTY_IDS.length < PARTY_SLOTS ? null : getWeakestParty(support);
     if (PARTY_IDS.length >= PARTY_SLOTS && !out) return false;
     replaceParty(out, 'green', support);
-    logSociety(`🌿 Zieloni wchodzą do polityki${out ? `, poza scenę schodzi ${RULING_PARTIES[out].name}` : ''}. Zanieczyszczenie stało się tematem wyborów.`);
+    logSociety(`Zieloni wchodzą do polityki${out ? `, poza scenę schodzi ${RULING_PARTIES[out].name}` : ''}. Zanieczyszczenie stało się tematem wyborów.`);
     return true;
 }
 /** Po wyborach: licznik partii poniżej progu, wyjście po 2 wyborach z rzędu, wejście z puli na wolne miejsce. Najwyżej 1 zmiana na wybory. */

@@ -615,7 +615,7 @@ function collectClimateFee(e) {
 // ---------------------------------------------------------------------------------
 const ETS_RULES = { p0: 0.005, exp: 3, band: [0.2, 4], decline: [0, 0.02, 0.04, 0.06], free: [0, 0.3, 0, 0], histQ: 8, lawChance: 0.08, lawClimate: 2,
     conv: { share: 0.008, quarters: 4, cost: 0.6, buildQ: [6, 8], pressure: 60, cash: 0.25 },
-    abate: { from: 0.004, chance: 0.04, ref: 0.01, cut: 0.07, cost: 0.02 } }; // modernizacja emitentów poza węglem: kalibracja (seria a11: sama konwersja bloków zostawiała zanieczyszczenie 84)
+    abate: { from: 0.004, chance: 0.03, ref: 0.01, cut: 0.06, cost: 0.02 } }; // modernizacja emitentów poza węglem: kalibracja (seria a11: sama konwersja bloków zostawiała zanieczyszczenie 84)
 const getEtsLevel = () => Number(society?.laws?.emissionTrading) || 0;
 const isEtsActive = () => getEtsLevel() >= 1 && society?.ets?.cap > 0;
 /** Cena uprawnienia: część przychodu przy emisyjności 1. */
@@ -657,7 +657,7 @@ function processEts(e) {
     processFakePermits(e, x);
     return x;
 }
-/** Emitent z kosztem uprawnień > 0,4% przychodu modernizuje instalacje: emisje −7 pp za 2% przychodu kwartału, szansa rośnie z kosztem. Gdy emisje zejdą pod limit, cena spada i modernizacje ustają. */
+/** Emitent z kosztem uprawnień > 0,4% przychodu modernizuje instalacje: emisje −6 pp za 2% przychodu kwartału, szansa rośnie z kosztem. Gdy emisje zejdą pod limit, cena spada i modernizacje ustają. */
 function processEtsAbatement(e) {
     const R = ETS_RULES.abate;
     let n = 0;
