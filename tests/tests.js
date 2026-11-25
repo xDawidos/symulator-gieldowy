@@ -19121,3 +19121,35 @@ group('0.19.1c Z2 Pozycje funduszu', () => {
         closeOpenStockDrawer(); ownedOnlyFilter = false; setSectorFilter({ sector: 'Budowlany' }); assert(!document.querySelector('#stock-table-body tr[data-symbol="POA"]'), 'odfiltrowana'); try { close('POA').click(); assertEq(document.getElementById('dqty-POA')?.value, '100', 'mimo filtra'); } finally { setSectorFilter({ sector: 'all' }); }
     }));
 });
+
+group('0.19.1c Z3 Stop loss i take profit', () => {
+    const world = fn => () => {
+        const host = document.body.appendChild(document.createElement('div')), keep = [playerPortfolio, activeTradingAccount, pushNotification, positionsUi.order, positionsUi.sectors, skills.etfExpert.unlockedLevel], mails = [];
+        try {
+            const a = makeCompany('SLA', { sector: ['Energia'] }); resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+            a.price = 100; a.isTradeLocked = false; activeTradingAccount = 'fund'; playerPortfolio = { SLA: { shares: 50, avgPrice: 90, assetType: 'stock' } }; playerWallet.portfolio = {}; a.sharesHeld = 50; positionsUi.draft = {}; heldOrderNotices.clear(); positionsUi.order = null; positionsUi.sectors = new Set(['Energia']);
+            pushNotification = t => mails.push(t); host.innerHTML = '<table id="my-stocks-list"><thead></thead></table><table><tbody id="stock-table-body"></tbody></table><span id="mkpi-active"></span>';
+            fn(a, playerPortfolio.SLA, mails, host);
+        } finally { closeOpenStockDrawer(); host.remove(); [playerPortfolio, activeTradingAccount, pushNotification, positionsUi.order, positionsUi.sectors, skills.etfExpert.unlockedLevel] = keep; }
+    };
+    test('zły kierunek progu nie zapisuje zlecenia; wykonanie po bieżącym kursie powyżej i poniżej progu; sprzedaż całości znosi zlecenie', world((a, h, mails) => {
+        assertEq(setHoldingOrder('fund', 'SLA', 'sl', 105).reason, `Powyżej kursu ${formatNumberPl(100, 2)}`); assertEq(setHoldingOrder('fund', 'SLA', 'tp', 95).ok, false); assert(!h.sl && !h.tp); assert(setHoldingOrder('fund', 'SLA', 'sl', 80).ok && setHoldingOrder('fund', 'SLA', 'tp', 120).ok);
+        processHoldingOrders(); assertEq(playerPortfolio.SLA.shares, 50, 'w widełkach nic'); a.price = 121; const cash = playerCash, expected = 121 * 50 * (1 - getTradeSlippage(a, 50) / 2); processHoldingOrders(); assert(!playerPortfolio.SLA, 'take profit'); assert(playerCash > cash && playerCash <= cash + expected * 1.02, 'po bieżącym kursie'); assert(/^Take profit: .*50 szt\. po/.test(mails[0]), mails[0]);
+        playerPortfolio.SLA = { shares: 10, avgPrice: 100, assetType: 'stock' }; a.sharesHeld += 10; a.price = 50; processHoldingOrders(); assertEq(playerPortfolio.SLA.shares, 10, 'nowa pozycja bez starego zlecenia');
+    }));
+    test('luka: stop loss po kursie gorszym niż próg, z progiem w powiadomieniu', world((a, h, mails) => { h.sl = 80; a.price = 60; processHoldingOrders(); assert(!playerPortfolio.SLA); assert(/^Stop loss po luce: /.test(mails[0]) && mails[0].includes(formatZl(80, 2)) && mails[0].includes(formatZl(60, 2)), mails[0]); }));
+    test('zastaw i wstrzymany handel: zlecenie czeka, jedno powiadomienie; wolne akcje sprzedane', world((a, h, mails) => {
+        h.sl = 80; a.price = 70; a.isTradeLocked = true; processHoldingOrders(); processHoldingOrders(); assertEq(h.shares, 50); assertEq(mails.length, 1); assert(/wstrzymany: .*handel wstrzymany/.test(mails[0]), mails[0]); a.isTradeLocked = false; h.lockedShares = 50; processHoldingOrders(); assert(/zastaw/.test(mails[1]), mails[1]); assertEq(h.shares, 50); h.lockedShares = 20; processHoldingOrders(); assertEq(playerPortfolio.SLA.shares, 20, 'zastaw zostaje');
+    }));
+    test('split dzieli próg razem z kursem; zapis i wczytanie zachowują zlecenia', world((a, h) => { h.sl = 80; h.tp = 120; executeSplit(a, { kind: 'split', ratio: 5 }); assertNear(h.sl, 16, 'sl', 1e-9); assertNear(h.tp, 24, 'tp', 1e-9); assertEq(h.shares, 250); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); applySaveSnapshot(snap); assertNear(playerPortfolio.SLA.sl, 16, 'po wczytaniu', 1e-9); assertNear(playerPortfolio.SLA.tp, 24, 'po wczytaniu', 1e-9); }));
+    test('ETF i konto prywatne; indeks i startup bez zleceń', world((a) => {
+        playerPortfolio = { GIG: { shares: 1, avgPrice: 1, assetType: 'index' } }; assertEq(setHoldingOrder('fund', 'GIG', 'sl', 0.5).ok, false); playerWallet.portfolio = { SLA: { shares: 5, avgPrice: 90, assetType: 'stock', sl: 80 } }; a.price = 79; const c = playerWallet.cash; processHoldingOrders(); assert(!playerWallet.portfolio.SLA && playerWallet.cash > c, 'konto prywatne'); assertEq(activeTradingAccount, 'fund');
+        const etf = etfs[0]; if (etf) { skills.etfExpert.unlockedLevel = 1; playerPortfolio = { [etf.symbol]: { shares: 2, avgPrice: etf.price, assetType: 'etf', tp: etf.price * 0.9 } }; etf.units += 2; processHoldingOrders(); assert(!playerPortfolio[etf.symbol], 'ETF'); }
+    }));
+    test('pola: zły próg daje aria-invalid, zmiana jednostki nie zmienia progu, znaczniki słowem, szuflada ma te same pola; bez emoji', world((a, h, mails, host) => {
+        displayPortfolio(); const t = document.getElementById('my-stocks-list'); t.querySelector('[data-o]').click(); const q = s => t.querySelector(s), type = (sel, v) => { q(sel).value = v; q(sel).dispatchEvent(new Event('input', { bubbles: true })); };
+        type('#p-sl-SLA', '105'); q('#p-sl-SLA-b').click(); assertEq(q('#p-sl-SLA').getAttribute('aria-invalid'), 'true'); assert(!h.sl && /Powyżej kursu/.test(q('#p-sl-SLA-s').textContent)); type('#p-sl-SLA', '81,00'); q('#p-sl-SLA-b').click(); assertEq(h.sl, 81); assert(/czeka · −10,0%/.test(q('#p-sl-SLA-s').textContent), q('#p-sl-SLA-s').textContent); assert(/Stop loss 81,00: czeka/.test(q('.ord').textContent));
+        q('[data-kind="sl"] [data-unit="%"]').click(); assertEq(h.sl, 81); assert(/-10,00|−10,00/.test(q('#p-sl-SLA').value), q('#p-sl-SLA').value); assertEq(q('[data-kind="sl"] [data-unit="%"]').getAttribute('aria-pressed'), 'true'); assertEq(document.activeElement, q('[data-kind="sl"] [data-unit="%"]'), 'fokus');
+        toggleStockDrawer('SLA'); const d = document.getElementById('dorders-SLA') || (displayStocks({}), renderStockDrawer('SLA'), document.getElementById('dorders-SLA')); assertEq(d.querySelectorAll('.sltp input').length, 2, 'szuflada'); assert(!/\p{Extended_Pictographic}/u.test(t.textContent + d.textContent)); q('#p-sl-SLA-b').click(); assert(!h.sl, 'Usuń'); assert(!q('.ord'));
+    }));
+});

@@ -483,6 +483,59 @@ function sellStock(symbol, quantity) {
     checkPlayerTierUpgrade();
 }
 
+// ---------------------------------------------------------------------------------
+// 0.19.1c Z3: stop loss i take profit dla akcji i ETF (fundusz i konto prywatne). Próg w PLN za akcję w holding.sl / holding.tp.
+// ---------------------------------------------------------------------------------
+const HOLDING_ORDERS = { sl: 'Stop loss', tp: 'Take profit' };
+const ORDER_GAP = 0.01; // kurs gorszy od progu o ponad 1% = wykonanie po luce
+const heldOrderNotices = new Map(); // wstrzymane zlecenie ogłaszane raz na powód (nie w zapisie)
+const getAccountPortfolio = account => account === 'private' ? (playerWallet?.portfolio || {}) : playerPortfolio;
+const canHaveOrders = holding => Boolean(holding && holding.shares > 0 && (!holding.assetType || holding.assetType === 'stock' || holding.assetType === 'etf'));
+const getOrderAsset = (symbol, holding) => holding?.assetType === 'etf' ? etfs.find(e => e.symbol === symbol) : stocks.find(s => s.symbol === symbol);
+/** Ustawia zlecenie (price w PLN) albo je usuwa (price null). Zwraca { ok, reason }. */
+function setHoldingOrder(account, symbol, kind, price) {
+    const holding = getAccountPortfolio(account)[symbol], asset = getOrderAsset(symbol, holding);
+    if (!HOLDING_ORDERS[kind] || !canHaveOrders(holding) || !asset) return { ok: false, reason: 'Brak pozycji' };
+    heldOrderNotices.delete(`${account}:${symbol}:${kind}`);
+    if (price === null) { delete holding[kind]; return { ok: true }; }
+    if (!(Number.isFinite(price) && price > 0)) return { ok: false, reason: 'Podaj cenę' };
+    if (kind === 'sl' && price >= asset.price) return { ok: false, reason: `Powyżej kursu ${formatNumberPl(asset.price, 2)}` };
+    if (kind === 'tp' && price <= asset.price) return { ok: false, reason: `Poniżej kursu ${formatNumberPl(asset.price, 2)}` };
+    holding[kind] = price;
+    return { ok: true };
+}
+/** Dlaczego zlecenia nie da się teraz wykonać (pusty = da się). */
+function getOrderHold(account, symbol, holding) {
+    if (typeof isMarketHalted === 'function' && isMarketHalted()) return 'handel wstrzymany';
+    if (holding.shares - (holding.lockedShares || 0) < 1) return 'zastaw';
+    if (holding.assetType === 'etf') return getSkillLevel('etfExpert') === 0 ? 'brak dostępu do ETF' : '';
+    const stock = stocks.find(s => s.symbol === symbol);
+    if (!stock || stock.isTradeLocked || stock.isBeingMerged || stock.canBeTraded === false) return 'handel wstrzymany';
+    return account === 'fund' && typeof isTradingBlocked === 'function' && isTradingBlocked('player') ? 'blokada handlu' : '';
+}
+/** Co tik ceny: wykonuje zlecenia po bieżącym kursie zwykłą sprzedażą (prowizja i wpływ na kurs bez wyjątków). */
+function processHoldingOrders() {
+    for (const account of ['fund', 'private']) for (const [symbol, holding] of Object.entries(getAccountPortfolio(account))) {
+        if (!holding || !(holding.sl || holding.tp) || !canHaveOrders(holding)) continue;
+        const asset = getOrderAsset(symbol, holding), price = Number(asset?.price);
+        if (!(price > 0) || asset.isBankrupt) continue;
+        const kind = holding.sl && price <= holding.sl ? 'sl' : holding.tp && price >= holding.tp ? 'tp' : null;
+        if (!kind) continue;
+        const key = `${account}:${symbol}:${kind}`, hold = getOrderHold(account, symbol, holding), notify = text => { logEvent(text, 'review'); if (typeof pushNotification === 'function') pushNotification(text, () => document.getElementById('portfolio')?.scrollIntoView({ block: 'start' })); };
+        if (hold) { if (heldOrderNotices.get(key) !== hold) { heldOrderNotices.set(key, hold); notify(`${HOLDING_ORDERS[kind]} wstrzymany: ${asset.name}. Powód: ${hold}.`); } continue; }
+        const before = holding.shares, limit = holding[kind], cost = holding.avgPrice, quantity = before - (holding.lockedShares || 0), was = activeTradingAccount;
+        activeTradingAccount = account;
+        try { if (holding.assetType === 'etf') sellEtf(symbol, quantity); else sellStock(symbol, quantity); } finally { activeTradingAccount = was; }
+        const sold = before - (getAccountPortfolio(account)[symbol]?.shares || 0);
+        if (!(sold > 0)) continue;
+        heldOrderNotices.delete(key);
+        const gap = kind === 'sl' && price < limit * (1 - ORDER_GAP), result = (price - cost) * sold;
+        notify(`${HOLDING_ORDERS[kind]}${gap ? ' po luce' : ''}: ${asset.name}, sprzedano ${formatInt(sold)} szt. po ${formatZl(price, 2)}.${gap ? ` Próg ${formatZl(limit, 2)}.` : ''} Wynik ${result >= 0 ? '▲ +' : '▼ '}${formatZl(result, 0)}.`);
+        if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('lukaCenowa', `${asset.name}: ${HOLDING_ORDERS[kind]}${gap ? ' po luce' : ''}`);
+        if (account !== was && typeof displayPortfolio === 'function') displayPortfolio();
+    }
+}
+
 function buyIndex(indexId, quantity) {
     // Sprawdzenie, czy gracz ma odblokowaną umiejętność Poziomu 2
     if (getSkillLevel('indexAnalystLvl1') < 2) {

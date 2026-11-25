@@ -709,6 +709,7 @@ function renderStockDrawer(symbol) {
           </span>
         </div>
         <div class="stock-drawer-impact text-xs" id="dimpact-${symbol}"></div>
+        <div id="dorders-${symbol}">${renderOrderBlock('d', symbol)}</div>
       </div>
     </div>`;
     dr.appendChild(td);
@@ -735,6 +736,9 @@ function updateDrawerImpact(symbol) {
     const e = estimateOrderImpact(stock, quantity);
     box.innerHTML = `Wartość ~${formatZl(e.value, 0)} · prowizja ~${formatZl(e.commission, 2)} · poślizg ~${e.slip >= 0.0005 ? `${formatNumberPl(e.slip * 100)}%` : '0%'} (średnia cena), kurs po zleceniu ~${e.impact >= 0.0005 ? `${formatNumberPl(e.impact * 100)}%` : '0%'} w Twoją niekorzyść`
         + `${e.impact >= 0.01 ? ' <span class="text-warn">— duże zlecenie przy małym obrocie (płynność!)</span>' : ''} · ${formatNumberPl(e.share * 100, 1)}% akcji w obrocie (${formatInt(e.freeFloat)})`;
+    const held = getAccountPortfolio(activeTradingAccount)[symbol];
+    if (held?.shares >= quantity) box.insertAdjacentHTML('beforeend', ` · wynik ${positionResult((stock.price - held.avgPrice) * quantity)}`); // 0.19.1c Z3
+    renderDrawerOrders(symbol);
     if (e.impact >= 0.01 && typeof unlockAcademyEntry === 'function') unlockAcademyEntry('wplyw');
     const w = typeof getEthicalOrderWarning === 'function' && activeTradingAccount !== 'private' ? getEthicalOrderWarning(stock, quantity) : null; // 0.18.9 G6 (makieta 35): bez blokady zakupu
     if (w) box.insertAdjacentHTML('beforeend', `<p class="lim-warn${w.over ? '' : ' ok'}" role="status">${w.over ? uiIcon('alert', 14) : uiIcon('lisc', 14)}<span>Fundusz etyczny: po zakupie spółki ${w.cls === 'B' ? (w.graded ? 'B' : 'bez oceny (liczone jak B)') : w.cls} to <b>${formatNumberPl(w.share * 100, 1)}% NAV</b> przy limicie ${formatNumberPl(w.limit * 100, 0)}%.${w.over ? ` W limicie zmieści się jeszcze ${formatInt(w.room)} akcji.` : ''}</span></p>`);
@@ -2572,7 +2576,58 @@ const skillCategoryDefinitions = {
 /** Pozycje portfela jako wiersze tabeli: fundusz albo konto prywatne (przełącznik kont). */
 // 0.19.1c Z2 (makieta 61): pozycje w rozwijanych grupach, akcje także według sektorów. Stan rozwinięcia do końca sesji.
 const EQUITY_GROUP = 'Akcje i fundusze';
-const positionsUi = { groups: new Set([EQUITY_GROUP]), sectors: new Set() };
+const positionsUi = { groups: new Set([EQUITY_GROUP]), sectors: new Set(), order: null, draft: {} }; // order: pozycja z otwartymi polami zleceń, draft: wpisane wartości i jednostki pól
+// 0.19.1c Z3: pola stop loss i take profit (pozycja i szuflada); pre: 'p' albo 'd'
+const getOrderDraft = (account, symbol, kind) => positionsUi.draft[`${account}:${symbol}:${kind}`] || (positionsUi.draft[`${account}:${symbol}:${kind}`] = { unit: 'PLN', text: null, error: '' });
+const orderPct = (price, cost) => `${price < cost ? '−' : '+'}${formatNumberPl(Math.abs(price / cost - 1) * 100, 1)}%`;
+function renderOrderField(pre, symbol, kind, holding, account) {
+    const d = getOrderDraft(account, symbol, kind), id = `${pre}-${kind}-${symbol}`, set = holding[kind], hold = set ? getOrderHold(account, symbol, holding) : '', pctMode = d.unit === '%';
+    const value = d.text ?? (set ? formatNumberPl(pctMode ? (set / holding.avgPrice - 1) * 100 : set, 2) : '');
+    const state = d.error ? `<span class="err">${uiIcon('alert', 12)}${escapeHtml(d.error)}</span>` : !set ? 'brak' : `${hold ? `<span class="pill warn">${uiIcon('blokada', 12)}wstrzymane: ${escapeHtml(hold)}</span>` : 'czeka'} · ${pctMode ? formatZl(set, 2) : orderPct(set, holding.avgPrice)}`;
+    const unit = u => `<button type="button" data-unit="${u}" aria-pressed="${d.unit === u}">${u}</button>`;
+    return `<div class="f" data-kind="${kind}"><label for="${id}">${HOLDING_ORDERS[kind]}</label><input id="${id}" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" aria-describedby="${id}-s"${d.error ? ' aria-invalid="true"' : ''}><span class="seg" role="group" aria-label="${HOLDING_ORDERS[kind]}: jednostka">${unit('PLN')}${unit('%')}</span><button type="button" class="bs" id="${id}-b" data-do="${set && d.text === null ? 'del' : 'set'}">${set && d.text === null ? 'Usuń' : 'Ustaw'}</button><span class="st" id="${id}-s" role="status">${state}</span></div>`;
+}
+function renderOrderBlock(pre, symbol, account = activeTradingAccount) {
+    const holding = getAccountPortfolio(account)[symbol];
+    return canHaveOrders(holding) ? `<div class="sltp" data-symbol="${escapeHtml(symbol)}" data-account="${account}" data-pre="${pre}" onclick="onOrderClick(event)" oninput="onOrderInput(event)" onkeydown="onOrderKey(event)">${renderOrderField(pre, symbol, 'sl', holding, account)}${renderOrderField(pre, symbol, 'tp', holding, account)}</div>` : '';
+}
+function getOrderField(e) { const f = e.target.closest('.sltp .f'), box = f?.closest('.sltp'); return f ? { kind: f.dataset.kind, input: f.querySelector('input'), ...box.dataset } : null; }
+const parseOrderNumber = text => { const s = String(text).replace(/[\s%]/g, '').replace('−', '-').replace(',', '.'); return s === '' ? NaN : Number(s); };
+function onOrderInput(e) {
+    const f = getOrderField(e); if (!f) return;
+    const d = getOrderDraft(f.account, f.symbol, f.kind), btn = document.getElementById(`${f.pre}-${f.kind}-${f.symbol}-b`);
+    d.text = f.input.value; d.error = '';
+    if (btn) { btn.dataset.do = 'set'; btn.textContent = 'Ustaw'; }
+}
+function onOrderKey(e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); submitOrder(getOrderField(e)); } }
+function submitOrder(f, remove = false) {
+    const d = getOrderDraft(f.account, f.symbol, f.kind), holding = getAccountPortfolio(f.account)[f.symbol];
+    if (!holding) return;
+    const n = parseOrderNumber(f.input.value), price = remove ? null : d.unit === '%' ? holding.avgPrice * (1 + n / 100) : n, r = setHoldingOrder(f.account, f.symbol, f.kind, price);
+    d.error = r.ok ? '' : r.reason;
+    if (r.ok) d.text = null;
+    refreshOrderViews(f.symbol);
+}
+function onOrderClick(e) {
+    const f = getOrderField(e), b = e.target.closest('button'); if (!f || !b) return;
+    e.stopPropagation();
+    if (b.dataset.do) { submitOrder(f, b.dataset.do === 'del'); return; }
+    const d = getOrderDraft(f.account, f.symbol, f.kind), holding = getAccountPortfolio(f.account)[f.symbol];
+    if (!b.dataset.unit || b.dataset.unit === d.unit || !holding) return;
+    const n = d.text === null ? NaN : parseOrderNumber(d.text); // zmiana jednostki przelicza wpisaną wartość, próg zostaje
+    if (Number.isFinite(n)) d.text = formatNumberPl(b.dataset.unit === '%' ? (n / holding.avgPrice - 1) * 100 : holding.avgPrice * (1 + n / 100), 2);
+    d.unit = b.dataset.unit;
+    refreshOrderViews(f.symbol, `.f[data-kind="${f.kind}"] [data-unit="${d.unit}"]`, f.pre);
+}
+/** Przerysowuje pola pozycji i szuflady; fokus zostaje. */
+function refreshOrderViews(symbol, focusSelector = null, pre = 'p') {
+    const focusId = document.activeElement?.id;
+    displayPortfolio();
+    renderDrawerOrders(symbol);
+    const el = focusSelector ? document.querySelector(`.sltp[data-pre="${pre}"][data-symbol="${CSS.escape(symbol)}"] ${focusSelector}`) : focusId ? document.getElementById(focusId) : null;
+    el?.focus({ preventScroll: true });
+}
+function renderDrawerOrders(symbol) { const box = document.getElementById(`dorders-${symbol}`); if (box && !box.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) box.innerHTML = renderOrderBlock('d', symbol); }
 /** Powód, dla którego pozycji nie da się zamknąć z panelu (pusty = można). */
 function getPositionBlock(symbol, holding) {
     if (holding.assetType === 'Startup') return 'startup: bez notowań';
@@ -2631,9 +2686,12 @@ function positionResult(pl) { const r = Math.round(pl); return `<span class="${r
 function renderPositionRow(p) {
     const name = escapeHtml(p.name), sub = [p.symbol, p.shares ? `${formatInt(p.shares)} szt.` : '', p.sub].filter(Boolean).join(' · ');
     const why = p.block || (p.holding?.lockedShares > 0 ? `zablokowane: ${formatInt(p.holding.lockedShares)} szt.` : '');
-    const acts = p.holding ? `<span class="pa"><button type="button" class="bs" data-close="${escapeHtml(p.symbol)}" aria-label="Zamknij pozycję: ${name}"${p.block ? ' disabled' : ''}>Zamknij</button></span>` : '';
-    return `<tr class="${p.holding ? 'p1' : 'p0'}"><td>${p.icon ? `${uiIcon(p.icon, 14)} ` : ''}${name}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}${p.note ? `<small>${p.note}</small>` : ''}${why ? `<span class="why">${uiIcon('klodka', 12)} ${escapeHtml(why)}</span>` : ''}</td>`
-        + `<td class="n">${p.share}</td><td class="n">${p.cost}</td><td><span class="n">${formatZl(p.value, 0)}</span><small class="n">${positionResult(p.pl)}</small>${acts}</td></tr>`;
+    const orders = canHaveOrders(p.holding), open = orders && positionsUi.order === p.symbol, pill = (kind, icon) => p.holding?.[kind] && orders ? `<span class="pill">${uiIcon(icon, 12)}${HOLDING_ORDERS[kind]} ${formatNumberPl(p.holding[kind], 2)}: ${getOrderHold(activeTradingAccount, p.symbol, p.holding) ? 'wstrzymane' : 'czeka'}</span>` : '';
+    const pills = pill('sl', 'faza-bessa') + pill('tp', 'faza-hossa');
+    const acts = p.holding ? `<span class="pa">${orders ? `<button type="button" class="bs" data-o="${escapeHtml(p.symbol)}" aria-expanded="${open}" aria-controls="o-${escapeHtml(p.symbol)}" aria-label="Zlecenia: ${name}">Zlecenia</button>` : ''}<button type="button" class="bs" data-close="${escapeHtml(p.symbol)}" aria-label="Zamknij pozycję: ${name}"${p.block ? ' disabled' : ''}>Zamknij</button></span>` : '';
+    return `<tr class="${p.holding ? 'p1' : 'p0'}"><td>${p.icon ? `${uiIcon(p.icon, 14)} ` : ''}${name}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}${p.note ? `<small>${p.note}</small>` : ''}${pills ? `<span class="ord">${pills}</span>` : ''}${why ? `<span class="why">${uiIcon('klodka', 12)} ${escapeHtml(why)}</span>` : ''}</td>`
+        + `<td class="n">${p.share}</td><td class="n">${p.cost}</td><td><span class="n">${formatZl(p.value, 0)}</span><small class="n">${positionResult(p.pl)}</small>${acts}</td></tr>`
+        + (orders ? `<tr id="o-${escapeHtml(p.symbol)}"${open ? '' : ' hidden'}><td colspan="4">${open ? renderOrderBlock('p', p.symbol) : ''}</td></tr>` : '');
 }
 function renderPositionGroups(groups) {
     const key = s => s.toLowerCase().replace(/[^a-ząćęłńóśźż]+/g, '-');
@@ -2649,11 +2707,12 @@ function renderPositionGroups(groups) {
 }
 /** Klik w pozycjach: rozwinięcie grupy albo sektora, „Zamknij”. */
 function onPositionsClick(e) {
-    const b = e.target.closest('[data-g],[data-s],[data-close]');
+    const b = e.target.closest('[data-g],[data-s],[data-close],[data-o]');
     if (!b || b.disabled) return;
-    const { g, s, close } = b.dataset, flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
+    const { g, s, close, o } = b.dataset, flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
     if (close !== undefined) { closePositionInDrawer(close); return; }
-    if (g !== undefined) flip(positionsUi.groups, g); else flip(positionsUi.sectors, s);
+    if (o !== undefined) positionsUi.order = positionsUi.order === o ? null : o;
+    else if (g !== undefined) flip(positionsUi.groups, g); else flip(positionsUi.sectors, s);
     displayPortfolio();
 }
 /** „Zamknij”: szuflada zlecenia z całą wolną pozycją (bez sprzedaży). */
@@ -2695,11 +2754,12 @@ function displayPortfolio() {
     const portfolio = isPrivate ? (playerWallet?.portfolio || {}) : playerPortfolio;
     const groups = getPositionGroups(isPrivate), positionsValue = sumPositions(groups.flatMap(g => g.items), 'value');
     const totalPL = sumPositions(groups.find(g => g.name === EQUITY_GROUP)?.items || [], 'pl');
-    const focus = table.contains(document.activeElement) ? document.activeElement : null, attr = focus && ['id', 'data-g', 'data-s', 'data-close'].find(a => focus.hasAttribute(a)), key = attr && focus.getAttribute(attr); // fokus zostaje po przerysowaniu
+    const focus = table.contains(document.activeElement) ? document.activeElement : null, attr = focus && ['id', 'data-g', 'data-s', 'data-close', 'data-o'].find(a => focus.hasAttribute(a)), key = attr && focus.getAttribute(attr), caret = focus?.tagName === 'INPUT' ? [focus.selectionStart, focus.selectionEnd] : null; // fokus zostaje po przerysowaniu
     table.querySelectorAll('tbody').forEach(b => b.remove());
     table.insertAdjacentHTML('beforeend', groups.length ? renderPositionGroups(groups) : `<tbody>${renderEmptyState({ icon: 'teczka', colspan: 4, title: `Nie masz jeszcze pozycji${isPrivate ? ' na koncie prywatnym' : ''}.`, text: `Wybierz spółkę z listy i kliknij przycisk handlu.${isPrivate ? '' : ' Zaufanie klientów spada, gdy cały fundusz leży w gotówce.'}`, action: { label: 'Pokaż rynek', onclick: "window.scrollTo({ top: 0, behavior: 'smooth' })" } })}</tbody>`); // 0.18.6 O2
     if (!table.dataset.bound) { table.dataset.bound = '1'; table.addEventListener('click', onPositionsClick); }
-    if (attr) table.querySelector(`[${attr}="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+    if (attr) { const el = table.querySelector(`[${attr}="${CSS.escape(key)}"]`); el?.focus({ preventScroll: true }); if (caret && el?.setSelectionRange) el.setSelectionRange(...caret); }
+    for (const k of Object.keys(positionsUi.draft)) { const [account, symbol] = k.split(':'); if (!getAccountPortfolio(account)[symbol]) delete positionsUi.draft[k]; } // pozycja zamknięta: bez wpisanych wartości
 
     // Pasywa
     const liabilities = document.getElementById('my-liabilities-list');

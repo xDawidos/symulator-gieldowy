@@ -2219,6 +2219,16 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Co przesuwa cel struktury klas w górę?', a: ['realny dochód na mieszkańca', 'inflacja', 'liczba spółek'], c: 0 }
         ]
     },
+    lukaCenowa: {
+        title: 'Stop loss, take profit i luka cenowa', get icon() { return academyIcon('faza-bessa'); },
+        text: 'Stop loss to zlecenie sprzedaży, które czeka na spadek kursu do progu, a take profit czeka na wzrost. Próg to nie gwarancja ceny. Gdy po złej wiadomości kurs od razu spada dużo niżej, zlecenie wykona się po tym niższym kursie: to luka cenowa. Zastaw albo wstrzymany handel wstrzymuje zlecenie. Podział akcji dzieli próg tak samo jak kurs.',
+        example: () => { const h = Object.entries(typeof playerPortfolio === 'object' ? playerPortfolio : {}).find(([, x]) => x?.sl || x?.tp); return h ? `Twoje zlecenie: ${h[0]}, ${h[1].sl ? `stop loss ${formatZl(h[1].sl, 2)}` : `take profit ${formatZl(h[1].tp, 2)}`}.` : 'Próg 80 PLN, a kurs po wynikach skacze od razu na 60 PLN: sprzedaż po 60 PLN.'; },
+        quiz: [
+            { q: 'Stop loss 80 PLN, kurs po złych wynikach od razu 60 PLN. Po ile sprzedasz?', a: ['około 60 PLN', 'dokładnie 80 PLN', 'zlecenie przepada'], c: 0 },
+            { q: 'Na co czeka take profit?', a: ['na wzrost kursu do progu', 'na spadek kursu do progu', 'na dywidendę'], c: 0 },
+            { q: 'Split 5:1, próg 100 PLN. Jaki jest próg po splicie?', a: ['20 PLN', '100 PLN', '500 PLN'], c: 0 }
+        ]
+    },
     zdrowieNauka: {
         title: 'Zdrowie i nauka kraju', get icon() { return academyIcon('badania'); },
         text: 'Indeks zdrowia składa się z pieniędzy ministerstwa, dostępności leków i sprzętu, szpitali i czystego powietrza. Zdrowi ludzie pracują wydajniej. Indeks nauki tworzą ministerstwo, uczelnie, edukacja i technologie spółek. Silna nauka to więcej specjalistów, szybsze badania, lepsze szanse startupów i spin-offy, czyli nowe firmy z uczelni.',

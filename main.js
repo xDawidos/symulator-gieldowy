@@ -1242,6 +1242,7 @@ function runStockTick(skipUi, speedMultiplier, tickSteps) {
         const gameTimeDelta = BASE_DELAYS.stockUpdate; // Każdy tick to zawsze 1 sekunda CZASU GRY
         cleanupBankruptStocks(currentSpeedMultiplier);
         updateStockPrices();
+        processHoldingOrders(); // 0.19.1c Z3: stop loss i take profit po nowym kursie
         updateMarketIndexes(); // GIG/SIG20/SIG40/BSIG80 — benchmark funduszu (wcześniej nigdy nie był liczony)
         updateHoldingCompanies();
         if (FEATURE_FLAGS.startups) {
