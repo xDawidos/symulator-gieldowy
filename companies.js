@@ -12874,7 +12874,8 @@ function giveHolderShares(holder, stock, n, price = stock.price) {
         case 'company': e.equityStakes = e.equityStakes || {}; e.equityStakes[symbol] = (e.equityStakes[symbol] || 0) + n; break;
         case 'bank': add(e.stockPortfolio); break;
         case 'etf': e.holdings[symbol] = (e.holdings[symbol] || 0) + n; break;
-        case 'state': stock.stateOwnershipPct = (Number(stock.stateOwnershipPct) || 0) + n / stock.totalShares; stock.isStateOwned = true; break;
+        case 'state': stock.stateOwnershipPct = (Number(stock.stateOwnershipPct) || 0) + n / stock.totalShares; // spółka państwowa od 50%, jak w transferStateShares
+            if (!stock.isStateOwned && stock.stateOwnershipPct >= 0.5) { stock.isStateOwned = true; logEvent(`${stock.name} staje się spółką kontrolowaną przez państwo.`, 'state'); } break;
         case 'city': stock.cityShares = (Number(stock.cityShares) || 0) + n; break;
         case 'insiders': stock.insiderShares = (Number(stock.insiderShares) || 0) + n; break;
         default: return 0;
@@ -13301,7 +13302,7 @@ function getTenderBuyer(child) {
 function sellIntoTender(child, holder, n = holder.shares) {
     const t = child.tender, buyer = getTenderBuyer(child);
     if (!t || !buyer || !(n > 0)) return 0;
-    if (buyer.kind === 'state' && !((n = buyForState(child, n)) > 0)) return 0;
+    if (buyer.kind === 'state' && !((n = buyForState(child, n, holder.kind === 'player' || holder.kind === 'wallet')) > 0)) return 0;
     const cost = n * t.price;
     if (buyer.kind === 'state') { /* zapłacone w buyForState */ }
     else if (buyer.kind === 'company') { ensureCompanyCash(buyer.entity, cost, `Kredyt: wezwanie ${child.symbol}`); adjustCompanyCash(buyer.entity, -cost); }
@@ -13334,9 +13335,10 @@ function playerTenderDecision(symbol, choice) {
     if (choice !== 'sell') { logEvent(`🧍 Zostajesz akcjonariuszem mniejszościowym ${child.name}.`, 'review'); return true; }
     let raised = 0;
     for (const holder of getShareholders(child).filter(h => h.kind === 'player' || h.kind === 'wallet')) raised += sellIntoTender(child, holder);
+    if (!(raised > 0)) { showToast('Wezwanie nie przyjmuje już akcji.', 'default'); return false; }
     showToast(`Sprzedano akcje ${child.name} w wezwaniu: ${formatZl(raised, 0)}.`, 'success');
     if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('wezwanie');
-    return raised > 0;
+    return true;
 }
 
 // --- Czerwona flaga matka–córka ---
@@ -13388,7 +13390,7 @@ function applyGroupPolicy(parent) {
 function processSubsidiariesQuarterly(quarter = getSubQuarter()) {
     for (const child of [...stocks]) {
         if (child.isBankrupt) continue;
-        if (child.tender && quarter > child.tender.until) child.tender = null; // koniec wezwania
+        if (child.tender && quarter > child.tender.until) { if (child.tender.buyerKind === 'state') politicsStats.tenders.push(+(Number(child.stateOwnershipPct) || 0).toFixed(3)); child.tender = null; } // koniec wezwania
         if (!child.isSubsidiaryOf) continue;
         const parent = getParentOf(child);
         if (!parent) { settleGroupLoanOnExit(child, null); child.isSubsidiaryOf = null; continue; }

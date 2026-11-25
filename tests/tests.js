@@ -18502,6 +18502,17 @@ group('0.19.1a A10 Budżety ministerstw', () => {
         assertEq(m.defense.budget.balance, 0, 'saldo ministerstwa'); assertNear(t0 - governmentTreasury, 5100 * tn.price - 50000, 'resztę płaci skarb', 1); assertEq(playerPortfolio.NATA.shares, 3900, 'nadwyżka zostaje');
         delete playerPortfolio.NATA;
     }));
+    test('W3, W4: część wezwania czeka na gracza, flaga państwowa dopiero od 50%, martwej oferty nie ma', withMin(() => {
+        const a = makeCompany('NATD', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); governmentTreasury = 1e9; ensureMinistries();
+        const bot = aiCompetitors[0]; bot.portfolio.NATD = { shares: 3000, avgPrice: 1 }; playerPortfolio.NATD = { shares: 2000, avgPrice: 100, assetType: 'stock' }; a.sharesHeld = 5000; const n = mailbox.messages.length;
+        try {
+            const tn = rnd(0, () => startNationalization('defense', a)); assertEq(tn.reserved, 1020, '20% z 5 100'); assertEq(tn.left, 2100, 'bot sprzedał 3 000'); assertNear(a.stateOwnershipPct, 0.3, '30%', 1e-9); assert(!a.isStateOwned, '30% to nie spółka państwowa'); assertEq(mailbox.messages.length, n + 1, 'mail');
+            bot.portfolio.NATD = { shares: 4000, avgPrice: 1 }; a.sharesHeld = 9000; sellIntoTender(a, getShareholders(a).find(h => h.kind === 'ai')); assertEq(tn.left, 1020, 'boty nie biorą części gracza');
+            assert(playerTenderDecision('NATD', 'sell'), 'sprzedaż'); assertEq(tn.left, 0); assertEq(playerPortfolio.NATD.shares, 980); assert(a.isStateOwned && Math.abs(a.stateOwnershipPct - 0.51) < 1e-9, 'od 50% państwowa');
+            assert(!playerTenderDecision('NATD', 'sell'), 'po wyczerpaniu bez sprzedaży'); assert(/nie przyjmuje już/.test(renderMinistryNationalization('defense')) && !/Odpowiedz/.test(renderMinistryNationalization('defense')), 'bez przycisku');
+            assert(!/Sprzedaj po/.test(renderMailPreview({ id: 1, sender: 'KNF', subject: '', body: '', at: 0, action: { type: 'tender', symbol: 'NATD' } })), 'mail bez przycisku');
+        } finally { delete playerPortfolio.NATD; delete bot.portfolio.NATD; }
+    }));
     test('upaństwowienie: blokada antymonopolowa przy „surowej” i > 50% sektora', withMin(() => {
         const a = makeCompany('NATC', { sector: ['Obronność'] }); resetWorld([a]); ensureAllStockSegments();
         society.laws.antitrust = 2; assertEq(getNationalizationTargets('defense').length, 0); society.laws.antitrust = 1; assertEq(getNationalizationTargets('defense').length, 1);

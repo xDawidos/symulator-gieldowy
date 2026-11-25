@@ -221,22 +221,22 @@ function maybeNationalize(id) {
 /** Wezwanie Skarbu Państwa do 51%: mechanizm wezwania z grup kapitałowych (stock.tender), płaci ministerstwo, resztę skarb. */
 function startNationalization(id, stock) {
     const m = getMinistry(id), R = NATIONALIZATION_RULES, premium = getRandomInRange(...R.premium), price = stock.price * (1 + premium), reason = getStrategicReason(stock) || 'strategiczna';
-    const left = Math.ceil((R.target - (Number(stock.stateOwnershipPct) || 0)) * stock.totalShares);
-    stock.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: id, price, premium, reason, from: stock.symbol, until: getSubQuarter() + SUB_TENDER_QUARTERS, accepted: 0, left, start: Number(stock.stateOwnershipPct) || 0 };
+    const start = Number(stock.stateOwnershipPct) || 0, left = Math.ceil((R.target - start) * stock.totalShares);
+    const held = (playerPortfolio[stock.symbol]?.shares || 0) + (playerWallet?.portfolio?.[stock.symbol]?.shares || 0), reserved = Math.min(left, held, Math.ceil(left * held / (stock.totalShares * (1 - start)))); // część proporcjonalna gracza
+    stock.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: id, price, premium, reason, from: stock.symbol, until: getSubQuarter() + SUB_TENDER_QUARTERS, accepted: 0, left, reserved, start };
     m.lastNationalization = { q: macro.quarter, symbol: stock.symbol, reason, premium, price };
     m.nationalizations = (m.nationalizations || 0) + 1;
     society.nationalizationLog = [...(society.nationalizationLog || []), macro.quarter].slice(-R.max);
     logPolitics(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, { mail: false });
     applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
     runTenderForBots(stock);
-    const held = (playerPortfolio[stock.symbol]?.shares || 0) + (playerWallet?.portfolio?.[stock.symbol]?.shares || 0);
     if (held > 0) politicalMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca przyszłego kwartału.`, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } }, true);
     return stock.tender;
 }
-/** Zakup państwa w wezwaniu: najwyżej do 51%. Zwraca liczbę akcji. */
-function buyForState(child, n) {
-    const t = child.tender, count = Math.max(0, Math.min(Math.floor(n), t.left));
-    if (count > 0) { t.left -= count; payFromMinistry(t.ministry, count * t.price); }
+/** Zakup państwa w wezwaniu: najwyżej do 51%, boty bez części zarezerwowanej dla gracza. Zwraca liczbę akcji. */
+function buyForState(child, n, player = false) {
+    const t = child.tender, count = Math.max(0, Math.min(Math.floor(n), t.left - (player ? 0 : t.reserved || 0)));
+    if (count > 0) { t.left -= count; if (player) t.reserved = Math.max(0, (t.reserved || 0) - count); payFromMinistry(t.ministry, count * t.price); }
     return count;
 }
 function processMinistryInitiatives() {

@@ -2103,7 +2103,7 @@ function takeShadyAct(stock, id, by = 'bot') {
     politicsStats.acts++;
     return act;
 }
-const politicsStats = { acts: 0, affairs: 0 };
+const politicsStats = { acts: 0, affairs: 0, tenders: [] }; // sonda serii; tenders: udział państwa po wezwaniach
 /** Dodatek do raportowanego zysku (tylko publikacja): ukrywanie wydatków, opóźniony zły raport. Nadwyżka nie jest gotówką. */
 function getShadyEarnings(stock, real) {
     let fake = 0;

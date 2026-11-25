@@ -8089,7 +8089,7 @@ function renderMailPreview(message) {
             : '<p class="fund-muted">Decyzja nie jest już aktualna.</p>';
     } else if (message.action?.type === 'tender') { // 0.14 T6: wezwanie po sprzedaży pakietu kontrolnego
         const stock = stocks.find(s => s.symbol === message.action.symbol);
-        action = stock?.tender && getPlayerStakePct(stock) > 0
+        action = stock?.tender && stock.tender.left !== 0 && getPlayerStakePct(stock) > 0
             ? `<div class="mail-action"><button onclick="mailAction(playerTenderDecision, '${stock.symbol}', 'sell')">Sprzedaj po ${formatZl(stock.tender.price)}</button> <button class="btn-secondary" onclick="mailAction(playerTenderDecision, '${stock.symbol}', 'stay')">Zostaję</button></div>`
             : '<p class="fund-muted">Wezwanie już się zakończyło.</p>';
     } else if (message.action?.type === 'bankBlock') { // 0.14.2 P5: pakiet od banku inwestycyjnego
