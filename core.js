@@ -6361,7 +6361,8 @@ function settleSocialBudget() {
     budget.revenue = revenue;
     budget.infrastructureSpending = typeof settleInfraBudget === 'function' ? settleInfraBudget(revenue) : 0; // 0.17 S5: ustawa + raty projektów
     budget.defense = typeof settleDefenseBudget === 'function' ? settleDefenseBudget(revenue) : 0; // 0.17 S6: budżet obronny
-    budget.spending = budget.publicServices + benefits + extra + budget.infrastructureSpending + budget.defense;
+    const services = settleServiceMinistries(revenue); // 0.19.1b B3: zdrowie i nauka (do salda tylko ponad poziom startowy)
+    budget.spending = budget.publicServices + benefits + extra + budget.infrastructureSpending + budget.defense + services;
     budget.balance = revenue - budget.spending;
     budget.hasBalance = true;
     budget.publicServices = budget.publicServices * 0.8 + baseline * 0.97 * 0.2; // usługi publiczne: sztywne, z opóźnieniem
@@ -6393,16 +6394,14 @@ function updateBudgetBalance() {
 
 // 0.15.4 P7: programy socjalne jako wydatki skarbu. Wcześniej regularne wydatki państwa były tylko „na papierze” (publicServices nie
 // schodziły ze skarbu), więc Skarb Państwa rósł o ok. 330 mln zł rocznie do miliardów bez żadnego zastosowania. Teraz skarb finansuje
-// 3 małe programy z nadwyżki ponad rezerwę (10% nadwyżki na kwartał, najwyżej kwartalna baza podatkowa); skutki skalują się
+// programy z nadwyżki ponad rezerwę (10% nadwyżki na kwartał, najwyżej kwartalna baza podatkowa); skutki skalują się
 // z poziomem finansowania (pełne od połowy bazy podatkowej, więcej zmniejsza tylko skarb). Programy nie wchodzą do salda budżetu (deficyt, premia obligacji, CIT) — są finansowane z zapasu skarbu.
 const SOCIAL_PROGRAM_RESERVE = 50_000_000;
 const SOCIAL_PROGRAM_RATE = 0.10;
 const SOCIAL_PROGRAM_CAP = 1.0;            // × kwartalna baza podatkowa (limit wydatku)
 const SOCIAL_PROGRAM_FULL = 0.5;           // × kwartalna baza podatkowa: finansowanie dające pełne skutki
 const SOCIAL_PROGRAMS = [
-    { id: 'families', name: 'Wsparcie rodzin', share: 0.40, text: 'część klasy biednej awansuje do średniej niższej (−0,05 pp biednych na kwartał przy pełnym finansowaniu)' },
-    { id: 'schools', name: 'Oświata', share: 0.30, text: 'rośnie cel edukacji (do +8 punktów), więcej specjalistów na rynku pracy' },
-    { id: 'health', name: 'Ochrona zdrowia', share: 0.30, text: 'szybszy wzrost populacji (+0,02% na kwartał przy pełnym finansowaniu)' }
+    { id: 'families', name: 'Wsparcie rodzin', share: 0.40 } // 0.19.1b B3: oświatę i ochronę zdrowia przejęły Ministerstwa Nauki i Zdrowia
 ];
 
 /** Co kwartał: wydatki na programy socjalne ze skarbu i ich skutki (intensywność 0…1 = finansowanie / limit). */
@@ -6414,16 +6413,15 @@ function settleSocialPrograms() {
     const spend = Math.min(Math.max(0, governmentTreasury - SOCIAL_PROGRAM_RESERVE) * SOCIAL_PROGRAM_RATE, cap);
     const intensity = base > 0 ? Math.min(1, Math.max(0, spend) / (base * SOCIAL_PROGRAM_FULL)) : 0;
     if (spend > 0) {
-        governmentTreasury -= spend;
-        budget.programSpending = spend;
-        for (const program of SOCIAL_PROGRAMS) budget.programs[program.id] = spend * program.share;
+        budget.programSpending = budget.programs.families = Math.max(spend * SOCIAL_PROGRAMS[0].share, spend - (Number(budget.healthSpending) || 0) - (Number(budget.scienceSpending) || 0)); // B3: razem z ministerstwami tyle co dawne trzy programy
+        governmentTreasury -= budget.programSpending;
     }
     const classes = society.classes;
     const shift = Math.min(classes.poor || 0, 0.0005 * intensity);
     classes.poor -= shift; classes.lowerMid = (classes.lowerMid || 0) + shift;          // wsparcie rodzin
-    society.educationBonus = Math.min(8, (Number(society.educationBonus) || 0) * 0.95 + 0.4 * intensity); // oświata: cel edukacji rośnie, bez finansowania zanika
-    society.population = Math.round(society.population * (1 + 0.0002 * intensity));       // ochrona zdrowia
-    return spend;
+    society.educationBonus = Math.min(8, (Number(society.educationBonus) || 0) * 0.95 + 0.4 * Math.min(1, getServiceFunding('science'))); // B3: Ministerstwo Nauki; cel edukacji rośnie, bez finansowania zanika
+    society.population = Math.round(society.population * (1 + 0.0002 * Math.min(1, getServiceFunding('health')))); // B3: Ministerstwo Zdrowia
+    return budget.programSpending;
 }
 
 function advanceSocialPolicy() {

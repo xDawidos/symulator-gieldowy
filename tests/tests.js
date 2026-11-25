@@ -10937,7 +10937,7 @@ group('0.15.4: Poprawki z gry 3 (licznik, okna, wykres, dywidenda, split, limit 
         assertEq(spent, 100_000_000, 'wydatek ograniczony do kwartalnej bazy podatkowej'); assertEq(governmentTreasury, 4_900_000_000, 'skarb pomniejszony o wydatek');
         assertNear(Object.values(b.programs).reduce((a, c) => a + c, 0), spent, 'podział na programy');
         assertNear(society.classes.poor, poor0 - 0.0005, 'wsparcie rodzin zmniejsza udział biednych', 1e-9); assertNear(Object.values(society.classes).reduce((a, c) => a + c, 0), 1, 'suma klas 1', 1e-9);
-        assertNear(society.educationBonus, 0.4, 'oświata podnosi cel edukacji'); assert(society.population > pop0, 'ochrona zdrowia: wzrost populacji');
+        assertNear(society.educationBonus, 0.4 + 0.4 * 0.95, 'Ministerstwo Nauki podnosi cel edukacji (2 kw., niezależnie od programu)'); assert(society.population > pop0, 'Ministerstwo Zdrowia: wzrost populacji');
         for (let i = 0; i < 400; i++) society.educationBonus = Math.min(8, society.educationBonus * 0.95 + 0.4);
         assertNear(society.educationBonus, 8, 'premia edukacji ograniczona do +8', 1e-6);
         society.education = 50; society.educationPriority = 'medium'; advanceEducation();
@@ -18865,7 +18865,7 @@ group('0.19.1a A4 i UI polityki', () => {
     test('ustawy: jedna funkcja w skrócie (4) i pełnej liście (21), te same poziomy, unikalne id, bez emoji, grupy z makiety 31', withUi(host => {
         for (const id of getAllLawIds()) p19Ui.laws.add(`d-${id.replace(':', '-')}`);
         host.innerHTML = renderLawsFull() + renderLawsShort(); const full = [...host.querySelectorAll('.lw-grp .lw-row')], short = [...host.querySelectorAll('.lw-row')].filter(b => !b.closest('.lw-grp'));
-        assertEq(full.length, 21); assertEq(short.length, 4); assert(/4 z 21/.test(host.textContent), 'zdanie skrótu'); assert(!E.test(host.textContent), 'bez emoji'); const ids = [...host.querySelectorAll('[id]')].map(x => x.id); assertEq(new Set(ids).size, ids.length, 'unikalne id');
+        assertEq(full.length, 23); assertEq(short.length, 4); assert(/4 z 23/.test(host.textContent), 'zdanie skrótu'); assert(!E.test(host.textContent), 'bez emoji'); const ids = [...host.querySelectorAll('[id]')].map(x => x.id); assertEq(new Set(ids).size, ids.length, 'unikalne id');
         for (const b of short) { const twin = full.find(x => x.dataset.law === b.dataset.law); assertEq(b.querySelector('.lw-now').textContent, twin.querySelector('.lw-now').textContent); }
         const grp = name => host.querySelector(`.lw-grp[aria-label="${name}"]`); assertEq(grp('Polityki sektorowe').querySelectorAll('.lw-row').length, 8); assert(grp('Energia i klimat').querySelector('[data-law="emissionTrading"]'), 'ETS'); assertEq(host.querySelectorAll('[data-law="ministry:defense"]').length, 1, 'obrona tylko w ministerstwach');
         assert(full.every(b => b.querySelector('svg') && document.getElementById(b.getAttribute('aria-controls')).querySelectorAll('.lw-levels li').length >= 2), 'rozwinięcie z poziomami'); for (const [id, l] of Object.entries(SOCIAL_LAWS)) assertEq(l.effects?.length, l.levels.length, `skutki ${id}`);
@@ -18982,4 +18982,33 @@ group('0.19.1b B2 Zdrowie i nauka', () => {
         society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(society.spinoffs[0].name, added[0].name); assert(society.health.start > 0, 'indeks w zapisie');
     }));
     test('spółka bez działu badań nie zatrzymuje kroku badań', world(() => { const s = stocks[0]; s.research = { ...(s.research || {}), isResearching: true, isInvestment: false, currentTech: Object.keys(technologies)[0], progress: 0 }; s.departments = {}; updateResearchProgress(2500); assert(s.research.progress > 0, 'postęp'); }));
+});
+
+group('0.19.1b B3 Ministerstwa Zdrowia i Nauki', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const world = fn => () => { const keep = JSON.stringify([society, macro]), t = governmentTreasury; try { resetWorld([makeCompany('MZN')]); society = createSocietyState(); society.infra = initInfraState(); macro.election.ruling = 'market'; macro.election.coalition = null; governmentTreasury = 1e9; ensureMinistries(); fn(society.ministries); } finally { [society, macro] = JSON.parse(keep); governmentTreasury = t; syncParties(); } };
+    test('start: poziom 2 = 4,0% dochodów; suma ministerstw i rodzin = dawne programy ±10% na starcie', world(m => {
+        assertEq(m.health.level, 2); assertEq(m.science.level, 2); const b = society.budget, rev = 1e8; b.taxBase = rev * 0.93; // baza B0: dochody 1,075 × baza podatkowa; kw. 2–5 program = 13,5% dochodów
+        const program = rev * 0.135; governmentTreasury = SOCIAL_PROGRAM_RESERVE + program / SOCIAL_PROGRAM_RATE; const t0 = governmentTreasury; settleServiceMinistries(rev); governmentTreasury = t0; const families = settleSocialPrograms(), sum = b.healthSpending + b.scienceSpending + families; assert(Math.abs(sum / program - 1) < 0.10, `suma ${sum / program}`);
+    }));
+    test('wydatki schodzą ze skarbu, nigdy poniżej zera; do salda wchodzi tylko odchylenie od poziomu startowego; poziom zmienia finansowanie', world(m => {
+        const t0 = governmentTreasury, extra = settleServiceMinistries(1e8); assertNear(extra, 0, 'poziom startowy', 1e-6); assertNear(t0 - governmentTreasury, 8e6, 'skarb', 1); assertNear(m.health.funding, 1, 'finansowanie', 1e-9); m.health.level = 4; assertNear(settleServiceMinistries(1e8), 2e6, 'ponad start', 1e-6); assertNear(m.health.funding, 1.5, 'poziom 4', 1e-9);
+        governmentTreasury = 1e6; settleServiceMinistries(1e8); assert(governmentTreasury >= 0, 'nie poniżej zera'); governmentTreasury = -5e6; settleServiceMinistries(1e8); assert(governmentTreasury >= -5e6, 'ujemny skarb nie maleje'); assertEq(society.budget.healthSpending, 0);
+    }));
+    test('reguły stanu: zdrowie < 40 i niedobór > 1,1 podnoszą poziom o 1, najwyżej raz na rok; program partii', world(m => {
+        ensurePublicIndices(); society.health.index = 35; society.shortage = 1.2; const q0 = macro.quarter, seen = [];
+        try { for (let i = 0; i < 5; i++) { rnd(0.99, () => { processMinistryLevel('health'); processMinistryLevel('science'); }); seen.push(`${m.health.level}${m.science.level}`); macro.quarter++; } assertEq(seen.join(), '33,33,33,22,33'); assert(/zdrowie 35/.test(m.health.lastChange.why) && /1,20/.test(m.science.lastChange.why), 'powód'); } finally { macro.quarter = q0; }
+        society.health.index = 60; society.shortage = 1; m.health.boostUntil = null; m.health.level = 2; m.health.minister.party = 'state'; rnd(0, () => processMinistryLevel('health')); assertEq(m.health.level, 3, 'centrum w górę'); m.health.minister.party = 'tech'; rnd(0, () => processMinistryLevel('health')); assertEq(m.health.level, 2, 'bez programu do startu');
+    }));
+    test('odbiorcy: suma z programem = wydane, spółka dostaje gotówkę, reszta to placówki publiczne; saldo = przeniesione + przydział − wydane', world(m => {
+        stocks[0].superproject = 'hospital'; stocks[0].fundamentals = { ...(stocks[0].fundamentals || {}), history: [{ revenue: 1e6 }] }; settleServiceMinistries(1e8); const b = m.health.budget, rec = m.health.recipients; assertEq(rec.length, 2); assertEq(rec[0].symbol, 'MZN'); assertEq(rec[0].amount, 20000);
+        assertNear(rec.reduce((t, x) => t + x.amount, 0) + (m.health.program?.cost || 0), b.spent, 'suma', 0.01); assertNear(b.balance, b.carried + b.alloc - b.spent, 'saldo', 0.01);
+    }));
+    test('lobbing i nepotyzm 3 obejmują oba ministerstwa; program sektora Nauki; Nauka bez upaństwowień', world(m => {
+        const t = { kind: 'ministry', ministry: 'science' }; assert(isLobbyTargetValid(t), 'cel'); applyLobbySuccess(t, 'player'); assertEq(m.science.level, 3); assert(m.science.lobbyUntil.level > macro.quarter, 'ochrona'); assertEq(getLobbyProgramFit({ kind: 'ministry', ministry: 'health' }), -1, 'liberałowie przeciw');
+        ensurePublicIndices(); const info = getNepotismInfo(); assertEq(info.services.length, 2); assert(/nauka: wysokie/.test(getNepotismMailBody(info)), 'mail'); m.science.budget = { balance: 1e6, alloc: 1e6 }; const p = rnd(0, () => maybeStartMinistryProgram('science')); assertEq(p.sector, 'Badania'); macro.election.ruling = 'state'; assertEq(rnd(0, () => maybeNationalize('science')), null);
+    }));
+    test('zapis v27 bez ministerstw: poziom z udziału programów, wydatki i indeksy ruszają w pierwszym kwartale', world(() => {
+        society.budget.programs = { families: 8e6, schools: 2e6, health: 6e6 }; society.budget.revenue = 1e8; delete society.ministries.health; delete society.ministries.science; delete society.health; delete society.science; society = JSON.parse(JSON.stringify(society)); ensureSocietyState(); assertEq(getMinistry('health').level, 4); assertEq(getMinistry('science').level, 0); society.budget.citQuarter = 1e8; advanceSocietyQuarter(); assert(society.health.index > 0 && society.science.index > 0 && society.budget.healthSpending > 0, 'kwartał');
+    }));
 });
