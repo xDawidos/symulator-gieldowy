@@ -20,7 +20,7 @@ const POLICE_PROGRAM = { state: 1, people: 1, commie: 1, libert: -1, anarch: -1 
 // A10: z przydziału 15% to rezerwa (programy sektora, upaństwowienia), reszta idzie na bieżące wydatki; koszt dla skarbu jak przed A10.
 const MINISTRY_BUDGET = { reserve: 0.15, maxAllocs: 4, deficitQuarters: 2, deficitCut: 0.10, programShare: 0.15, programQuarters: 8, programChance: 0.05, successBonus: 0.10, grant: [0.10, 0.20], debutWeight: 1.5, takeoverLock: 4 };
 const NATIONALIZATION_RULES = { minProgram: 1.3, every: 8, chance: 0.03, target: 0.51, premium: [0.10, 0.20], health: -3, foreignShare: 0.20, antitrustStrict: 2, sectorShare: 0.5, max: 3, maxQ: 80 };
-const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 2, stateEvery: 4, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
+const MINISTRY_RULES = { capTrigger: 0.85, stateQuarters: 3, stateEvery: 4, planQuarters: 4, deficitCut: 2, policeCorruption: 60, policeMafiaStage: 2, shockLevels: 1 };
 
 function ensureMinistries() {
     if (typeof society !== 'object' || !society) return null;
@@ -82,7 +82,7 @@ function processMinistriesQuarterly() {
     if (!m) return;
     getPoliticalMailState(); // zaległe maile z poprzedniego kwartału
     for (const id of MINISTRY_IDS) if (!isPartyInPower(m[id].minister.party)) appointMinister(id);
-    // MI: reguła stanu (przepustowość < 0,85: +1 na 2 kw., najwyżej raz na rok — +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
+    // MI: reguła stanu (przepustowość < 0,85: +1 na 3 kw., najwyżej raz na rok — +1 bez terminu dawało średni poziom 3,2), poza nią program z tempem dawnej ustawy
     const inf = m.infra, weak = INFRA_MODES.find(mode => getInfraCapacity(mode) < MINISTRY_RULES.capTrigger), party = inf.minister.party;
     if (inf.boostUntil != null && macro.quarter >= inf.boostUntil) { // podniesienie z reguły stanu jest czasowe
         inf.boostUntil = null;
@@ -231,11 +231,27 @@ function startNationalization(id, stock) {
     society.nationalizationLog = [...(society.nationalizationLog || []), macro.quarter].slice(-R.max);
     logPolitics(`${MINISTRIES[id].name} ogłasza wezwanie Skarbu Państwa na ${stock.name} po ${formatZl(price)} (premia ${formatNumberPl(premium * 100, 0)}%, powód: ${reason}). Cel: 51% akcji.`, { mail: false });
     applyPriceEffect(stock.symbol, premium * 0.8, 'positive', 'company');
-    runTenderForBots(stock);
-    const free = buyForState(stock, getAvailableShares(stock) * getRandomInRange(...SUB_TENDER_BOT_ACCEPT)); // drobni akcjonariusze (wolny obrót)
-    if (free > 0) { giveHolderShares({ kind: 'state', entity: null }, stock, free, price); stock.tender.accepted += free; recordPayment('external:skarb-panstwa', 'external:inwestorzy', free * price, `Wezwanie ${stock.symbol}`); }
+    runStateTenderRound(stock);
     if (held > 0) politicalMail({ sender: CORPORATION_SENDER, subject: `Wezwanie Skarbu Państwa: ${stock.name}`, body: `${MINISTRIES[id].name} wzywa do sprzedaży akcji ${stock.name} po ${formatZl(price)} (kurs ${formatZl(stock.price)}). Powód: ${reason}. Cel to 51% akcji. Wezwanie trwa do końca przyszłego kwartału.`, importance: 3, symbol: stock.symbol, pinned: true, action: { type: 'tender', symbol: stock.symbol } }, true);
     return stock.tender;
+}
+/** Runda wezwania państwa: boty, banki, ETF-y i drobni akcjonariusze (wolny obrót). Na początku i na końcu wezwania. */
+function runStateTenderRound(stock) {
+    const t = stock.tender;
+    runTenderForBots(stock);
+    const free = buyForState(stock, getAvailableShares(stock) * getRandomInRange(...SUB_TENDER_BOT_ACCEPT));
+    if (!(free > 0)) return;
+    giveHolderShares({ kind: 'state', entity: null }, stock, free, t.price);
+    t.accepted += free;
+    recordPayment('external:skarb-panstwa', 'external:inwestorzy', free * t.price, `Wezwanie ${stock.symbol}`);
+}
+/** Koniec wezwania: niewykorzystana część gracza wraca do puli, druga runda, wpis z wynikiem. */
+function endStateTender(stock) {
+    stock.tender.reserved = 0;
+    if (stock.tender.left > 0) runStateTenderRound(stock);
+    const pct = Number(stock.stateOwnershipPct) || 0;
+    politicsStats.tenders.push(+pct.toFixed(3));
+    logPolitics(`Koniec wezwania na ${stock.name}: Skarb Państwa ma ${formatNumberPl(pct * 100, 1)}% akcji.`, { mail: false });
 }
 /** Zakup państwa w wezwaniu: najwyżej do 51%, boty bez części zarezerwowanej dla gracza. Zwraca liczbę akcji. */
 function buyForState(child, n, player = false) {

@@ -1559,9 +1559,9 @@ const PROBE_POLITICS = `(function () {
     const s = window.__sim, T = s.politics = { q: [] };
     // maile polityczne liczone z prawdziwej skrzynki (nie z licznika limitu): każdy mail nie-reklama o treści politycznej od poprzedniej próbki
     const POL = /(?:^|[^\\p{L}])(?:partia|partii|partie|rząd|ustaw|sondaż|minist)|wybor|Sejm|koalicj|przychyln|lobbing|nepotyzm|Szwagier|Skarb Państwa|Skarbu Państwa|prywatyzac|upaństw|nacjonaliz|Afera|Lewe uprawnienia|handel emisjami|premier|prezydent|strajk generalny|konfiskat/iu;
-    let polMails = [];
-    const origAddMail = addMail; addMail = function (m) { const r = origAddMail.apply(this, arguments); if (r && !r.isSpam && POL.test(String(m.subject))) polMails.push(String(m.sender) + ': ' + String(m.subject).slice(0, 90)); return r; };
-    const countPolMails = () => { const n = polMails.length; if (n > 3) (T.polOver = T.polOver || []).push(polMails.slice()); (T.polSubj = T.polSubj || []).push(...polMails.slice(0, 2)); polMails = []; return n; };
+    const polMails = {}; // kwartał gry → tematy
+    const origAddMail = addMail; addMail = function (m) { const r = origAddMail.apply(this, arguments); if (r && !r.isSpam && POL.test(String(m.subject))) (polMails[macro.quarter] = polMails[macro.quarter] || []).push(String(m.sender) + ': ' + String(m.subject).slice(0, 90)); return r; };
+    const countPolMails = () => { const l = polMails[macro.quarter - 1] || []; if (l.length > 3) (T.polOver = T.polOver || []).push(l); return l.length; }; // ostatni pełny kwartał
     const take = () => {
         const el = macro.election || {}, soc = typeof society === 'object' ? society : null, en = soc?.energy || {};
         const party = typeof getRulingParty === 'function' ? getRulingParty() : null;

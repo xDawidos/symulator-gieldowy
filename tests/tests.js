@@ -18454,9 +18454,9 @@ group('0.19.1a A2 Ministerstwa', () => {
         rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.level, 4, 'do programu');
         macro.election.ruling = 'libert'; rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 2); rnd(0.99, processMinistriesQuarterly); assertEq(m.defense.police, 1, 'libertarianie −1');
     }));
-    test('reguła 0,85 podnosi poziom infrastruktury o 1 na 2 kw., najwyżej raz na rok, także wbrew programowi', withMin(m => {
+    test('reguła 0,85 podnosi poziom infrastruktury o 1 na 3 kw., najwyżej raz na rok, także wbrew programowi', withMin(m => {
         society.infra.cap.sea = 0.8; const q0 = macro.quarter, seen = [];
-        try { for (let i = 0; i < 9; i++) { rnd(0.99, processMinistriesQuarterly); seen.push(m.infra.level); macro.quarter++; society.infra.cap.sea = 0.8; } assertEq(seen.join(), '3,3,2,2,3,3,2,2,3', 'na pół roku, raz na rok'); } finally { macro.quarter = q0; }
+        try { for (let i = 0; i < 9; i++) { rnd(0.99, processMinistriesQuarterly); seen.push(m.infra.level); macro.quarter++; society.infra.cap.sea = 0.8; } assertEq(seen.join(), '3,3,3,2,3,3,3,2,3', '3 kw., raz na rok'); } finally { macro.quarter = q0; }
     }));
     test('plan ≤ 4 pozycje, ogłoszone projekty zgodne z planem, deficyt 2 kw. tnie jedną pozycję', withMin(m => {
         resetWorld([makeCompany('PLN')]); const q0 = macro.quarter, real = announceInfraProject, seen = [];
@@ -18517,6 +18517,7 @@ group('0.19.1a A10 Budżety ministerstw', () => {
             const tn = rnd(0, () => startNationalization('defense', a)); assertEq(tn.reserved, 1020, '20% z 5 100'); assertEq(tn.left, 1020, 'boty i drobni akcjonariusze do części gracza'); assertNear(a.stateOwnershipPct, 0.408, '40,8%', 1e-9); assert(!a.isStateOwned, '40,8% to nie spółka państwowa'); assertEq(mailbox.messages.length, n + 1, 'mail');
             bot.portfolio.NATD = { shares: 4000, avgPrice: 1 }; a.sharesHeld = 9000; sellIntoTender(a, getShareholders(a).find(h => h.kind === 'ai')); assertEq(tn.left, 1020, 'boty nie biorą części gracza');
             assert(playerTenderDecision('NATD', 'sell'), 'sprzedaż'); assertEq(tn.left, 0); assertEq(playerPortfolio.NATD.shares, 980); assert(a.isStateOwned && Math.abs(a.stateOwnershipPct - 0.51) < 1e-9, 'od 50% państwowa');
+            { const b2 = makeCompany('NATE', { sector: ['Obronność'] }); stocks.push(b2); playerPortfolio.NATE = { shares: 4000, avgPrice: 100, assetType: 'stock' }; b2.sharesHeld = 4000; const t2 = rnd(0.5, () => startNationalization('defense', b2)); assertEq(t2.reserved, 2040); assertEq(t2.left, 2040, 'pierwsza runda do części gracza'); rnd(0.5, () => endStateTender(b2)); assert(b2.stateOwnershipPct > 0.45 && playerPortfolio.NATE.shares === 4000, 'druga runda na końcu, gracz zostaje'); delete playerPortfolio.NATE; stocks.pop(); }
             assert(!playerTenderDecision('NATD', 'sell'), 'po wyczerpaniu bez sprzedaży'); assert(/nie przyjmuje już/.test(renderMinistryNationalization('defense')) && !/Odpowiedz/.test(renderMinistryNationalization('defense')), 'bez przycisku');
             assert(!/Sprzedaj po/.test(renderMailPreview({ id: 1, sender: 'KNF', subject: '', body: '', at: 0, action: { type: 'tender', symbol: 'NATD' } })), 'mail bez przycisku');
         } finally { delete playerPortfolio.NATD; delete bot.portfolio.NATD; }
