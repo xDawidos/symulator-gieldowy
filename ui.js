@@ -3726,7 +3726,7 @@ function displayStartups(previousInputValues = {}) {
         let nameHTML = `<span class="sc-badge">${uiIcon(stageInfo.icon, 14)} ${stageInfo.label}</span>`;
         if (startup.isScamDetected) nameHTML += ` <span class="sc-badge sc-warn">${uiIcon('alert', 14)} Podejrzenie oszustwa</span>`;
         if (startup.isPrivatized) nameHTML += ` <span class="sc-badge" title="Projekt sprywatyzowany. Sukces gwarantowany, ale możliwe komplikacje.">${uiIcon('firma', 14)} Prywatyzacja</span>`;
-        nameHTML += `<strong class="sc-name">${escapeHtml(startup.name)} <span class="sc-sym">${escapeHtml(startup.symbol)}</span></strong>`;
+        nameHTML += `<strong class="sc-name">${escapeHtml(startup.name)} <span class="sc-sym">${escapeHtml(startup.symbol)}</span></strong>${renderStartupProgramTags(startup)}`;
         nameHTML += `<ol class="sc-steps" aria-label="Etap: ${stageInfo.label} (${stageInfo.step + 1} z ${STARTUP_STEPS.length})">${STARTUP_STEPS.map((label, i) => `<li class="${i < stageInfo.step ? 'done' : i === stageInfo.step ? 'cur' : ''}"${i === stageInfo.step ? ' aria-current="step"' : ''}>${i < stageInfo.step ? uiIcon('ok', 12) : ''}${label}</li>`).join('')}</ol>`;
         nameHTML += `<button type="button" onclick="openInvestorsModal('${startup.symbol}')" class="btn-xs text-sm sc-rank" aria-label="Ranking inwestorów: ${escapeHtml(startup.name)}">${uiIcon('ranking', 14)} Ranking</button>`;
         nameCell.innerHTML = nameHTML;
@@ -4564,7 +4564,7 @@ function renderCompanyCard() {
     else if (companyCardView.tab === 'workforce' && !foreign) body.innerHTML = renderCompanyCardWorkforce(stock);
     else if (companyCardView.tab === 'group' && foreign && hasForeignGroup(stock.foreignSource)) body.innerHTML = renderForeignCardGroup(stock);
     else if (companyCardView.tab === 'group' && hasGroupCard(stock)) body.innerHTML = renderCompanyCardGroup(stock);
-    else body.innerHTML = renderCompanyCardOverview(stock) + (typeof renderStockChainTiles === 'function' ? renderStockChainTiles(stock) : ''); // 0.18.1 P5: wiersz łańcucha (tylko ogniwa)
+    else body.innerHTML = renderCompanyCardOverview(stock) + (stock.foreignSource ? '' : renderInfluenceCard(stock)) + (typeof renderStockChainTiles === 'function' ? renderStockChainTiles(stock) : ''); // 0.18.1 P5: wiersz łańcucha (tylko ogniwa)
 }
 
 /** 0.18.8 U9: Przegląd → „Wpływ na cenę i produkcję” — zdarzenia ekologiczne spółki (związki, aktywiści, kontrole, kary, oskarżenia). */
