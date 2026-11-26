@@ -57,7 +57,8 @@ Stan (`core.js:1836–1905`): 8 grup, 21 sektorów. **Alkohole i Rybołówstwo t
 
 | Wersja | Zakres |
 |---|---|
-| **0.19.5a** | rejestr czterech poziomów, migracja, Finanse (banki z filiami, mennica, windykacja, lombardy), Księgowość, **skarb, obligacje i NBP** (szkic: `plan_0.19.5a_skarb_obligacje_nbp.md`, decyzje N1–N4 z 2026-11-25; mennica MEN po mechanizmie emisji) |
+| **0.19.5a1 Banki** | rejestr czterech poziomów, migracja, Finanse (banki z filiami, typy, bankowość elektroniczna z L33, windykacja, lombardy), Księgowość |
+| **0.19.5a2 Skarb, obligacje, NBP i Mennica MEN** | szkic `plan_0.19.5a_skarb_obligacje_nbp.md` (decyzje N1–N10, części S0–S7 i SK) |
 | **0.19.5b** | Konsumpcja (Żywność z rybołówstwem, Napoje i alkohole, Turystyka, Media, Gaming), ustawa rolna |
 | **0.19.5c** | Surowce, Przemysł, Chemia z chemtechem, Energia, Budowlany, Transport |
 | **0.19.5d** | Medycyna, Nauka, Technologia, Nieruchomości, Obronność, Usługi, karta „Produkcja i linie” |
@@ -97,7 +98,7 @@ Stan (`core.js:1836–1905`): 8 grup, 21 sektorów. **Alkohole i Rybołówstwo t
 ## Ryzyka
 
 - Graf rośnie (około 12 nowych dóbr). Kalibracja `b = 1` na starcie, średnia odchyłek zero, ≤ 20 ms wzrostu kroku na wersję.
-- Zmiany w bankach ruszają kredyty, lokaty i GIG, dlatego 0.19.5a jest pierwsza.
+- Zmiany w bankach ruszają kredyty, lokaty i GIG, dlatego 0.19.5a1 jest pierwsza.
 - Drzewo dotyka zapisów, Akademii i testów; stare nazwy muszą się tłumaczyć przy wczytaniu.
 
 ## Pytania do specyfikacji
