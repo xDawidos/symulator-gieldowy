@@ -55,6 +55,7 @@ function buildDecadeReport(c, q) {
     const pos = typeof CAREER_POSITIONS === 'object' ? CAREER_POSITIONS.find(p => p.id === playerProfile?.positionId)?.name : null;
     const r = x => Math.round(x * 1e4) / 1e4;
     return {
+        city: typeof summarizeDecadeCity === 'function' ? summarizeDecadeCity(c.city) : null, // 0.19.2a H25
         n, q0: c.q0, q1: q,
         nav0: r(c.nav0), nav1: r(nav1), fund: c.nav0 > 0 ? r(nav1 / c.nav0 - 1) : null, gig: c.gig0 > 0 ? r(gig1 / c.gig0 - 1) : null,
         infl: c.n ? r(c.infl / c.n) : 0,

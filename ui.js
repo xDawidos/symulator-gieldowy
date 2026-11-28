@@ -3073,8 +3073,8 @@ function renderDecadeArticle(rep, full = false) {
         cell('Twoja kariera', `${escapeHtml(rep.career.position || 'zarządca')}, ${rep.career.certs} ${rep.career.certs === 1 ? 'certyfikat' : rep.career.certs % 10 >= 2 && rep.career.certs % 10 <= 4 && (rep.career.certs % 100 < 12 || rep.career.certs % 100 > 14) ? 'certyfikaty' : 'certyfikatów'}, ${rep.career.clients} klientów`),
         full && rep.bestSector ? cell('Sektory', `najlepszy: ${escapeHtml(rep.bestSector.sector)} <span class="n ${cls(rep.bestSector.ch)}">${pct(rep.bestSector.ch)}</span>; najsłabszy: ${escapeHtml(rep.worstSector.sector)} <span class="n ${cls(rep.worstSector.ch)}">${pct(rep.worstSector.ch)}</span>`) : '',
         full && rep.worst ? cell('Najsłabsza spółka', `<b>${escapeHtml(rep.worst.name)}</b> <span class="tu-tag">${escapeHtml(rep.worst.symbol)}</span><span class="n v ${cls(rep.worst.ch)}">${rep.worst.ch <= -1 ? 'upadłość' : pct(rep.worst.ch)}</span>`) : '',
-        full ? cell('Rządy', rep.parties.length ? rep.parties.map(escapeHtml).join(' → ') : '—') : ''
-        // 0.19.2: komórka „Wkład w Miasto”
+        full ? cell('Rządy', rep.parties.length ? rep.parties.map(escapeHtml).join(' → ') : '—') : '',
+        rep.city?.sum > 0 ? cell('Wkład w Miasto', renderDecadeCityCell(rep.city)) : '' // 0.19.2a H25 (makieta 53)
     ].join('');
     return `<article class="dk" aria-labelledby="dk-t-${rep.n}${full ? 'f' : ''}">
         <header><span class="tu-av" aria-hidden="true">KR</span><div><h3 id="dk-t-${rep.n}${full ? 'f' : ''}">Dekada ${rep.n}: rok ${y0}–${y1}</h3><small>${DECADE_SENDER}, firma informacyjna · koniec roku ${y1}</small></div></header>
@@ -3102,7 +3102,7 @@ function renderDecadeArticleFull(rep) {
             ${cell('Twoja kariera', `${escapeHtml(rep.career.position || 'zarządca')}, ${rep.career.certs} ${rep.career.certs === 1 ? 'certyfikat' : rep.career.certs % 10 >= 2 && rep.career.certs % 10 <= 4 && (rep.career.certs % 100 < 12 || rep.career.certs % 100 > 14) ? 'certyfikaty' : 'certyfikatów'}, ${rep.career.clients} klientów`)}
             ${cell('Kryzysy i czarne łabędzie', ev.length ? `<ul class="ev">${ev.map(x => `<li class="${x.k}">${uiIcon(x.k === 'swan' ? 'alert' : 'kryzys-bank', 14)}<span>${escapeHtml(x.t)} <span class="n text-muted">rok ${Math.floor(x.q / 4) + 1}</span></span></li>`).join('')}</ul>` : 'bez kryzysów', true)}
             ${cell('Rządy', rep.parties.length ? `<ol class="gov">${rep.parties.map(g => `<li>${escapeHtml(g)}</li>`).join('')}</ol>` : '—', true)}
-            <!-- 0.19.2: komórka „Wkład w Miasto” -->
+            ${rep.city?.sum > 0 ? cell('Wkład w Miasto', renderDecadeCityCell(rep.city)) : ''}
         </div></article>`;
 }
 /** Makieta 30: wykres słupków parami (fundusz bursztyn, GIG szary) i różnica w pkt nad parą. */
@@ -5363,6 +5363,7 @@ function openCityInvestmentModal() {
     if (!modal) return;
     
     modal.style.display = 'block';
+    if (typeof unlockAcademyEntry === 'function') { unlockAcademyEntry('miasta'); unlockAcademyEntry('tagiMiast'); } // 0.19.2a C8
     updateCityModalContent(); // po pokazaniu — funkcja aktualizuje tylko widoczne okno
 }
 
@@ -5395,40 +5396,11 @@ function updateCityModalContent() {
         festivalContent.style.display = 'none'; // Ukryj festyn
         tabsContainer.style.display = 'flex'; // Pokaż zakładki
 
-        // Aktualizuj zakładkę "Panel Główny"
-        document.getElementById('city-budget-display').textContent = formatInt(city.budget);
-        document.getElementById('city-population-display').textContent = formatInt(city.population);
-        document.getElementById('city-infra-level').textContent = formatNumberPl(city.infrastructureLevel * 100, 0) + '%';
-        // Odliczanie festynu
-        const countdownSeconds = Math.max(0, Math.floor(nextFestivalCountdown / 1000));
-        const minutes = Math.floor(countdownSeconds / 60);
-        const seconds = countdownSeconds % 60;
-        document.getElementById('next-festival-countdown').textContent = nextFestivalCountdown > 0 ? `${minutes} min ${seconds.toString().padStart(2, '0')} s` : "Wkrótce...";
-        
-        // Zarząd
-        document.getElementById('city-election-timer').textContent = `${city.mayor.electionYear} ${city.mayor.electionYear === 1 ? 'rok' : 'lata'}`;
+        // 0.19.2a C8: zakładki Mapa, Karta miasta, Wybory samorządowe (cities_ui.js)
         renderCityTicker();
         renderCityPpp();
         renderCitySpecialProjects();
-        document.getElementById('city-mayor-name').textContent = city.mayor.name;
-        const policy = MAYOR_POLICIES[city.mayor.policy];
-        document.getElementById('city-mayor-policy').textContent = `${policy?.label || city.mayor.policy} — ${policy?.description || ''}`;
-        const support = document.getElementById('city-mayor-support');
-        if (support) support.textContent = `${formatNumberPl(Number(city.mayor.support || 0), 0)}%`;
-        const electionTab = document.getElementById('tab-btn-city-election');
-        if (electionTab) electionTab.style.display = city.election ? '' : 'none';
-        renderCityElection();
-        
-        // Wkład gracza
-        document.getElementById('city-total-donated').textContent = formatNumberPl(city.playerDonatedAmount, 2); // Użyj nowego pola
-        const statusEl = document.getElementById('city-unlock-status');
-        if (city.playerHasUnlocked) {
-            statusEl.textContent = "Odblokowane!";
-            statusEl.style.color = 'var(--color-up)';
-        } else {
-            statusEl.textContent = `Zablokowane (cel: ${formatZl(CITY_UNLOCK_DONATION, 0)})`;
-            statusEl.style.color = 'var(--color-down)';
-        }
+        if (typeof renderCitiesWindow === 'function') renderCitiesWindow();
 
         // Aktualizuj zakładkę "Spółki Miejskie"
         const municipalList = document.getElementById('city-municipal-list');
@@ -6752,6 +6724,7 @@ function switchCityTab(tabName) {
         btn.classList.remove('active');
     });
     document.getElementById(`tab-btn-city-${tabName}`).classList.add('active');
+    if (typeof renderCitiesWindow === 'function' && ['main', 'card', 'election'].includes(tabName)) { const el = document.getElementById(`city-content-${tabName}`); if (el) el.dataset.sig = ''; renderCitiesWindow(); }
     if (tabName === 'airport' && typeof renderAirportWindow === 'function') renderAirportWindow(); // 0.16.2 G7: bilety do rynków zagranicznych
 }
 
@@ -8832,7 +8805,7 @@ function updateStateModalContent(auto = false) {
         const ranking = getPensionRanking().slice(0, 8);
         const last = statePension.history[0];
         body.innerHTML = `
-            <p class="bank-lead">Raz w roku gry Skarb Państwa powierza mandaty emerytalne (napływ kapitału) 3 najlepszym funduszom: liczy się wynik vs GIG z 4 okresów i zaufanie klientów. Następny przydział: przy rocznym rozliczeniu (wybory za ${city.mayor?.electionYear ?? '—'} ${city.mayor?.electionYear === 1 ? 'rok' : 'lata'}).</p>
+            <p class="bank-lead">Raz w roku gry Skarb Państwa powierza mandaty emerytalne (napływ kapitału) 3 najlepszym funduszom: liczy się wynik vs GIG z 4 okresów i zaufanie klientów. Następny przydział: przy rocznym rozliczeniu.</p>
             <table class="asset-mini-table w-full">
                 <thead><tr><th>#</th><th>Fundusz</th><th>Ocena kwalifikacji</th><th></th></tr></thead>
                 <tbody>${ranking.map((fund, index) => `<tr class="${fund.kind === 'player' ? 'mine' : ''}"><td>${index + 1}</td><td>${escapeHtml(fund.name)}</td><td>${formatNumberPl(fund.score, 1)}</td><td>${index < 3 ? `${uiIcon('medal', 14)} mandat` : ''}</td></tr>`).join('')}</tbody>
@@ -8903,9 +8876,9 @@ function renderConstructionTicker() {
 
 function renderCityTicker() {
     renderTicker('city-ticker', [
-        ['Budżet miasta', formatZl(city.budget, 0)],
-        ['Mieszkańcy', Number(city.population || 0).toLocaleString('pl-PL')],
-        ['Burmistrz', escapeHtml(city.mayor?.name || '—')],
+        ['Budżet Stolicy', formatZl(city.budget, 0)],
+        ['Otwarte miasta', typeof getOpenCities === 'function' ? `${getOpenCities().length} z ${getAllCities().length}` : '—'],
+        ['Prezydent Stolicy', escapeHtml(city.mayor?.name || '—')],
         ['Poparcie', `${formatNumberPl(Number(city.mayor?.support || 0), 0)}%`],
         ['Udziały PPP funduszu', formatZl(getFundPppValue(), 0)]
     ]);

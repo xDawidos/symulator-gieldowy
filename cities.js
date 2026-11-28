@@ -152,17 +152,27 @@ function processCityLinksQuarterly() {
     const q = macro.quarter, plan = society?.ministries?.infra?.plan;
     if (Array.isArray(plan) && q >= cityMeta.nextLinkQ) {
         const l = pickCityLinkToPlan();
-        if (l) { plan.push({ q: q + 2, type: 'road_link', link: [l.a, l.b] }); plan.sort((x, y) => x.q - y.q); cityMeta.nextLinkQ = q + CITY_OPEN_RULES.linkEveryQ; }
+        if (l && makeRoomInInfraPlan(plan)) { plan.push({ q: q + 2, type: 'road_link', link: [l.a, l.b] }); plan.sort((x, y) => x.q - y.q); cityMeta.nextLinkQ = q + CITY_OPEN_RULES.linkEveryQ; }
     }
     if (Array.isArray(plan) && q >= cityMeta.nextRailQ) {
         cityMeta.nextRailQ = q + CITY_OPEN_RULES.railEveryQ;
         const l = Math.random() < CITY_OPEN_RULES.railChance && cityLinks.find(x => x.road && !x.rail && !getCityLinkState(x, 'rail') && getCityById(x.a)?.open && getCityById(x.b)?.open);
-        if (l) { plan.push({ q: q + 2, type: 'rail_link', link: [l.a, l.b] }); plan.sort((x, y) => x.q - y.q); }
+        if (l && makeRoomInInfraPlan(plan)) { plan.push({ q: q + 2, type: 'rail_link', link: [l.a, l.b] }); plan.sort((x, y) => x.q - y.q); }
     }
     if (q - cityMeta.lastOpenQ >= CITY_OPEN_RULES.openGapQ) {
         const c = Object.values(cities).filter(x => !x.open && isCityConnected(x) && isCityReadyToOpen(x)).sort((x, y) => x.tier - y.tier || y.share - x.share)[0];
         if (c) openCity(c, c.discovery ? 'odkrycie złoża' : '');
     }
+}
+
+/** Plan MI ma najwyżej 4 pozycje (makieta 53): odcinek wypiera najpóźniejszą pozycję spoza miast; plan pełny odcinków czeka. */
+function makeRoomInInfraPlan(plan) {
+    const max = typeof MINISTRY_RULES === 'object' ? MINISTRY_RULES.planQuarters : 4;
+    if (plan.length < max) return true;
+    const i = plan.map(x => !x.link && !x.suggested).lastIndexOf(true);
+    if (i < 0) return false;
+    plan.splice(i, 1);
+    return true;
 }
 
 /** Odbiór odcinka MI (z onInfraProjectCompleted). */
@@ -313,6 +323,7 @@ function startLocalCampaign() {
     const assets = typeof getFundAssets === 'function' ? Number(getFundAssets()) || 0 : 0;
     localElection.campaign = { q: macro.quarter, electQ: localElection.nextQ, limit: Math.max(0, Math.round(assets * LOCAL_ELECTION_RULES.fundLimit)), spent: 0, cities: cand };
     const text = `Rusza kampania przed wyborami samorządowymi w ${Object.keys(cand).length} miastach.`;
+    if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('wyboryLokalne');
     if (typeof addMacroLog === 'function') addMacroLog(text);
     if (typeof politicalMail === 'function') politicalMail({ sender: 'OBSER', subject: 'Kampania przed wyborami samorządowymi', body: text, importance: 2 });
 }
@@ -555,7 +566,7 @@ function processCityStateQuarterly() {
     const alloc = {};
     open.forEach((c, i) => {
         const money = upkeep * R.miShare * w[i] / sum, res = Math.max(1, getCityResidents(c));
-        alloc[c.id] = money;
+        alloc[c.id] = money; c.miAlloc = Math.round(money);
         const points = money / (R.pointCost * res / 1e6 * price) - wear;
         c.infrastructureLevel = Math.max(0.2, (Number(c.infrastructureLevel) || 1) + points / 20);
         if (getCityInfra(c) >= 100) c.infrastructureLevel = 1 + (100 - (c.infraStart ?? 70)) / 20;
@@ -564,4 +575,11 @@ function processCityStateQuarterly() {
     cityStateCache.key = null;
     for (const c of open) c.satisfaction = Math.round(getCitySatisfaction(c));
     return alloc;
+}
+
+/** H25: podsumowanie licznika dekady (darowizny na miasta, wsparci i wygrani kandydaci). */
+function summarizeDecadeCity(d) {
+    if (!d) return null;
+    const e = Object.entries(d.gifts || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    return { sum: Math.round(e.reduce((t, [, v]) => t + v, 0)), n: e.length, top: e[0] ? (getCityById(e[0][0])?.name || e[0][0]) : null, backed: Number(d.backed) || 0, won: Number(d.won) || 0 };
 }

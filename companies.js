@@ -3771,6 +3771,7 @@ function payCityTaxFromEarnings(stock) {
                  adjustCompanyCash(stock, -cityTax);
                  adjustBalanceSheet(stock, { assets: -cityTax, retainedEarnings: -cityTax });
                  city.budget += cityTax;
+                 city.corpYear = (Number(city.corpYear) || 0) + cityTax; // 0.19.2a: karta miasta (podatek od spółek)
              }
              // Nie logujemy tego, żeby nie spamować
         }

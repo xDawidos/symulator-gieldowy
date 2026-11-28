@@ -76,17 +76,21 @@ let cityInvestment = {
 };
 
 /** Darowizna gracza na rozwój miasta — z portfela prywatnego (fundusz nie robi darowizn). */
-function donateToCity(amount) {
+function donateToCity(amount, cityId = null) {
     if (!(amount > 0)) { showToast('Wpisz poprawną kwotę.', 'error'); return false; }
-    if (playerWallet.cash < amount) { showToast('Za mało środków w portfelu prywatnym.', 'error'); return false; }
+    if (playerWallet.cash < amount) { showToast('Za mało środków na koncie prywatnym.', 'error'); return false; }
+    const target = (cityId && typeof getCityById === 'function' && getCityById(cityId)) || city; // 0.19.2a C8: darowizna na wybrane miasto
+    if (!target.open) return false;
 
     playerWallet.cash -= amount;
-    city.budget += amount;
-    city.playerDonatedAmount += amount;
+    target.budget += amount;
+    target.playerDonatedAmount = (Number(target.playerDonatedAmount) || 0) + amount;
     cityInvestment.donatedAmount += amount;
-    city.mayor.support = Math.min(100, city.mayor.support + amount / 1000);
+    target.mayor.support = Math.min(100, target.mayor.support + amount / 1000);
+    if (typeof decadeState === 'object' && decadeState?.cur) { const d = decadeState.cur.city = decadeState.cur.city || { gifts: {}, backed: 0, won: 0 }; d.gifts[target.id || 'waw'] = (d.gifts[target.id || 'waw'] || 0) + amount; } // H25
     recordPayment('player-wallet', 'external:miasto', amount, 'Darowizna na miasto');
-    logEvent(`🏙️ Przekazujesz ${formatZl(amount, 2)} na rozwój miasta. Twój wkład: ${formatZl(city.playerDonatedAmount, 2)}.`, 'city');
+    logEvent(`🏙️ Przekazujesz ${formatZl(amount, 2)} na rozwój miasta ${target.name}. Twój wkład: ${formatZl(target.playerDonatedAmount, 2)}.`, 'city');
+    if (target !== city) { if (typeof updateCityModalContent === 'function') updateCityModalContent(); if (typeof displayCash === 'function') displayCash(); return true; }
 
     if (!city.playerHasUnlocked && city.playerDonatedAmount >= CITY_UNLOCK_DONATION) {
         city.playerHasUnlocked = true;
@@ -126,6 +130,7 @@ function runCityEconomy(c = city) {
         logEvent(`🏛️ Rząd przekazał ${formatZl(stateGrant, 0)} dotacji dla miasta ${city.name}.`, 'state');
     }
     c.budget += citizenTax + stateGrant - expenses;
+    c.lastYear = { citizen: Math.round(citizenTax), grant: Math.round(stateGrant), corp: Math.round(Number(c.corpYear) || 0), exp: Math.round(expenses) }; c.corpYear = 0; // 0.19.2a C8: karta miasta
 
     runMayorPolicy(c);
 
