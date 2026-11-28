@@ -9619,6 +9619,7 @@ function updateNotificationOverflow() {
         more?.remove();
         bar.classList.remove('expanded');
     }
+    document.body.style.setProperty('--notif-h', (items.length ? bar.offsetHeight : 0) + 'px'); // 0.19.2a C0a: panel kryzysu w wąskim układzie stoi nad paskiem
 }
 
 function openNotification(id) {

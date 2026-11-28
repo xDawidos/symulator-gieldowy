@@ -1332,7 +1332,7 @@ function processMarketStabilityProjectQuarterly() {
                 if (typeof addMail === 'function') {
                     addMail({
                         sender: 'KNF',
-                        subject: `⚠️ [SMSR Lvl 1] Raport opóźniony: Ryzyko bańki w sektorze ${warn.name}`,
+                        subject: `[SMSR, poziom 1] Raport opóźniony: Ryzyko bańki w sektorze ${warn.name}`,
                         body: `Narodowe Centrum Stabilizacji Rynku (SMSR) z opóźnieniem analitycznym przekazuje raport: w sektorze ${warn.name} odnotowano napływ kapitału spekulacyjnego. Zgromadzone dane historyczne sugerują wysokie ryzyko przegrzania rynku.`,
                         importance: 2
                     });
@@ -1388,10 +1388,10 @@ function renderMarketStabilityProjectCard() {
 
     const perksHtml = levelDescriptions.map(item => {
         const isUnlocked = p.level >= item.lvl;
-        const icon = isUnlocked ? '✅' : '🔒';
+        const icon = uiIcon(isUnlocked ? 'ok' : 'klodka', 14);
         const cls = isUnlocked ? 'text-up' : 'text-muted';
         return `<div class="smsr-perk ${isUnlocked ? 'smsr-perk--active' : ''}" style="padding: 6px 10px; border: 1px solid ${isUnlocked ? 'rgba(16, 185, 129, 0.4)' : '#333'}; border-radius: 4px; background: ${isUnlocked ? 'rgba(16, 185, 129, 0.08)' : 'rgba(0,0,0,0.15)'};">
-            <strong>${icon} Lvl ${item.lvl}: ${item.name}</strong>
+            <strong>${icon} Poziom ${item.lvl}: ${item.name}</strong>
             <p class="text-xs ${cls}" style="margin: 3px 0 0 0;">${item.desc}</p>
         </div>`;
     }).join('');
@@ -1402,21 +1402,21 @@ function renderMarketStabilityProjectCard() {
         if (bubble && bubble.phase !== 'none') {
             const riskInfo = getBubbleRiskInfo(bubble);
             liveStatusHtml = `<div class="bank-section" style="background: rgba(255, 75, 75, 0.12); border-left: 3px solid var(--color-down); padding: 8px 12px; margin-top: 10px; border-radius: 4px;">
-                <strong style="color: var(--color-down);">🔥 RADAR SMSR (Czas Rzeczywisty):</strong>
+                <strong style="color: var(--color-down);">${uiIcon('ogien', 14)} Radar SMSR (czas rzeczywisty):</strong>
                 <p class="text-sm" style="margin: 4px 0 0 0;">
                     Sektor: <strong>${escapeHtml(bubble.name)}</strong> | Typ: <strong>${getBubbleTypeName(bubble.type)}</strong> | Premia: <strong>+${formatNumberPl((bubble.premium * 100), 1)}%</strong> | Faza: <strong>${bubble.phase}</strong><br>
                     Ryzyko pęknięcia w nast. kwartale: <span class="badge ${riskInfo.badgeCls}">${riskInfo.label}</span>
-                    ${bubble.spilloverSector ? ` · 🌐 Rozlanie na: <strong>${escapeHtml(bubble.spilloverSector.name)}</strong> (+${formatNumberPl((bubble.premium * 50), 1)}%)` : ''}
+                    ${bubble.spilloverSector ? ` · Rozlanie na: <strong>${escapeHtml(bubble.spilloverSector.name)}</strong> (+${formatNumberPl((bubble.premium * 50), 1)}%)` : ''}
                 </p>
             </div>`;
         } else {
             liveStatusHtml = `<div class="bank-section" style="background: rgba(75, 200, 100, 0.1); border-left: 3px solid var(--color-up); padding: 6px 12px; margin-top: 10px; border-radius: 4px;">
-                <span class="text-sm" style="color: var(--color-up);">📡 Radar SMSR: Wszystkie sektory stabilne — brak anomalii spekulacyjnych.</span>
+                <span class="text-sm" style="color: var(--color-up);">Radar SMSR: wszystkie sektory stabilne — brak anomalii spekulacyjnych.</span>
             </div>`;
         }
     } else if (p.level === 1) {
         liveStatusHtml = `<div class="bank-section" style="background: rgba(255, 200, 50, 0.1); border-left: 3px solid #f59e0b; padding: 6px 12px; margin-top: 10px; border-radius: 4px;">
-            <span class="text-sm">⚠️ Tryb Lvl 1: Wczesne Ostrzeganie (raporty generowane z opóźnieniem 1 kwartału).</span>
+            <span class="text-sm">${uiIcon('alert', 14)} Tryb poziomu 1: wczesne Ostrzeganie (raporty generowane z opóźnieniem 1 kwartału).</span>
         </div>`;
     }
 
@@ -1433,7 +1433,7 @@ function renderMarketStabilityProjectCard() {
             <button class="btn-secondary text-xs" onclick="contributeToMarketStabilityProject(25000000); renderCitySpecialProjects();">+25 mln</button>
             <button class="btn-secondary text-xs" onclick="contributeToMarketStabilityProject(${neededFromPlayer}); renderCitySpecialProjects();">Dopłać resztę</button>
         </div>
-    ` : (p.level >= p.maxLevel ? `<p class="text-sm text-up" style="margin-top: 8px;">🎉 Megaprojekt w pełni ukończony! Wszystkie funkcje tarczy aktywne.</p>` : `<p class="text-xs text-muted" style="margin-top: 8px;">Oczekiwanie na kwartalne dotacje lub zasilenie konta funduszu.</p>`);
+    ` : (p.level >= p.maxLevel ? `<p class="text-sm text-up" style="margin-top: 8px;">Megaprojekt w pełni ukończony. Wszystkie funkcje tarczy aktywne.</p>` : `<p class="text-xs text-muted" style="margin-top: 8px;">Oczekiwanie na kwartalne dotacje lub zasilenie konta funduszu.</p>`);
 
     const shieldToggle = p.level >= 3 ? `
         <div style="margin-top: 10px; padding: 8px 12px; background: var(--bg-surface-elevated, #242428); border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
@@ -1447,7 +1447,7 @@ function renderMarketStabilityProjectCard() {
 
     return `<article class="bank-card project-card smsr-card" style="border: 2px solid #3b82f6; background: linear-gradient(180deg, rgba(59, 130, 246, 0.08) 0%, rgba(0,0,0,0.2) 100%); margin-bottom: 20px;">
         <header class="bank-card-head">
-            <span class="bank-card-icon" style="font-size: 2rem;">🛡️</span>
+            <span class="bank-card-icon">${uiIcon('tarcza', 18)}</span>
             <div>
                 <h3 style="margin: 0; color: #60a5fa;">Narodowe Centrum Stabilizacji Rynku (SMSR)</h3>
                 <span class="bank-card-type" style="color: #93c5fd;">Strategiczny megaprojekt państwowo-prywatny · Poziom ${p.level} / ${p.maxLevel}</span>
@@ -1477,15 +1477,18 @@ function renderMarketStabilityProjectCard() {
                 <div style="width: ${playerPct}%; background: #10b981;" title="Gracz: ${formatProjectMoney(p.contributions.player)}"></div>
             </div>
             <div style="display: flex; gap: 15px; font-size: 0.75rem; margin-top: 4px; color: #aaa;">
-                <span>🔵 Państwo: ${formatProjectMoney(p.contributions.state)} (max 50%)</span>
-                <span>🟣 Inne fundusze: ${formatProjectMoney(p.contributions.otherFunds)}</span>
-                <span>🟢 Twój fundusz: ${formatProjectMoney(p.contributions.player)}</span>
+                <span><i class="smsr-dot" style="background:#3b82f6"></i> Państwo: ${formatProjectMoney(p.contributions.state)} (max 50%)</span>
+                <span><i class="smsr-dot" style="background:#a855f7"></i> Inne fundusze: ${formatProjectMoney(p.contributions.otherFunds)}</span>
+                <span><i class="smsr-dot" style="background:#10b981"></i> Twój fundusz: ${formatProjectMoney(p.contributions.player)}</span>
             </div>
         </div>
 
         ${donationForm}
     </article>`;
 }
+
+/** 0.19.2a C0a: ikona projektu bez emoji (SVG z mapy emoji, inaczej ikona budowy). */
+function projectIcon(icon, size = 18) { return (typeof iconText === 'function' && iconText(icon, size)) || uiIcon('budownictwo', size); }
 
 function renderCitySpecialProjects() {
     const container = document.getElementById('state-projects');
@@ -1504,11 +1507,11 @@ function renderCitySpecialProjects() {
                 <input type="text" inputmode="numeric" id="join-amt-${project.id}" value="${Math.round(project.cost * 0.1)}" aria-label="Wkład">
                 <button onclick="joinConsortium('${project.id}', document.getElementById('join-co-${project.id}').value, parseFloat(document.getElementById('join-amt-${project.id}').value)); renderCitySpecialProjects();">Dołącz do konsorcjum</button></div>` : '';
         return `<article class="bank-card project-card">
-            <header class="bank-card-head"><span class="bank-card-icon">${project.icon}</span><div><h4>${escapeHtml(project.name)}</h4>
+            <header class="bank-card-head"><span class="bank-card-icon">${projectIcon(project.icon)}</span><div><h4>${escapeHtml(project.name)}</h4>
                 <span class="bank-card-type">${project.timed ? `czasowy · termin za ${Math.max(0, project.deadline - quarter)} kw.` : 'megaprojekt'} · ${project.status === 'signup' ? 'zapisy do konsorcjum' : 'w budowie'}</span></div></header>
             ${project.status === 'building' ? renderProjectStages(project) : ''}
             <p class="text-sm">Koszt ${formatProjectMoney(project.cost)} · zebrano ${formatProjectMoney(funding)} · wykonawca: ${escapeHtml(project.builder?.name || '—')}${project.builder ? ` (specjalność: ${escapeHtml((getBuilderSpecialties(stocks.find(s => s.symbol === project.builder.symbol) || {}) || []).join(', ') || '—')})` : ''}</p>
-            <p class="text-xs text-muted">Konsorcjum (${project.participants.length}/${MAX_CONSORTIUM_MEMBERS}; każdy uczestnik ≤ ${Math.round(MAX_MEMBER_SHARE * 100)}% kosztu): ${project.participants.map(p => `${p.player ? '⭐ ' : ''}${escapeHtml(p.name)} ${Math.round(p.amount / Math.max(1, project.cost) * 100)}%`).join(', ') || '—'}</p>
+            <p class="text-xs text-muted">Konsorcjum (${project.participants.length}/${MAX_CONSORTIUM_MEMBERS}; każdy uczestnik ≤ ${Math.round(MAX_MEMBER_SHARE * 100)}% kosztu): ${project.participants.map(p => `${p.player ? uiIcon('gwiazdka', 12) + ' ' : ''}${escapeHtml(p.name)} ${Math.round(p.amount / Math.max(1, project.cost) * 100)}%`).join(', ') || '—'}</p>
             ${join}
             ${renderProjectBondForm(project)}
         </article>`;
@@ -1516,7 +1519,7 @@ function renderCitySpecialProjects() {
 
     const offers = specialProjects.timedOffers.map(offer => {
         const t = TIMED_PROJECT_TEMPLATES.find(x => x.id === offer.templateId);
-        return `<article class="bank-card project-card"><header class="bank-card-head"><span class="bank-card-icon">${t.icon}</span><div><h4>${escapeHtml(t.name)}</h4>
+        return `<article class="bank-card project-card"><header class="bank-card-head"><span class="bank-card-icon">${projectIcon(t.icon)}</span><div><h4>${escapeHtml(t.name)}</h4>
             <span class="bank-card-type">czasowy · zgłoszenia jeszcze ${Math.max(0, offer.deadline - quarter)} kw. · bonus do ${offer.bonusQuarters} kw.</span></div></header>
             <p class="text-sm">Koszt ${formatProjectMoney(t.cost)} · budowa ${t.quarters} kw. · bonus: przychody +${formatNumberPl((t.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((t.bonus.valuation * 100), 1)}%</p>
             ${myCompanies.length ? `<div class="bank-card-form">${companySelect(`timed-co-${t.id}`)}<input type="text" inputmode="numeric" id="timed-amt-${t.id}" value="${Math.round(t.cost * 0.3)}" aria-label="Wkład">
@@ -1524,9 +1527,9 @@ function renderCitySpecialProjects() {
         </article>`;
     }).join('');
 
-    const available = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id)).map(p => `<li>${p.icon} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${formatNumberPl((p.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((p.bonus.valuation * 100), 0)}%</li>`).join('');
+    const available = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id)).map(p => `<li>${projectIcon(p.icon, 14)} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${formatNumberPl((p.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((p.bonus.valuation * 100), 0)}%</li>`).join('');
 
-    const completed = specialProjects.completed.map(project => `<li>${project.icon} <strong>${escapeHtml(project.name)}</strong>${project.timed ? ' (czasowy)' : ''} — ${project.participants.map(p => `${escapeHtml(p.name)}${p.heldBy ? ` → ${escapeHtml(p.heldBy)}` : ''} ${p.share ? `(${formatNumberPl((p.share * 100), 0)}%)` : ''}`).join(', ')}${project.builder ? `; wykonawca ${escapeHtml(project.builder.name)}` : ''}</li>`).join('');
+    const completed = specialProjects.completed.map(project => `<li>${projectIcon(project.icon, 14)} <strong>${escapeHtml(project.name)}</strong>${project.timed ? ' (czasowy)' : ''} — ${project.participants.map(p => `${escapeHtml(p.name)}${p.heldBy ? ` → ${escapeHtml(p.heldBy)}` : ''} ${p.share ? `(${formatNumberPl((p.share * 100), 0)}%)` : ''}`).join(', ')}${project.builder ? `; wykonawca ${escapeHtml(project.builder.name)}` : ''}</li>`).join('');
 
     container.innerHTML = `
         ${renderMarketStabilityProjectCard()}

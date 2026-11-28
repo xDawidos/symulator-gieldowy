@@ -4822,6 +4822,7 @@ body.dark-mode #stock-table thead th, #stock-table thead th { top: calc(var(--si
   .company-card .cc-price { align-items: flex-start; }
   .mail-layout { grid-template-columns: 1fr !important; }
   .notif-bar { left: var(--space-2); right: var(--space-2); bottom: var(--space-2); width: auto; }
+  body .crisis-panel { left: var(--space-2); bottom: calc(var(--space-2) + var(--notif-h, 0px) + var(--space-2)); } /* 0.19.2a C0a: nad paskiem powiadomień */
 }
 @media (min-width: 861px) {
   /* pasek górny ma stałą wysokość — przyklejony nagłówek tabeli staje dokładnie pod nim */
@@ -5697,6 +5698,7 @@ body.dark-mode #stock-table tr.sector-subheader td, #stock-table tr.sector-subhe
 
 /* 0.19.1c Z4 (makieta 63): panel kryzysu w lewym dolnym rogu, nie modalny, poniżej okien */
 .crisis-panel { position: fixed; left: 16px; bottom: 16px; z-index: 900; }
+.smsr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; vertical-align: middle; } /* 0.19.2a C0a: legenda paska SMSR (podpis obok koloru) */
 .crisis-panel .cr { width: 300px; box-sizing: border-box; border: 1px solid var(--ink-600); border-left: 5px solid var(--color-text-down); border-radius: 6px; background: var(--color-bg-raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); padding: 10px 12px; }
 .crisis-panel .cr header { display: grid; grid-template-columns: 22px minmax(0, 1fr) 28px; gap: 8px; align-items: center; } .crisis-panel .cr header svg { color: var(--color-text-down); } .crisis-panel .cr h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .crisis-panel .x { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; } .crisis-panel .cr header .x svg { color: var(--color-text-secondary); }
