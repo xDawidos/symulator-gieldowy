@@ -44,6 +44,7 @@ function initCities() {
     const pool = CITY_START_BUDGET_TOTAL * (1 - CITY_CAPITAL_BUDGET_SHARE);
     cities = Object.fromEntries(others.map(d => [d.id, makeCityState(d, pool * d.share / openShare)]));
     updateCityResidents();
+    if (typeof society === 'object' && society) initCityLinks();
     return true;
 }
 
@@ -61,3 +62,102 @@ function getCityTaxRate(c = city) {
 
 /** Infrastruktura miasta 0–100 z mnożnika `infrastructureLevel` (H28: 1 + (infra − start) / 20). */
 function getCityInfra(c) { return clampValue((c.infraStart ?? 70) + ((Number(c.infrastructureLevel) || 1) - 1) * 20, 0, 100); }
+
+// ---------------------------------------------------------------------------------
+// C2: połączenia i otwieranie miast
+// ---------------------------------------------------------------------------------
+let cityLinks = [];   // [{ a, b, road, rail }] — true = gotowe; budowa i plan wynikają z projektów MI (society.infra, plan ministerstwa)
+let cityMeta = {};    // { startPop, lastOpenQ, nextLinkQ, nextRailQ }
+const CITY_OPEN_RULES = { linkEveryQ: 5, firstLinkQ: 3, railEveryQ: 8, railChance: 0.5, popGrowth: 0.02, voivAgeQ: 8, openGapQ: 4 };
+
+/** Graf połączeń (CITY_LINKS): Stolica z każdym wojewódzkim, wojewódzkie z sąsiednimi, powiatowe ze swoim wojewódzkim, wyjątki H6. */
+function buildCityLinkGraph(country = getStartCountry()) {
+    const cc = CITY_DEFS_RAW[country] ? country : 'PL', defs = getCityDefs(cc), cap = defs[0].id, seen = new Set(), out = [];
+    const add = (a, b) => { const k = [a, b].sort().join('|'); if (a !== b && !seen.has(k)) { seen.add(k); out.push([a, b]); } };
+    for (const d of defs) if (d.tier === 2) add(cap, d.id); else if (d.tier === 3) add(d.region, d.id);
+    for (const [a, b] of CITY_VOIV_NEIGHBORS[cc] || []) add(a, b);
+    for (const [a, b] of CITY_START_LINKS[cc] || []) add(a, b);
+    return out;
+}
+
+function initCityLinks() {
+    const cc = CITY_DEFS_RAW[getStartCountry()] ? getStartCountry() : 'PL', rail = new Set((CITY_START_RAIL[cc] || []).map(p => [...p].sort().join('|')));
+    cityLinks = buildCityLinkGraph(cc).map(([a, b]) => { const open = !!(getCityById(a)?.open && getCityById(b)?.open); return { a, b, road: open, rail: open && rail.has([a, b].sort().join('|')) }; });
+    cityMeta = { startPop: Number(society?.population) || 0, lastOpenQ: -99, nextLinkQ: CITY_OPEN_RULES.firstLinkQ, nextRailQ: CITY_OPEN_RULES.railEveryQ };
+}
+function ensureCityLinks() {
+    if (!Array.isArray(cityLinks) || !cityLinks.length) initCityLinks();
+    if (!(cityMeta.startPop > 0) && society?.population) cityMeta.startPop = society.population;
+}
+
+function findCityLink(a, b) { return cityLinks.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a)) || null; }
+function sameLink(x, a, b) { return Array.isArray(x) && ((x[0] === a && x[1] === b) || (x[0] === b && x[1] === a)); }
+/** Stan odcinka danego rodzaju: { st: 'ok' | 'build' (progress 0–1) | 'tender' | 'plan' (q) } albo null. */
+function getCityLinkState(link, kind) {
+    if (link[kind]) return { st: 'ok' };
+    const type = kind === 'road' ? 'road_link' : 'rail_link';
+    const p = society?.infra ? society.infra.projects.find(x => x.type === type && sameLink(x.link, link.a, link.b) && (x.status === 'tender' || x.status === 'build')) : null;
+    if (p) {
+        const pr = typeof constructionProjects !== 'undefined' ? constructionProjects.find(c => c.id === p.segs[0]?.projectId) : null;
+        return p.status === 'build' ? { st: 'build', progress: Number(pr?.progress) || 0 } : { st: 'tender' };
+    }
+    const item = society?.ministries?.infra?.plan?.find(x => x.type === type && sameLink(x.link, link.a, link.b));
+    return item ? { st: 'plan', q: item.q } : null;
+}
+function isCityConnected(c) { return cityLinks.some(l => (l.a === c.id || l.b === c.id) && (l.road || l.rail) && getCityById(l.a === c.id ? l.b : l.a)?.open); }
+
+/** Warunek otwarcia (C2): wojewódzkie — ludność kraju +2% od startu; powiatowe — swoje wojewódzkie otwarte ≥ 2 lata; albo odkrycie złoża (C6). */
+function isCityReadyToOpen(c) {
+    if (c.discovery) return true;
+    if (c.tier === 2) return (Number(society?.population) || 0) >= cityMeta.startPop * (1 + CITY_OPEN_RULES.popGrowth);
+    const v = getCityById(c.region);
+    return !!v?.open && macro.quarter - (Number(v.openedQ) || 0) >= CITY_OPEN_RULES.voivAgeQ;
+}
+
+/** Następny odcinek do planu MI: zamknięte miasto bez połączenia i bez projektu; najpierw wojewódzkie, potem gotowe do otwarcia, potem większe. */
+function pickCityLinkToPlan() {
+    const busy = l => getCityLinkState(l, 'road') || getCityLinkState(l, 'rail');
+    const closed = Object.values(cities).filter(c => !c.open && !isCityConnected(c) && !cityLinks.some(l => (l.a === c.id || l.b === c.id) && busy(l)));
+    const options = closed.flatMap(c => cityLinks.filter(l => (l.a === c.id || l.b === c.id) && getCityById(l.a === c.id ? l.b : l.a)?.open).map(l => ({ c, l })));
+    options.sort((x, y) => x.c.tier - y.c.tier || (isCityReadyToOpen(y.c) - isCityReadyToOpen(x.c)) || y.c.share - x.c.share);
+    return options[0]?.l || null;
+}
+
+/** Otwarcie miasta: ludność z prowincji, wpis w Gazecie i mail OBSER (w limicie maili politycznych). */
+function openCity(c, why = '') {
+    if (!c || c.open) return false;
+    Object.assign(c, { open: true, openedQ: macro.quarter, budget: Number(c.budget) || 0 });
+    cityMeta.lastOpenQ = macro.quarter;
+    updateCityResidents();
+    const text = `Nowe miasto na mapie: ${c.name} (${CITY_TIER_NAMES[c.tier]}${why ? ', ' + why : ''}). Mieszkańców: ${formatInt(c.residents)}.`;
+    if (typeof addMacroLog === 'function') addMacroLog(text);
+    if (typeof politicalMail === 'function') politicalMail({ sender: 'OBSER', subject: `Gazeta Ekonomiczna: ${c.name} otwiera się dla inwestorów`, body: text, importance: 2 });
+    return true;
+}
+
+/** Co kwartał: odcinki do planu MI (drogi co 5 kw., kolej co 2 lata), otwarcie najwyżej 1 miasta na rok. */
+function processCityLinksQuarterly() {
+    ensureCityLinks();
+    const q = macro.quarter, plan = society?.ministries?.infra?.plan;
+    if (Array.isArray(plan) && q >= cityMeta.nextLinkQ) {
+        const l = pickCityLinkToPlan();
+        if (l) { plan.push({ q: q + 2, type: 'road_link', link: [l.a, l.b] }); plan.sort((x, y) => x.q - y.q); cityMeta.nextLinkQ = q + CITY_OPEN_RULES.linkEveryQ; }
+    }
+    if (Array.isArray(plan) && q >= cityMeta.nextRailQ) {
+        cityMeta.nextRailQ = q + CITY_OPEN_RULES.railEveryQ;
+        const l = Math.random() < CITY_OPEN_RULES.railChance && cityLinks.find(x => x.road && !x.rail && !getCityLinkState(x, 'rail') && getCityById(x.a)?.open && getCityById(x.b)?.open);
+        if (l) { plan.push({ q: q + 2, type: 'rail_link', link: [l.a, l.b] }); plan.sort((x, y) => x.q - y.q); }
+    }
+    if (q - cityMeta.lastOpenQ >= CITY_OPEN_RULES.openGapQ) {
+        const c = Object.values(cities).filter(x => !x.open && isCityConnected(x) && isCityReadyToOpen(x)).sort((x, y) => x.tier - y.tier || y.share - x.share)[0];
+        if (c) openCity(c, c.discovery ? 'odkrycie złoża' : '');
+    }
+}
+
+/** Odbiór odcinka MI (z onInfraProjectCompleted). */
+function onCityLinkBuilt(p) {
+    const l = Array.isArray(p.link) && findCityLink(p.link[0], p.link[1]);
+    if (!l) return;
+    l[p.type === 'rail_link' ? 'rail' : 'road'] = true;
+    logSociety(`Ukończono: ${INFRA_TYPES[p.type].name} ${getCityById(l.a)?.name}–${getCityById(l.b)?.name}.`);
+}

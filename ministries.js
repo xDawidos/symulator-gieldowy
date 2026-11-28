@@ -145,7 +145,7 @@ function drawInfraPlanItem(q) {
 function processInfraPlan(inf) {
     const due = inf.plan.filter(p => p.q <= macro.quarter);
     inf.plan = inf.plan.filter(p => p.q > macro.quarter);
-    for (const item of due) { const p = announceInfraProject(getInfraOpenTypes().includes(item.type) ? item.type : pickInfraType(), 'plan Ministerstwa Infrastruktury'); if (p && item.suggested) markSuggestedProject(p); }
+    for (const item of due) { const p = item.link ? announceInfraProject(item.type, 'plan Ministerstwa Infrastruktury', item.link) : announceInfraProject(getInfraOpenTypes().includes(item.type) ? item.type : pickInfraType(), 'plan Ministerstwa Infrastruktury'); if (p && item.suggested) markSuggestedProject(p); } // 0.19.2a C2: odcinki między miastami
     const next = drawInfraPlanItem(macro.quarter + MINISTRY_RULES.planQuarters);
     if (next) inf.plan.push(next);
     if ((Number(society.budget?.deficitQuarters) || 0) === MINISTRY_RULES.deficitCut && inf.plan.length) {

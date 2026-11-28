@@ -19291,3 +19291,40 @@ group('0.19.2a C1a Podatek miejski 1% (M13)', () => {
         } finally { city.mayor = JSON.parse(keep); }
     });
 });
+
+group('0.19.2a C2 Połączenia i otwieranie miast', () => {
+    const fresh = () => { resetWorld([makeCompany('CLA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); ensureCityLinks(); };
+    test('graf: Stolica z 6 wojewódzkimi, powiatowe ze swoim wojewódzkim, wyjątki Legnica–Poznań i Bełchatów–Warszawa; na start gotowe tylko połączenia między otwartymi', () => {
+        fresh();
+        assertEq(cityLinks.filter(l => l.a === 'waw' || l.b === 'waw').length, 7, 'Stolica: 6 wojewódzkich + Bełchatów');
+        for (const c of Object.values(cities).filter(c => c.tier === 3)) assert(findCityLink(c.id, c.region), c.id);
+        assert(findCityLink('poz', 'leg')?.road && findCityLink('waw', 'bel')?.road, 'H6');
+        for (const l of cityLinks) assertEq(l.road, !!(getCityById(l.a).open && getCityById(l.b).open), `${l.a}-${l.b}`);
+        assert(findCityLink('waw', 'krk').rail && !findCityLink('waw', 'kat').rail, 'kolej na start');
+    });
+    test('miasto bez połączenia się nie otwiera; z połączeniem i warunkiem otwiera się; najwyżej 1 na rok', () => {
+        fresh(); const q0 = macro.quarter; society.population = cityMeta.startPop * 1.05; cityMeta.nextLinkQ = cityMeta.nextRailQ = 1e9;
+        processCityLinksQuarterly(); assert(!cities.wro.open && !cities.lod.open, 'bez połączenia zamknięte');
+        findCityLink('poz', 'wro').road = true; findCityLink('waw', 'lod').road = true;
+        processCityLinksQuarterly(); assertEq([cities.wro.open, cities.lod.open].filter(Boolean).length, 1, 'jedno');
+        macro.quarter = q0 + 3; processCityLinksQuarterly(); assertEq([cities.wro.open, cities.lod.open].filter(Boolean).length, 1, 'nie przed upływem roku');
+        macro.quarter = q0 + 4; processCityLinksQuarterly(); assert(cities.wro.open && cities.lod.open, 'drugie po roku');
+        findCityLink('wro', 'wal').road = true; macro.quarter = q0 + 7; processCityLinksQuarterly(); assert(!cities.wal.open, 'powiatowe: wojewódzkie otwarte < 2 lat');
+        macro.quarter = q0 + 12; processCityLinksQuarterly(); assert(cities.wal.open, 'po 2 latach');
+        assertEq(getOpenCities().reduce((t, c) => t + c.residents, 0) + getProvinceResidents(), society.population, 'ludność z prowincji');
+        macro.quarter = q0;
+    });
+    test('wojewódzkie bez wzrostu ludności czeka; odkrycie złoża otwiera mimo warunku', () => {
+        fresh(); society.population = cityMeta.startPop; cityMeta.nextLinkQ = cityMeta.nextRailQ = 1e9; findCityLink('poz', 'wro').road = true;
+        processCityLinksQuarterly(); assert(!cities.wro.open, 'czeka'); cities.wro.discovery = true; processCityLinksQuarterly(); assert(cities.wro.open, 'złoże');
+    });
+    test('plan MI: odcinek do zamkniętego miasta trafia do planu, ogłoszenie tworzy przetarg z miastami, odbiór otwiera połączenie', () => {
+        fresh(); cityMeta.nextLinkQ = macro.quarter; const plan = getMinistry('infra').plan; plan.length = 0;
+        processCityLinksQuarterly(); const item = plan.find(p => p.type === 'road_link'); assert(item && item.link.includes('wro') || item.link.includes('lod'), JSON.stringify(item));
+        const l = findCityLink(...item.link); assertEq(getCityLinkState(l, 'road').st, 'plan');
+        macro.quarter = item.q; processInfraPlan(getMinistry('infra')); const p = society.infra.projects.find(x => x.type === 'road_link');
+        assert(p && sameLink(p.link, ...item.link) && activeTenders.some(t => t.infra?.pid === p.id), 'przetarg'); assertEq(getCityLinkState(l, 'road').st, 'tender');
+        const cap = { ...society.infra.cap }; onCityLinkBuilt(p); assert(l.road && getCityLinkState(l, 'road').st === 'ok'); assertEq(JSON.stringify(society.infra.cap), JSON.stringify(cap), 'przepustowość kraju bez zmian (H15)');
+        assert(!getInfraOpenTypes().filter(t => INFRA_TYPES[t].link).some(t => pickInfraType() === t), 'losowy plan MI bez odcinków miast');
+    });
+});
