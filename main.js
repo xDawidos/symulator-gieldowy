@@ -230,7 +230,7 @@ function buildSaveSnapshot({ compact = 0 } = {}) {
         playerPortfolio: serializeWithStockRefs(playerPortfolio),
         aiCompetitors: serializeWithStockRefs(aiCompetitors),
         city: serializeWithStockRefs(city),
-        cities, cityLinks, cityMeta, // 0.19.2a C1, C2
+        cities, cityLinks, cityMeta, localElection, // 0.19.2a C1, C2, C4
         centralBank: serializeWithStockRefs(centralBank),
         specialists: typeof serializeSubcontractors === 'function' ? serializeSubcontractors() : serializeWithStockRefs(specialists), // 0.15.5 B6: wersja skrócona
         constructionAwardLog, // 0.15.5 B1: okno wygranych przetargów (pole opcjonalne)
@@ -630,6 +630,7 @@ function applySaveSnapshot(snapshot) {
     if (snapshot.city) city = resolveOther(snapshot.city);
     cities = snapshot.cities && typeof snapshot.cities === 'object' ? snapshot.cities : {}; // 0.19.2a C1
     cityLinks = Array.isArray(snapshot.cityLinks) ? snapshot.cityLinks : []; cityMeta = snapshot.cityMeta && typeof snapshot.cityMeta === 'object' ? snapshot.cityMeta : {}; // C2
+    localElection = snapshot.localElection && typeof snapshot.localElection === 'object' ? snapshot.localElection : { nextQ: null, campaign: null, last: null, bonus: null }; // C4
     if (snapshot.centralBank) centralBank = resolveOther(snapshot.centralBank);
     const savedSpecialists = typeof deserializeSubcontractors === 'function' ? deserializeSubcontractors(snapshot.specialists) : snapshot.specialists;
     if (Array.isArray(savedSpecialists)) specialists = resolveOther(savedSpecialists);

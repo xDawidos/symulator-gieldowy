@@ -19353,3 +19353,50 @@ group('0.19.2a C3 Tagi specjalizacji', () => {
         assert(!addCityTag(cities.ryb, 'ind'), 'powiatowe ma już 2 tagi');
     });
 });
+
+group('0.19.2a C4 Polityki i wybory samorządowe', () => {
+    const fresh = () => { resetWorld([makeCompany('LEA'), makeCompany('LEB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('8 polityk z partiami i skutkiem; zwycięzca bierze pierwszą politykę z programu swojej partii, drugą według stanu miasta; 2 polityki w każdym mieście', () => {
+        fresh(); assertEq(Object.keys(MAYOR_POLICIES).length, 8); for (const p of Object.keys(MAYOR_POLICIES)) assert(CITY_POLICY_META[p]?.effect && CITY_POLICY_META[p].parties.length === 2 && uiIcon(CITY_POLICY_META[p].icon, 14), p);
+        startLocalCampaign(); const k = localElection.campaign;
+        for (const [id, list] of Object.entries(k.cities)) { assert(list.length >= 1 && list.length <= 3, id); for (const x of list) assert(x.policies.length === 2 && x.policies[0] !== x.policies[1] && (CITY_POLICY_META[x.policies[0]].parties.includes(x.party) || !Object.values(CITY_POLICY_META).some(m => m.parties.includes(x.party))), `${id} ${x.party}`); }
+        const res = resolveLocalElections();
+        for (const c of getOpenCities()) { const w = res.results[c.id]; assertEq(c.mayor.party, w.party, c.id); assertEq(c.mayor.policies.length, 2, c.id); assertEq(c.mayor.policy, c.mayor.policies[0]); }
+        cities.ryb.pollutionAdj = 50; assertEq(pickCityStatePolicy(cities.ryb, 'business'), 'clean_air', 'zanieczyszczenie > 60');
+    });
+    test('wybory samorządowe 8 kw. po Sejmie; kampania kwartał wcześniej; wszystkie otwarte miasta naraz', () => {
+        fresh(); const q0 = macro.quarter; onSejmElection(); assertEq(localElection.nextQ, q0 + 8);
+        macro.quarter = q0 + 6; processLocalElectionQuarterly(); assert(!localElection.campaign, 'za wcześnie');
+        macro.quarter = q0 + 7; processLocalElectionQuarterly(); assert(localElection.campaign, 'kampania'); assertEq(Object.keys(localElection.campaign.cities).length, getOpenCities().length);
+        macro.quarter = q0 + 8; processLocalElectionQuarterly(); assert(!localElection.campaign && localElection.last.q === q0 + 8 && Object.keys(localElection.last.results).length === getOpenCities().length, 'wyniki');
+        macro.quarter = q0;
+    });
+    test('wsparcie z konta prywatnego: jeden limit 1% aktywów funduszu na wszystkie miasta (H24); przychylność dla wspartego zwycięzcy, przetarg miejski +5% oceny', () => {
+        fresh(); playerWallet.cash = 1e9; const keep = getFundAssets; getFundAssets = () => 1_000_000;
+        try {
+            startLocalCampaign(); const k = localElection.campaign; assertEq(k.limit, 10_000);
+            const [a, b] = [k.cities.waw[0], k.cities.krk[0]];
+            assert(donateToLocalCandidate('waw', a.id, 6_000), '6 tys.'); assert(!donateToLocalCandidate('krk', b.id, 4_001), 'ponad limit'); assert(donateToLocalCandidate('krk', b.id, 4_000), 'reszta');
+            assertEq(playerWallet.cash, 1e9 - 10_000, 'z konta prywatnego'); assertEq(getLocalCampaignRoom(), 0);
+            for (const x of k.cities.waw) if (x !== a) x.base = -1000; a.base = 1000;
+            decadeState.cur = decadeState.cur || {}; decadeState.cur.city = { gifts: {}, backed: 0, won: 0 };
+            resolveLocalElections(); assert(city.favorUntilQ > macro.quarter, 'przychylność'); assertEq(decadeState.cur.city.backed, 2); assert(decadeState.cur.city.won >= 1, 'H25');
+            const bidder = stocks[0]; bidder.isPlayer = true; const tender = { cityId: 'waw' }; assertEq(getCityFavorBidFactor({ bidder }, tender), 1.05); assertEq(getCityFavorBidFactor({ bidder: stocks[1] }, tender), 1); bidder.isPlayer = false;
+        } finally { getFundAssets = keep; }
+    });
+    test('partia wygrywająca ≥ 50% miast ma +1 pp w sondażu do Sejmu; premia znika po wyborach do Sejmu', () => {
+        fresh(); const ids = PARTY_IDS.slice(); localElection.bonus = null;
+        const base = withSeededRandom(5, () => computePartySupport(false)); localElection.bonus = ids[0]; const up = withSeededRandom(5, () => computePartySupport(false));
+        assert(up[ids[0]] > base[ids[0]] && up[ids[0]] - base[ids[0]] < 1.01, `${base[ids[0]]} → ${up[ids[0]]}`); onSejmElection(); assertEq(getLocalElectionBonus(), null);
+    });
+    test('H29: 19 miast × 3 kandydatów = 57 różnych osób; 100 wyborów bez powtórzeń wśród urzędujących i kandydatów', () => {
+        fresh(); for (const c of Object.values(cities)) c.open = true;
+        for (let i = 0; i < 100; i++) {
+            startLocalCampaign(); const all = Object.values(localElection.campaign.cities).flat();
+            const names = [...all.filter(x => !x.incumbent).map(x => x.name), ...getAllCities().map(c => c.mayor.name)]; assertEq(new Set(names).size, names.length, 'bez powtórzeń ' + i);
+            if (i === 0) { assertEq(getAllCities().length, 19); assert(all.length >= 19 * 2, 'kandydaci'); }
+            resolveLocalElections();
+        }
+        assertEq(new Set(getAllCities().map(c => c.mayor.name)).size, 19, 'urzędujący');
+    });
+});

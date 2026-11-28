@@ -24,14 +24,22 @@ function getCityResidents(c) { return c && c.open ? Math.round((c.share || 0) * 
 function getProvinceResidents() { return (Number(society?.population) || 0) - getOpenCities().reduce((t, c) => t + getCityResidents(c), 0); }
 
 /** Nowe miasto ze stanem startowym (budżet według H5, ludność ekonomiczna proporcjonalna do Stolicy). */
-function makeCityState(def, budget) {
+function makeCityState(def, budget, used = new Set()) {
     const capShare = getCityDefs(getStartCountry())[0].share, ratio = def.share / capShare;
     const population = Math.max(1000, Math.round((Number(city.population) || 35000) * ratio));
     const policy = getRandomElement(['infrastructure', 'business', 'infrastructure']);
     return { id: def.id, name: def.name, tier: def.tier, region: def.region, share: def.share, tags: [...def.tags], open: def.start, openedQ: def.start ? 0 : null,
         infraStart: def.infra, infrastructureLevel: 1, population, budget: def.start ? Math.round(budget) : 0, baseExpenses: Math.round(CITY_BASE_EXPENSES * ratio),
-        mayor: { name: getRandomElement(MAYOR_NAMES), policy, policies: [policy], support: 55, taxModifier: MAYOR_POLICIES[policy].taxModifier },
+        mayor: { name: drawCityPersonName(used), party: drawStartMayorParty(), policy, policies: [policy], support: 55, taxModifier: MAYOR_POLICIES[policy].taxModifier },
         playerDonatedAmount: 0, events: [], residents: 0 };
+}
+
+/** Partia burmistrza na start: losowo według poparcia krajowego (bez poparcia: partie rdzenia). */
+function drawStartMayorParty() {
+    const sup = macro?.election?.support || {}, ids = Object.keys(sup).filter(id => sup[id] > 0);
+    if (!ids.length) return getRandomElement(typeof CORE_PARTIES !== 'undefined' ? CORE_PARTIES : ['state']);
+    let r = Math.random() * ids.reduce((t, id) => t + sup[id], 0);
+    return ids.find(id => (r -= sup[id]) <= 0) || ids[0];
 }
 
 /** Nowa gra (z initCityModel): Stolica w `city`, pozostałe miasta w `cities`. Drugi raz nic nie robi. */
@@ -40,11 +48,14 @@ function initCities() {
     if (city.id === cap.id && Object.keys(cities).length === defs.length - 1) return false;
     Object.assign(city, { id: cap.id, name: cap.name, tier: 1, region: null, share: cap.share, tags: [...cap.tags], open: true, openedQ: 0, infraStart: cap.infra, events: [], residents: 0 });
     if (!Number.isFinite(city.baseExpenses)) city.baseExpenses = CITY_BASE_EXPENSES;
+    if (city.mayor && !city.mayor.party) city.mayor.party = macro?.election?.ruling || drawStartMayorParty();
     const others = defs.slice(1), openShare = others.filter(d => d.start).reduce((t, d) => t + d.share, 0);
     const pool = CITY_START_BUDGET_TOTAL * (1 - CITY_CAPITAL_BUDGET_SHARE);
-    cities = Object.fromEntries(others.map(d => [d.id, makeCityState(d, pool * d.share / openShare)]));
+    const used = new Set([city.mayor?.name].filter(Boolean));
+    cities = Object.fromEntries(others.map(d => [d.id, makeCityState(d, pool * d.share / openShare, used)]));
     updateCityResidents();
     if (typeof society === 'object' && society) initCityLinks();
+    if (typeof macro === 'object' && macro?.election) initLocalElection();
     return true;
 }
 
@@ -212,3 +223,160 @@ function addCityTag(c, tag) {
     c.tags.push(tag); c.tagQ = macro.quarter;
     return true;
 }
+
+// ---------------------------------------------------------------------------------
+// C4: polityki miejskie (2 na miasto), wybory samorządowe z partiami (H9), wsparcie z konta prywatnego (M14, H24)
+// ---------------------------------------------------------------------------------
+/** Polityki: ikona, skutek liczbą (makieta 48, H28) i partie, które je lubią (pierwsza polityka zwycięzcy pochodzi z tej listy). */
+const CITY_POLICY_META = {
+    infrastructure: { icon: 'budownictwo', effect: 'infrastruktura +1 na rok', parties: ['state', 'tech'] },
+    business:       { icon: 'teczka', effect: 'podatek miejski −0,75 pp', parties: ['market', 'libert'] },
+    municipal:      { icon: 'firma', effect: 'spółki miejskie: budżet +10 tys. PLN', parties: ['commie', 'social'] },
+    clean_air:      { icon: 'lisc', effect: 'zanieczyszczenie −5 · koszty produkcji +2%', parties: ['green', 'social'] },
+    housing:        { icon: 'blok', effect: 'atrakcyjność +3', parties: ['people', 'state'] },
+    investors:      { icon: 'magnes', effect: 'oddziały −30% kosztu', parties: ['market', 'tech'] },
+    security:       { icon: 'odznaka', effect: 'policja +1 · budżet −5%', parties: ['state', 'people'] },
+    tourism:        { icon: 'slonce', effect: 'festyn · turystyka +', parties: ['people', 'green'] }
+};
+const LOCAL_ELECTION_RULES = { afterSejmQ: 8, maxCandidates: 3, fundLimit: 0.01, favorBid: 1.05, favorQ: 16, sejmBonus: 1, incumbent: 5 };
+let localElection = { nextQ: null, campaign: null, last: null, bonus: null };
+
+function hasCityPolicy(c, id) { return (c?.mayor?.policies || [c?.mayor?.policy]).includes(id); }
+function setCityPolicies(c, list) {
+    const ok = [...new Set(list.filter(p => MAYOR_POLICIES[p]))].slice(0, 2);
+    c.mayor.policies = ok; c.mayor.policy = ok[0]; c.mayor.taxModifier = MAYOR_POLICIES[ok[0]].taxModifier;
+}
+/** Druga polityka według stanu miasta: zanieczyszczenie > 60 → czyste powietrze, słabe bezpieczeństwo → bezpieczeństwo, słaba infrastruktura → infrastruktura, Kurort → turystyka. */
+function pickCityStatePolicy(c, first) {
+    const order = [[getCityPollution(c) > 60, 'clean_air'], [getCitySecurity(c) < 40, 'security'], [getCityInfra(c) < 50, 'infrastructure'], [c.tags.includes('spa'), 'tourism'], [c.budget < 0, 'business'], [true, 'housing'], [true, 'infrastructure']];
+    return order.find(([ok, p]) => ok && p !== first)[1];
+}
+function getPartyCityPolicy(party) {
+    const liked = Object.keys(CITY_POLICY_META).filter(p => CITY_POLICY_META[p].parties.includes(party));
+    return getRandomElement(liked.length ? liked : Object.keys(CITY_POLICY_META));
+}
+
+/** H29: imię i nazwisko z puli prezesów, bez powtórzeń wśród urzędujących burmistrzów i kandydatów. */
+function drawCityPersonName(used = getCityPeopleNames()) {
+    for (let i = 0; i < 50; i++) { const n = drawPersonName().name; if (!used.has(n)) { used.add(n); return n; } }
+    const n = `${drawPersonName().name} ${used.size}`; used.add(n); return n;
+}
+function getCityPeopleNames() {
+    const s = new Set(getAllCities().map(c => c.mayor?.name).filter(Boolean));
+    for (const list of Object.values(localElection.campaign?.cities || {})) for (const x of list) s.add(x.name);
+    return s;
+}
+
+/** Poparcie w mieście = krajowe ± odchylenie miasta (szczebel, tagi, zanieczyszczenie dla Zielonych, poziom życia); suma 100. */
+function getCityPartySupport(c, base = macro.election?.support || (typeof computePartySupport === 'function' ? computePartySupport(false) : {})) {
+    const out = {}, ids = (typeof PARTY_IDS !== 'undefined' ? PARTY_IDS : Object.keys(base)).filter(id => base[id] > 0);
+    const pol = getCityPollution(c) - getCountryPollution(), life = getCityLife(c) - getCountryLife(), urban = c.tier === 1 ? 1 : c.tier === 2 ? 0.5 : -0.5, heavy = c.tags.some(t => ['ind', 'ore', 'en'].includes(t));
+    for (const id of ids) {
+        let v = base[id];
+        if (['market', 'libert', 'tech'].includes(id)) v += 3 * urban;
+        if (id === 'people') v -= 3 * urban;
+        if (id === 'state' && heavy) v += 2;
+        if (id === 'green') v += 0.3 * pol;
+        if (['social', 'commie'].includes(id)) v -= 0.2 * life;
+        out[id] = Math.max(1, v);
+    }
+    const t = Object.values(out).reduce((a, b) => a + b, 0) || 1;
+    for (const id of ids) out[id] = out[id] / t * 100;
+    return out;
+}
+
+function initLocalElection() {
+    const left = Number(macro.election?.quartersLeft) || 16, gap = LOCAL_ELECTION_RULES.afterSejmQ;
+    localElection = { nextQ: macro.quarter + (left > gap ? left - gap : left + gap), campaign: null, last: null, bonus: null };
+}
+/** Po wyborach do Sejmu (core.js): wybory samorządowe 8 kw. później (H9), premia sondażu się zużywa. */
+function onSejmElection() { if (!localElection) localElection = {}; localElection.nextQ = macro.quarter + LOCAL_ELECTION_RULES.afterSejmQ; localElection.bonus = null; }
+function getLocalElectionBonus() { return localElection?.bonus || null; }
+
+function startLocalCampaign() {
+    const used = getCityPeopleNames(), base = macro.election?.support || computePartySupport(false), cand = {};
+    for (const c of getOpenCities()) {
+        const sup = getCityPartySupport(c, base), pool = Object.keys(sup), list = [];
+        const add = (party, incumbent) => {
+            pool.splice(pool.indexOf(party), 1);
+            const first = getPartyCityPolicy(party);
+            list.push({ id: `${c.id}_${party}`, party, name: incumbent ? c.mayor.name : drawCityPersonName(used), policies: [first, pickCityStatePolicy(c, first)], base: sup[party] + (incumbent ? LOCAL_ELECTION_RULES.incumbent : 0), donations: 0, playerDonations: 0, incumbent: !!incumbent });
+        };
+        if (c.mayor.party && pool.includes(c.mayor.party)) add(c.mayor.party, true);
+        while (list.length < LOCAL_ELECTION_RULES.maxCandidates && pool.length) {
+            let r = Math.random() * pool.reduce((t, id) => t + sup[id], 0);
+            add(pool.find(id => (r -= sup[id]) <= 0) || pool[pool.length - 1], false);
+        }
+        cand[c.id] = list;
+    }
+    const assets = typeof getFundAssets === 'function' ? Number(getFundAssets()) || 0 : 0;
+    localElection.campaign = { q: macro.quarter, electQ: localElection.nextQ, limit: Math.max(0, Math.round(assets * LOCAL_ELECTION_RULES.fundLimit)), spent: 0, cities: cand };
+    const text = `Rusza kampania przed wyborami samorządowymi w ${Object.keys(cand).length} miastach.`;
+    if (typeof addMacroLog === 'function') addMacroLog(text);
+    if (typeof politicalMail === 'function') politicalMail({ sender: 'OBSER', subject: 'Kampania przed wyborami samorządowymi', body: text, importance: 2 });
+}
+
+/** Wsparcie kandydata z konta prywatnego; jeden limit: 1% aktywów funduszu z dnia startu kampanii, suma po miastach (H24). */
+function getLocalCampaignRoom() { const k = localElection.campaign; return k ? Math.max(0, k.limit - k.spent) : 0; }
+function donateToLocalCandidate(cityId, candId, amount) {
+    const k = localElection.campaign, cand = k?.cities?.[cityId]?.find(x => x.id === candId);
+    amount = Math.round(Number(amount) || 0);
+    if (!cand || !(amount > 0)) return false;
+    if (amount > getLocalCampaignRoom()) { if (typeof showToast === 'function') showToast('Limit wsparcia w wyborach samorządowych: 1% aktywów funduszu.', 'error'); return false; }
+    if (!(playerWallet.cash >= amount)) { if (typeof showToast === 'function') showToast('Za mało środków na koncie prywatnym.', 'error'); return false; }
+    playerWallet.cash -= amount; cand.donations += amount; cand.playerDonations += amount; k.spent += amount;
+    recordPayment('player-wallet', 'external:kampania', amount, `Wybory samorządowe: ${cand.name}`);
+    if (amount >= PLAYER_DONATION_COMPLIANCE_LIMIT) playerWallet.complianceRisk = (playerWallet.complianceRisk || 0) + 1;
+    return true;
+}
+
+/** Wybory we wszystkich otwartych miastach naraz: zwycięzca bierze pierwszą politykę z programu, drugą według stanu miasta. */
+function resolveLocalElections() {
+    if (!localElection.campaign) startLocalCampaign();
+    const k = localElection.campaign, results = {}, wins = {};
+    const dec = typeof decadeState === 'object' && decadeState?.cur ? (decadeState.cur.city = decadeState.cur.city || { gifts: {}, backed: 0, won: 0 }) : null; // H25
+    for (const [id, list] of Object.entries(k.cities)) {
+        const c = getCityById(id); if (!c || !list.length) continue;
+        for (const ai of aiCompetitors) if (['whale', 'banker', 'pro_investor', 'calm'].includes(ai.personality) && ai.cash > 5000 && Math.random() < 0.1) { const x = getRandomElement(list), a = Math.min(ai.cash * 0.005, 5000); ai.cash -= a; x.donations += a; }
+        const scored = list.map(x => ({ x, s: getCandidateScore(x) + getRandomInRange(-8, 8) })).sort((a, b) => b.s - a.s), w = scored[0].x, tot = scored.reduce((t, y) => t + Math.max(1, y.s), 0);
+        Object.assign(c.mayor, { name: w.name, party: w.party, support: clampValue(w.base + 30, 40, 80) });
+        setCityPolicies(c, w.policies);
+        results[id] = { party: w.party, name: w.name, shares: scored.map(y => [y.x.party, Math.round(Math.max(1, y.s) / tot * 100)]) };
+        wins[w.party] = (wins[w.party] || 0) + 1;
+        if (list.some(x => x.playerDonations > 0)) {
+            if (dec) dec.backed++;
+            if (w.playerDonations > 0) { c.favorUntilQ = macro.quarter + LOCAL_ELECTION_RULES.favorQ; if (dec) dec.won++; }
+        }
+    }
+    const n = Object.keys(results).length, top = Object.entries(wins).sort((a, b) => b[1] - a[1])[0];
+    localElection.bonus = top && top[1] >= n / 2 ? top[0] : null;
+    localElection.last = { q: macro.quarter, results, wins };
+    localElection.campaign = null;
+    const names = Object.entries(wins).sort((a, b) => b[1] - a[1]).map(([p, v]) => `${RULING_PARTIES[p]?.name || p} ${v}`).join(', ');
+    const text = `Wybory samorządowe w ${n} miastach: ${names}.${localElection.bonus ? ` ${RULING_PARTIES[localElection.bonus]?.name} wygrywa w co najmniej połowie miast.` : ''}`;
+    if (typeof addMacroLog === 'function') addMacroLog(text);
+    if (typeof politicalMail === 'function') politicalMail({ sender: 'OBSER', subject: 'Wyniki wyborów samorządowych', body: text, importance: 2 }, true);
+    return localElection.last;
+}
+
+function processLocalElectionQuarterly() {
+    if (!Number.isFinite(localElection?.nextQ)) initLocalElection();
+    const q = macro.quarter;
+    if (!localElection.campaign && q >= localElection.nextQ - 1) startLocalCampaign();
+    if (q >= localElection.nextQ) { resolveLocalElections(); localElection.nextQ = q + ELECTION_INTERVAL_QUARTERS; }
+}
+
+/** Przychylność miasta: przetargi miejskie +5% oceny oferty spółek funduszu przez kadencję. */
+function getCityFavorBidFactor(bid, tender) {
+    const c = tender?.cityId && getCityById(tender.cityId);
+    if (!c || !(Number(c.favorUntilQ) > macro.quarter)) return 1;
+    const b = bid?.bidder;
+    return b && (b.isPlayer || (typeof getFundStakePct === 'function' && getFundStakePct(b) > 0.5)) ? LOCAL_ELECTION_RULES.favorBid : 1;
+}
+
+// Stan miasta (C7 liczy go w pełni): zanieczyszczenie, bezpieczeństwo, poziom życia.
+function getCountryPollution() { return Number(society?.energy?.pollution) || 40; }
+function getCountryLife() { return Number(society?.energy?.life) || 60; }
+function getCityPollution(c) { return clampValue(getCountryPollution() + getCityTagPollution(c) + (Number(c?.pollutionAdj) || 0), 0, 100); }
+function getCitySecurity(c) { return clampValue(typeof getHomeSecurityLevel === 'function' ? Number(getHomeSecurityLevel()) || 50 : 50, 0, 100); }
+function getCityLife(c) { return getCountryLife(); }

@@ -17,9 +17,14 @@
 const MAYOR_POLICIES = {
     infrastructure: { label: 'Infrastruktura', description: 'Miasto finansuje inwestycje budowlane spółek (przetargi), rośnie infrastruktura.', taxModifier: 0 },
     business:       { label: 'Biznes', description: 'Niższy podatek miejski dla spółek i program wsparcia lokalnych firm.', taxModifier: -0.0075 }, // 0.19.2a M13: 1% − 0,75 pp = 0,25%
-    municipal:      { label: 'Spółki miejskie', description: 'Więcej pieniędzy i częstsze debiuty giełdowe spółek miejskich.', taxModifier: 0.005 }
+    municipal:      { label: 'Spółki miejskie', description: 'Więcej pieniędzy i częstsze debiuty giełdowe spółek miejskich.', taxModifier: 0.005 },
+    // 0.19.2a C4: polityki miejskie 4–8 (skutki w cities.js: zanieczyszczenie, atrakcyjność, policja, festyn; oddziały od 0.19.2b)
+    clean_air:      { label: 'Strefa czystego powietrza', description: 'Niższe zanieczyszczenie miasta, droższa produkcja w mieście.', taxModifier: 0 },
+    housing:        { label: 'Budownictwo mieszkaniowe', description: 'Więcej mieszkań, miasto przyciąga mieszkańców.', taxModifier: 0 },
+    investors:      { label: 'Przyciąganie inwestorów', description: 'Tańsze oddziały i siedziby spółek w mieście.', taxModifier: 0 },
+    security:       { label: 'Bezpieczeństwo', description: 'Policja miejska, mniej korupcji lokalnej.', taxModifier: 0 },
+    tourism:        { label: 'Turystyka i kultura', description: 'Festyn i impreza w mieście.', taxModifier: 0 }
 };
-const MAYOR_NAMES = ['Anna Rybka', 'Tomasz Mazur', 'Ewa Kowal', 'Piotr Grabowski', 'Magdalena Lis', 'Robert Zając', 'Joanna Wilk', 'Marek Szulc'];
 const CITY_ATTRACTIONS = [
     { name: 'Koncert gwiazdy', cost: 40000 },
     { name: 'Wesołe miasteczko', cost: 25000 },
@@ -42,7 +47,7 @@ function ensureCityModel(c = city) {
     if (!c.mayor) c.mayor = {};
     const mayor = c.mayor;
     if (!MAYOR_POLICIES[mayor.policy]) mayor.policy = 'infrastructure';
-    if (!mayor.name || mayor.name === 'Prezydent Startowy') mayor.name = getRandomElement(MAYOR_NAMES);
+    if (!mayor.name || mayor.name === 'Prezydent Startowy') mayor.name = typeof drawCityPersonName === 'function' ? drawCityPersonName() : drawPersonName().name; // H29
     if (!Number.isFinite(mayor.support)) mayor.support = 55;
     if (!Number.isFinite(mayor.electionYear)) mayor.electionYear = 4;
     if (!Array.isArray(mayor.policies) || mayor.policies[0] !== mayor.policy) mayor.policies = [mayor.policy, ...(mayor.policies || []).filter(p => p !== mayor.policy && MAYOR_POLICIES[p])].slice(0, 2); // 0.19.2a: polityka główna = pierwsza z 2
@@ -159,7 +164,10 @@ function runMayorPolicy(c = city) {
             applyPriceEffect(stock.symbol, 0.02, 'positive', 'company');
             if (c === city) logEvent(`🏙️ Program wsparcia biznesu: ${stock.name} otrzymuje ${formatZl(grant, 0)} dotacji od miasta.`, 'city');
         }
-    } else if (policy === 'municipal' && c === city) { // spółki miejskie należą do Stolicy (H7)
+    }
+    if (hasCityPolicy(c, 'security')) c.budget -= Math.max(0, c.budget) * 0.05; // 0.19.2a C4: policja miejska
+    if (hasCityPolicy(c, 'tourism') && c.budget > 0) { const cost = c.budget * 0.02; c.budget -= cost; c.festivalQ = macro.quarter; } // festyn w mieście
+    if (policy === 'municipal' && c === city) { // spółki miejskie należą do Stolicy (H7)
         municipalCompanies.forEach(company => { company.budget += 10000; });
         if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
     }
@@ -190,6 +198,7 @@ function commissionCityTender(c = city) {
         adjustBalanceSheet(stock, { assets: grant, retainedEarnings: grant });
         const result = startCompanyInvestment(stock, investment.id, 'owner');
         if (result.ok) {
+            const tender = activeTenders.filter(t => t.clientCompany === stock && t.status === 'open').pop(); if (tender) tender.cityId = c.id || getCapitalId(); // 0.19.2a C4: przychylność miasta
             recordPayment('external:miasto', stock, grant, `Dotacja miejska: ${spec.name}`);
             if (c === city) logEvent(`🏙️ Burmistrz ${city.mayor.name} zleca przez ${stock.name} inwestycję „${spec.name}” (dotacja ${formatZl(grant, 0)}) — przetarg dla firm budowlanych.`, 'city');
             return stock.symbol;
@@ -213,13 +222,7 @@ function processCityYearly() {
     if (typeof getOpenCities === 'function') for (const c of getOpenCities()) if (c !== city) runCityEconomy(c); // 0.19.2a C1
     if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic();
 
-    city.mayor.electionYear--;
-    if (city.mayor.electionYear === 1 && !city.election) startElectionCampaign();
-    if (city.mayor.electionYear <= 0) {
-        if (!city.election) startElectionCampaign();
-        triggerMayoralElection();
-        city.mayor.electionYear = 4;
-    }
+    // 0.19.2a C4: wybory burmistrza Stolicy zastępują wybory samorządowe we wszystkich miastach (processLocalElectionQuarterly)
     runStatePensionProgram(); // mandaty Państwowego Programu Emerytalnego (raz w roku gry)
 }
 
@@ -227,8 +230,7 @@ function startElectionCampaign() {
     const others = Object.keys(MAYOR_POLICIES).filter(policy => policy !== city.mayor.policy).sort(() => Math.random() - 0.5);
     const usedNames = new Set([city.mayor.name]);
     const challenger = policy => {
-        const name = getRandomElement(MAYOR_NAMES.filter(item => !usedNames.has(item)));
-        usedNames.add(name);
+        const name = drawCityPersonName(usedNames); // H29
         return { id: `cand_${policy}`, name, policy, base: getRandomInRange(35, 60), donations: 0, playerDonations: 0 };
     };
 
@@ -321,7 +323,7 @@ function changeReputationWithMayor(amount) {
 /** Co kwartał: start festynu, gdy minęło odliczanie (raz w roku). */
 function processCityQuarterly() {
     ensureCityModel();
-    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) processCityLinksQuarterly(); // 0.19.2a C2
+    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processLocalElectionQuarterly(); } // 0.19.2a C2, C4
     if (!festival && nextFestivalCountdown <= 0) updateCity();
     if (ensurePpp().offers.filter(o => o.payer !== 'state').length < 2) generatePppOffer(); // nowy projekt PPP co kwartał
 }

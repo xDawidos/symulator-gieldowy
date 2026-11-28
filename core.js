@@ -712,7 +712,7 @@ function calculateBidScore(bid, tender) {
         totalWeight = 1;
     }
 
-    const score = Object.keys(weights).reduce((sum, key) => sum + scores[key] * weights[key], 0) / totalWeight;
+    const score = Object.keys(weights).reduce((sum, key) => sum + scores[key] * weights[key], 0) / totalWeight * (typeof getCityFavorBidFactor === 'function' ? getCityFavorBidFactor(bid, tender) : 1); // 0.19.2a C4: przychylność miasta
     return Math.max(0, Math.min(100, score));
 }
 
@@ -4614,11 +4614,7 @@ function checkTBillMaturities() {
 }
 
 function generateCentralBankGovernor() {
-    const isFemale = Math.random() < 0.3;
-    const firstName = isFemale ? getRandomElement(femaleFirstNames) : getRandomElement(maleFirstNames);
-    let lastName = getRandomElement(ceoLastNames);
-    if (isFemale && lastName.endsWith('ski')) lastName = lastName.slice(0, -1) + 'a';
-    else if (isFemale && lastName.endsWith('cki')) lastName = lastName.slice(0, -1) + 'a';
+    const { firstName, lastName } = drawPersonName();
 
     const age = getRandomIntInRange(50, 70); // Prezesi BC są zwykle starsi
     const tenureQuarters = 0; // Kadencja liczona od teraz
@@ -5246,6 +5242,7 @@ function advanceElectionCycle() {
     election.campaign = false;
     election.quartersLeft = ELECTION_INTERVAL_QUARTERS;
     settlePoliticalFavor();
+    if (typeof onSejmElection === 'function') onSejmElection(); // 0.19.2a C4: wybory samorządowe 8 kw. później
     if (typeof drawEducationPriority === 'function') drawEducationPriority();
     const party = getRulingParty();
     logPolitics(`WYBORY: ${change ? `zmiana władzy — wygrywa ${RULING_PARTIES[result.winner].name}` : `${RULING_PARTIES[result.winner].name} utrzymuje władzę`}${result.coalition ? ` (koalicja z: ${RULING_PARTIES[result.coalition.partner].name})` : ''}. Wyniki: ${ballot}. ${party.nationalization > 1 ? 'Więcej dotacji i nacjonalizacji.' : 'Kurs na prywatyzację i mniej dotacji.'}`, { importance: 3, priority: true });
@@ -6494,6 +6491,7 @@ function computePartySupport(withNoise = true) {
     const gini = getGini(); // 0.19.1b B1: nierówności
     if (gini > GINI_RULES.high) for (const id of ['people', 'commie']) { if (support[id] !== undefined) support[id] += (gini - GINI_RULES.high) * GINI_RULES.protest; }
     else if (gini < GINI_RULES.low && support[ruling] !== undefined) support[ruling] += GINI_RULES.gov;
+    { const b = typeof getLocalElectionBonus === 'function' ? getLocalElectionBonus() : null; if (b && support[b] !== undefined) support[b] += LOCAL_ELECTION_RULES.sejmBonus; } // 0.19.2a C4: partia z ≥ 50% miast
     PARTY_IDS.forEach(id => { support[id] *= 1 + SPONSOR_RULES.boost * getSponsorPackages(id); }); // 0.19.1a A5: pakiety sponsoringu zamiast dawnego +10 pp z kwoty
     if (withNoise) PARTY_IDS.forEach(id => { support[id] += (Math.random() - 0.5) * 10 * Math.min(1, support[id] / 20); }); // 0.19.1a A1: mała partia ma mniejszy błąd sondażu
     PARTY_IDS.forEach(id => { support[id] = Math.max(1, support[id]); });
