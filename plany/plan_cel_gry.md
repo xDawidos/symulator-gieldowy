@@ -97,6 +97,8 @@ Cel gry nie dostaje własnej wersji, bo większość elementów pasuje do planow
 
 ## 10. Otwarte pytania do użytkownika
 
+**Decyzja użytkownika 2026-11-29: celu gry na razie nie dodajemy**; pytania 1 i 2 czekają.
+
 Rozstrzygnięte 2026-11-03: **brak limitu czasu gry**; dochodzą **losowane cele poboczne** (pkt 11).
 
 Rozstrzygnięte 2026-11-03: **porażka = brak pieniędzy i akcji** (pkt 6).

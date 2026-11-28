@@ -68,7 +68,7 @@ Słowa: „w prawdziwym świecie też skarb państwa czasem jest ujemny. Powią�
 
 **Oszczędności gospodarstw** (zamknięcie obiegu): wpływ 4% kosztu pracy krajowych spółek (dziś koszt pracy znika w marży, a nic go nie odbiera), odpływ zakupy obligacji. Saldo startowe 8 kw. wpływu. Konto jest osobne od `ai6`, który handluje jak dziś. Pełny obieg płac pozostaje w 0.20 (K2): wtedy to konto się z nim łączy, bez drugiego liczenia.
 
-**Rentowność:** stopa bazowa + premia terminowa (0 / 0,25 / 0,5 pp) + premia długu + presja emisji. Premia długu: 0 do 40% PKB, liniowo do 1 pp przy 55%, do 2,5 pp przy 60%. Presja emisji 0–1 pp, gdy oferty kupujących < 1,2 × emisji. Zastępuje `bondPremium`; `infrastructure.js:384` (premia w PPP) czyta nową rentowność. Wartość starych serii nadal z `getBondValue`.
+**Rentowność:** stopa bazowa + premia terminowa (0 / 0,25 / 0,5 pp) + premia długu + presja emisji. Premia długu: 0 do 40% PKB, liniowo do 1 pp przy 55%, do 2,5 pp przy 60%. Presja emisji 0–1 pp, gdy oferty kupujących < 1,2 × emisji. Zastępuje `bondPremium`; `infrastructure.js:384` (premia w PPP) czyta nową rentowność. Wartość serii z `getBondValue` po **bieżącej** rentowności z premią długu (2026-11-29), więc przy długu > 55% PKB i skoku rentowności obligacje tracą na wycenie (pełny mark-to-market w NAV). Duży udział obligacji skarbowych w NAV przy długu > 55% obniża atrakcyjność funduszu dla klientów Odważnych (`brave`) i VIP, żeby parkowanie gotówki w obligacjach nie biło GIG bez ryzyka.
 
 **Kupon i wykup** płaci skarb (`governmentTreasury`), odbiorca zgodnie z rejestrem własności. Nie ma niewypłacalności państwa (N3).
 
@@ -86,7 +86,7 @@ Słowa: „w prawdziwym świecie też skarb państwa czasem jest ujemny. Powią�
 
 **Zachowanie pieniądza.** Każdy zakup, kupon, wykup, skup to przelew między dwoma kontami. Nowy pieniądz powstaje tylko przez NBP i Mennicę, zapisany w `nbp.emission` (suma i kwartały). Test `checkStateMoney`: suma kont objętych obiegiem (skarb, NBP, gracz, boty, fundusze, banki, gospodarstwa) zmienia się wyłącznie o emisję NBP i o znane wpływy i wypływy poza obiegiem. Poza zakresem są anonimowy wolny obrót i handel akcjami, które dziś nie są zamknięte.
 
-**Stary zapis.** Istniejące obligacje skarbowe gracza i botów stają się serią „sprzed 0.19.5a2” (nominał = dług startowy), od wczytania kupon i wykup płaci skarb. Bony (N10): błąd `allTBills` naprawiony na przyszłość; zwrot tylko bonów znalezionych w bieżącym stanie gry, ze starych zapisów nic nie odtwarzamy (`allTBills` nie jest zapisywane). Pozostałe obligacje bez zmian. Wersja zapisu: następna wolna po 0.19.2d (v33) i zapisach 0.19.3 i 0.19.4.
+**Zapis:** bez migracji starszych zapisów (zasada 2026-11-26); nowa gra startuje z długiem 0. Bony (N10): błąd `allTBills` naprawiony na przyszłość; zwrot tylko bonów znalezionych w bieżącym stanie gry, ze starych zapisów nic nie odtwarzamy (`allTBills` nie jest zapisywane). Pozostałe obligacje bez zmian. Wersja zapisu: następna wolna po 0.19.2d (v33) i zapisach 0.19.3 i 0.19.4.
 
 ## Kolejność części
 
@@ -99,7 +99,7 @@ Słowa: „w prawdziwym świecie też skarb państwa czasem jest ujemny. Powią�
 | **S4** | operacje NBP, cechy prezesa, związek z Taylorem i kryzysami | M |
 | **S5** | druk awaryjny i silniejsza inflacja | S |
 | **S6** | karta „Dług i NBP” w Gospodarka → Przegląd (dług % PKB, rentowność, nabywcy, emisja, ostatnia operacja, druk), obligacje w Banku; Akademia. Bez objaśnień mechaniki w interfejsie | M |
-| **S7** | spółka MEN: banknoty (papier, maszyny) i monety (miedź, srebro, złoto), `MINT_ACTIVE`, opłata od NBP, poza giełdą (L33) | M |
+| **S7** | spółka MEN zastępuje jednostkę grafu z `MINT_ACTIVE` (`core.js:6528`): banknoty (papier, maszyny) i monety (miedź, srebro, złoto), `MINT_ACTIVE`, opłata od NBP, poza giełdą (L33) | M |
 | **SK** | zapis, kontrola `raporty/kontrola_0.19.5a2.md` | S |
 
 Całość to **0.19.5a2**, po kontroli **0.19.5a1 Banki** (banki z filiami są nabywcami w S2) i po scaleniu 0.19.1c (poprawki dopłaty do prądu i upaństwowienia). S0 mierzy stan po obu.

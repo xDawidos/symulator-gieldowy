@@ -92,7 +92,8 @@ Stan (`core.js:1836–1905`): 8 grup, 21 sektorów. **Alkohole i Rybołówstwo t
 - **Nauka:** uczelnie (bez dywidend), instytuty (licencje i zlecenia badawcze spółek), Grupy Naukowe z 0.19.2c. Ustawa edukacyjna: publiczne, mieszane, prywatne i poziom finansowania.
 - **Technologia:** półprzewodniki, SI (wojskowa z dużą szansą upaństwowienia, naukowa, społeczna), robotyka, telekomunikacja. Kosmiczne i Rozwojowe po eurekach Nauki 2, z miliarderami jako właścicielami.
 - **Obronność:** pięć podsektorów, spółki na wszystkich poziomach giełd od Brązowej do Platynowej (dziś 2 + 2 na Platynowej i Złotej), expo: pokaz w 3 konkurencjach, wynik daje kontrakt i kurs.
-- **Usługi:** recykling (0.19.3), ochrona, księgowość, dystrybucja, drobne usługi.
+- **Usługi:** recykling (0.19.3), ochrona, księgowość, dystrybucja, drobne usługi, **pośrednictwo nieruchomości** (2026-11-29): portfel ofert biur i budynków w karcie pośrednika, prowizja 3–5%, rynek wtórny z 0.19.2d BD3.
+- **Kawa:** dziewiąty kontrakt towarowy (`coffee` w `commodities.js`) dostaje odbiorców w napojach i gastronomii (0.19.5b; uprawy zagraniczne w 0.23).
 - **Produkcja i linie:** dobro, wsad, zdolność, wykorzystanie, koszt jednostkowy, możliwe rozszerzenia.
 
 ## Ryzyka

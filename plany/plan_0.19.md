@@ -169,6 +169,17 @@ Polecenie: „dopracowanie i aktualizacja projektów budowlanych, megaprojektów
 
 **Dlaczego tutaj (w 0.19.3, po miastach z 0.19.2), a Ministerstwo w 0.19.1:** Ministerstwo Infrastruktury to nowy urząd sterowany przez rząd i partie, więc pasuje do P5 (nowe urzędy) i P3 (lobbing) w 0.19.1, a Miasta 2 od razu dostają z niego budżet infrastruktury miast. Turystyka i usługi cyfrowe potrzebują popytu z klas po S1 (0.19.1) i z miast (atrakcyjność, zanieczyszczenie, informacja), więc wchodzą razem z Miastami; wcześniej popyt byłby tylko krajowy i trzeba by go przeliczać drugi raz.
 
+### Dopiski 2026-11-29 (polecenie użytkownika; wchodzą do specyfikacji 0.19.3)
+
+- **Wieloetapowe ścieżki inwestycji (PR1–PR4)** zamiast płaskich pozycji katalogu:
+  - **Górnictwo i surowce:** działka albo koncesja → poszukiwania (wchłaniają zlecenie geologa z 0.17.2, `energy.js:37`) → ekspertyza i odwierty z **ryzykiem złoża 1–5** → kopalnia, gdy ryzyko mieści się w progu spółki (za ryzykowna: sprzedaż koncesji bardziej agresywnej spółce) → rozwój (szyby, automatyzacja, odpylanie) i biuro zarządu. Złoża się nie wyczerpują; każde państwo ma **limit aktywnych koncesji i mocy** dla surowca i swój rozkład ryzyka. Po wyczerpaniu limitu w kraju startowym spółka otwiera oddział albo córkę za granicą (pełniej w 0.23).
+  - **Transport i logistyka:** zajezdnie i bazy → magazyny i terminale (bufor zapasów `z_g` w grafie) → centra logistyczne (huby kolejowe i portowe).
+  - **Przemysł:** wielkie koncerny paliwowe (wydobycie + rafinacja + dystrybucja) z umowami współpracy, które obniżają partnerom koszt paliwa i transportu o 3–6%; fabryki w wariantach (masowa, modułowa z przestawianiem asortymentu, precyzyjna) i z modułami (odzysk ciepła i surowców, kontrola jakości i R&D, bocznica).
+- **Wybór pracodawcy przez obywateli:** pracownicy wybierają spółki według płacy, komfortu pracy (0.19.2d BD1) i opinii oraz ESG. Wysoki komfort przyciąga specjalistów bez podbijania płac, a niski po aferach wymusza premię płacową albo daje braki kadrowe. Średnio bez zmiany kosztu pracy (średnia zero).
+- **Recykling:** także odzysk ziem rzadkich. **Ceny spot surowców bez kontraktu** w Państwo → Łańcuchy.
+- **ESG (decyzja użytkownika 2026-11-29, zamiast łagodzenia progu):** system motywacji i inwestycji w lepsze ESG, np. **małe granty UEiE za poprawę** oceny i wybór projektów ESG przez boty według zwrotu (PR2). Cel: obsadzenie Rubinowej i Szmaragdowej ≥ 85% (dziś 44–49%) bez zmiany progów.
+- **Strojenia (decyzja użytkownika 2026-11-29):** bezpieczniki giełdowe poza krachem (dziś 8–9 na 20 lat, cel ≤ 2) i zerowe rozwodnienie akcji (0.15.0.1); dominacja jednej spółki (Orzeł Telekom w top 3 w 60% gier, cel ≤ 30%; jeden podwykonawca ok. 63% specjalności, cel ≤ 50%). Pozostałe odchylenia z kontroli 0.13–0.19.1a zostają.
+
 ### Ryzyko (0.19.2 i 0.19.3)
 
 Miasta dotykają zapisu (kilkadziesiąt obiektów), czasu kroku (oddziały) i UI (mapa). Pomiar względem budżetu 900 ms/kw.
