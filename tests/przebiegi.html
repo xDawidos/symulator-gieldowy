@@ -1620,7 +1620,7 @@ const PROBE_CITIES = `(function () {
     const take = () => { const c = typeof getCapital === 'function' ? getCapital() : city, list = typeof getAllCities === "function" ? getAllCities() : null;
         T.q.push({ q: macro.quarter, b: Math.round(c.budget), pop: c.population, inf: +Number(c.infrastructureLevel).toFixed(3), pol: c.mayor?.policies ? c.mayor.policies.join('+') : c.mayor?.policy, sup: Math.round(c.mayor?.support || 0), tre: Math.round(governmentTreasury),
             ...Object.fromEntries(Object.entries(X).map(([k, v]) => [k, Math.round(v)])),
-            ...(list ? { open: list.filter(x => x.open).length, res: list.filter(x => x.open).reduce((t, x) => t + (x.residents || 0), 0), bAll: Math.round(list.reduce((t, x) => t + (x.budget || 0), 0)) } : {}) });
+            ...(list ? { open: list.filter(x => x.open).length, res: list.filter(x => x.open).reduce((t, x) => t + (x.residents || 0), 0), bAll: Math.round(list.reduce((t, x) => t + (x.budget || 0), 0)), mi: Math.round(society.ministries?.infra?.budget?.balance ?? 0), lk: (typeof cityLinks === 'object' ? cityLinks : []).filter(l => l.road || l.rail).length, lc: (society.infra?.projects || []).filter(x => /_link$/.test(x.type)).reduce((t, x) => t + (x.status !== 'cancelled' ? x.cost : 0), 0), opened: list.filter(x => x.openedQ > 0).map(x => x.id + ':' + x.openedQ).join(' ') } : {}) });
         for (const k in X) X[k] = 0; };
     const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.cities = T; return r; };
