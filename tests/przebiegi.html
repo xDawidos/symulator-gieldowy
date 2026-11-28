@@ -1608,6 +1608,24 @@ const PROBE_SOCIETY = `(function () {
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); T.stocks = stocks.filter(x => !x.assetType).length; T.foreign = typeof getForeignIssuerList === 'function' ? getForeignIssuerList().length : null; r.soc = T; return r; };
 })();`;
 
+// 0.19.2a C0: sonda miast — co kwartał Stolica (budżet, ludność, infrastruktura, burmistrz) i przepływy miasta: przetargi, dotacje państwa, program biznesu, podatek spółek, darowizny, podatek obywateli do skarbu; od C1 także stan miast (otwarte, mieszkańcy, budżety). Wynik: pole cities.
+const PROBE_CITIES = `(function () {
+    const s = window.__sim, T = s.cities = { q: [] }, X = { tender: 0, tenderN: 0, grant: 0, biz: 0, tax: 0, don: 0 };
+    const rp = recordPayment;
+    recordPayment = function (from, to, amount, purpose) { const p = String(purpose || ''); const a = Number(amount) || 0;
+        if (from === 'external:miasto' && /^Dotacja miejska/.test(p)) { X.tender += a; X.tenderN++; } else if (from === 'external:miasto' && /wsparcia biznesu/.test(p)) X.biz += a; else if (to === 'external:miasto') X.don += a;
+        return rp.apply(this, arguments); };
+    { const f = logEvent; logEvent = function (msg) { const m = /Rząd przekazał ([\\d\\s\\u00a0,]+)/.exec(String(msg)); if (m) X.grant += Number(m[1].replace(/[\\s\\u00a0]/g, '').replace(',', '.')) || 0; return f.apply(this, arguments); }; }
+    if (typeof payCityTaxFromEarnings === 'function') { const f = payCityTaxFromEarnings; payCityTaxFromEarnings = function () { const c = typeof getCapital === 'function' ? getCapital() : city, b = c.budget, r = f.apply(this, arguments); X.tax += c.budget - b; return r; }; }
+    const take = () => { const c = typeof getCapital === 'function' ? getCapital() : city, list = typeof cities === 'object' && cities ? Object.values(cities) : null;
+        T.q.push({ q: macro.quarter, b: Math.round(c.budget), pop: c.population, inf: +Number(c.infrastructureLevel).toFixed(3), pol: c.mayor?.policies ? c.mayor.policies.join('+') : c.mayor?.policy, sup: Math.round(c.mayor?.support || 0), tre: Math.round(governmentTreasury),
+            ...Object.fromEntries(Object.entries(X).map(([k, v]) => [k, Math.round(v)])),
+            ...(list ? { open: list.filter(x => x.open).length, res: list.filter(x => x.open).reduce((t, x) => t + (x.residents || 0), 0), bAll: Math.round(list.reduce((t, x) => t + (x.budget || 0), 0)) } : {}) });
+        for (const k in X) X[k] = 0; };
+    const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
+    const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.cities = T; return r; };
+})();`;
+
 async function oneRun(index) {
     localStorage.setItem('gra_inwestycyjna_debug_mode', '1');
     localStorage.setItem('gra_inwestycyjna_skip_intro', '1');
@@ -1623,6 +1641,7 @@ async function oneRun(index) {
     w.eval(PROBE_LONG);
     w.eval(PROBE_POLITICS);
     w.eval(PROBE_SOCIETY);
+    w.eval(PROBE_CITIES);
     const quarterMs = 300000 / SPEED;
     const startQ = w.eval('macro.quarter');
     w.eval('__sim.sample()');
