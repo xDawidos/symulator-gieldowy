@@ -87,6 +87,7 @@ function applyShareCountChange(stock, factor, { quarter = getSplitQuarter(), kin
     const rescalePortfolio = (portfolio, pay) => {
         const holding = portfolio?.[symbol];
         if (!holding) return;
+        for (const key of ['sl', 'tp']) if (Number.isFinite(holding[key])) holding[key] /= divisor; // 0.19.1c Z3
         if (rescale(holding, 'shares', 'avgPrice', pay) <= 0) delete portfolio[symbol];
     };
 

@@ -14,8 +14,18 @@ function group(name, fn) {
     fn();
 }
 
+// 0.19.1c Z10: gra wczytuje tylko bieżącą wersję zapisu. Kod migracji starszych wersji został (nie uruchamia się w grze),
+// więc te testy sprawdzają go z dawną listą wersji 4–28.
+const LEGACY_SAVE_TESTS = ['zapis v5 zachowuje korporację; zapis v4 migruje', 'zapis v6 zachowuje skrzynkę i kampanię; v5 migruje', 'zapis v13 i migracja starego zapisu (v12)',
+    'zapis v14: segmenty zwięźle', 'zapis: wersja 23, stara wersja dalej obsługiwana', 'H6.7: Zapis gry v15', 'G2c: zapis i wczytanie zachowują kursy', '0.18.0 R2: zapis v24',
+    'I5: migracja zapisu v16', 'F1: zapis — bilans', '0.16.11 K2: waluta bazowa', 'Zapis v20: kurs nabycia', 'stary zapis: prezesi dostają różne id', 'zapis: plany, wiceprezesi',
+    'migracja v24 → v25', 'zapis v26 z każdą z 5 dawnych partii', 'migracja v28: spółka PRV'];
 function test(name, fn, seed = 12345) {
-    currentGroup.tests.push({ name, fn, seed });
+    const legacy = LEGACY_SAVE_TESTS.some(prefix => name.startsWith(prefix));
+    currentGroup.tests.push({ name, seed, fn: !legacy ? fn : function () {
+        const keep = [...SUPPORTED_SAVE_VERSIONS]; SUPPORTED_SAVE_VERSIONS.splice(0, keep.length, ...Array.from({ length: SAVE_FORMAT_VERSION - 3 }, (_, i) => i + 4));
+        try { return fn.apply(this, arguments); } finally { SUPPORTED_SAVE_VERSIONS.splice(0, SUPPORTED_SAVE_VERSIONS.length, ...keep); }
+    } });
 }
 
 function addTable(title, headers, rows) {
@@ -4861,7 +4871,7 @@ group('Poprawki 0.13.1 (B1–B13)', () => {
         assertNear(getStartupClaimsTotal(startup), before, 'suma roszczeń bez zmian', 1e-9);
     });
 
-    test('B8–B13: panel dywidend, Gwardia jako fundusz, sektory, wycena holdingu, próg zaufania, mafia w Nadzorze', () => {
+    test('B8–B13: panel dywidend, Gwardia jako fundusz, sektory, wycena holdingu, próg zaufania', () => {
         const { a } = worldB();
         updateDividendTrackerButtonVisibility();
         const guard = { id: 'guard_fund', name: 'Fundusz „Gwardia”', cash: 1000, portfolio: { AAA: { shares: 100, avgPrice: 100 } }, isGuard: true, personality: 'guard' };
@@ -4877,7 +4887,6 @@ group('Poprawki 0.13.1 (B1–B13)', () => {
         assertNear(getDisplayedFairValue(holding), (1_000_000 + 100 * a.price) / 1000, 'NAV holdingu', 1e-9);
         playerFund.periods = Array.from({ length: 4 }, () => ({ fundReturn: -0.4, benchmarkReturn: 0.1, maxDrawdown: 0.5, volatility: 0.3 }));
         assert(computeTrustTarget() >= TRUST_TARGET_FLOOR, 'cel zaufania nie spada poniżej progu');
-        assert(renderMafiaStateCard().includes('Mafia'), 'mafia w zakładce Nadzór');
     });
 });
 
@@ -6189,7 +6198,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 28, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -6886,7 +6895,7 @@ group('0.14.1 R5: portfel prywatny — cele korporacji i nagroda z festynu', () 
         playerProfile.positionId = 'senior';
         assert(getCorporateGoalPay() === 160, `starszy zarządca: ${getCorporateGoalPay()}`);
         playerCash = 5_000_000;
-        assert(getCorporateGoalPay() === 3000, 'sufit 3000 zł');
+        assert(getCorporateGoalPay() === 1500, 'sufit 1500 PLN');
         corporation.budget = 20_000;
         assert(getCorporateGoalPay() === 1000, '5% budżetu korporacji');
     });
@@ -11807,15 +11816,15 @@ function world156(count, cap = 1_000_000) {
 }
 
 group('0.15.6 E1: wymogi wejścia na GPW, zejście na NewHorizons', () => {
-    test('E1: rynki NH i PRV są aktywne, bez operatora, nie są rynkami internetowymi i nie liczą się do spółek krajowych', () => {
+    test('E1: rynek NH jest aktywny, bez operatora, nie jest rynkiem internetowym i nie liczy się do spółek krajowych', () => {
         const list = world156(5);
         ensureMarketOperators();
-        for (const id of ['NH', 'PRV']) {
+        for (const id of ['NH']) {
             assertEq(marketOperators[id].status, 'active', `${id} aktywny`);
             assert(!isInternetMarket(id) && isEntryMarket(id), `${id}: rynek wejścia, nie internetowy`);
         }
-        list[0].market = 'NH'; list[1].market = 'PRV';
-        assertEq(getListedCompanyCount(), 3, 'NH i PRV poza limitem spółek krajowych');
+        list[0].market = 'NH'; list[1].market = 'NH';
+        assertEq(getListedCompanyCount(), 3, 'NH poza limitem spółek krajowych');
         assertEq(getTotalCompanyCount(), 5, 'ale w łącznym sufitcie');
         processMarketsQuarterly();
         assertEq(marketOperators.NH.status, 'active', 'kwartał nie zamyka rynku bez operatora');
@@ -11974,7 +11983,7 @@ group('0.15.6 E2: NewHorizons (ryzyko, ograniczenia inwestorów, płynność)', 
     });
 });
 
-group('0.15.6 E3: ścieżka startupu, awans z NewHorizons, Włoska Giełda', () => {
+group('0.15.6 E3: ścieżka startupu, awans z NewHorizons', () => {
     const debut = (worldCount, fundingGoal, mult = 1) => {
         world156(worldCount, 1_000_000);
         const startup = generateNewStartup();
@@ -11985,16 +11994,13 @@ group('0.15.6 E3: ścieżka startupu, awans z NewHorizons, Włoska Giełda', () 
         return startup;
     };
 
-    test('E3: debiut startupu wg kapitalizacji — duży na GPW, średni na NH, mały na Włoską Giełdę', () => {
+    test('E3: debiut startupu wg kapitalizacji — duży na GPW, średni na NH, mały czeka w inkubatorze (0.19.1c Z8)', () => {
         const big = debut(5, 3_000_000);
         assert(!big.assetType && getStockMarket(big) === 'GPW', 'duży debiutuje na GPW');
         const mid = debut(5, 40_000);
         assert(!mid.assetType && getStockMarket(mid) === 'NH' && mid.marketSinceQ !== undefined, `średni na NH (${getStockMarket(mid)}, kap. ${getMarketCapValue(mid)})`);
         assertEq(getListedCompanyCount(), 5, 'NH nie zajmuje miejsc na GPW');
-        world156(5); // minimalny debiut to 1000 akcji po 25–50 zł, więc Włoska Giełda to głównie ścieżka z NH; wybór rynku dla bardzo małej kapitalizacji:
-        assertEq(chooseDebutMarket(10_000), 'PRV', 'poniżej wymogu NH → Włoska Giełda');
-        const saved = hasEntryMarketSlot; hasEntryMarketSlot = () => false;
-        try { assertEq(chooseDebutMarket(10_000), null, 'Włoska Giełda pełna → czeka'); } finally { hasEntryMarketSlot = saved; }
+        world156(5); assertEq(chooseDebutMarket(10_000), null, 'poniżej wymogu NH czeka');
     });
 
     test('E3: kwalifikujący się na GPW czeka w inkubatorze, gdy GPW pełny; NH pełny blokuje debiut na NH', () => {
@@ -12026,53 +12032,15 @@ group('0.15.6 E3: ścieżka startupu, awans z NewHorizons, Włoska Giełda', () 
         assertEq(getListedCompanyCount(), 4, 'awansowana wraca do spółek krajowych (3 pozostałe GPW + 1)');
     });
 
-    test('E3: słaba spółka NH po 8 kw. — Włoska Giełda albo firma prywatna (wykup), bez ujemnej gotówki i duchów', () => {
+    test('E3: słaba spółka NH po 8 kw. wychodzi z giełdy jako firma prywatna (wykup; 0.19.1c Z8: bez Włoskiej Giełdy), bez ujemnej gotówki i duchów', () => {
         const list = world156(24, 1_000_000);
         const weak = list.slice(0, 20);
         weak.forEach((s, i) => { s.market = 'NH'; s.marketSinceQ = macro.quarter - 10; s.financialHealth = -1; s.price = 1; s.sharesHeld = 100; aiCompetitors[0].portfolio[s.symbol] = { shares: 100, avgPrice: 1 }; });
-        let toPrv = 0, wentPrivate = 0;
-        for (let q = 0; q < 60; q++) { const r = processNhPathQuarterly(); toPrv += r.toPrivateMarket; wentPrivate += r.wentPrivate; }
-        assert(toPrv >= 1 && wentPrivate >= 1, `oba kierunki zdarzają się (PRV ${toPrv}, prywatne ${wentPrivate})`);
-        assert(getEntryMarketCount('PRV') <= Math.max(3, Math.floor(PRV_SHARE_CAP * 24)), 'pojemność Włoskiej Giełdy ≤ 10% spółek (min. 3)');
+        let wentPrivate = 0;
+        for (let q = 0; q < 60; q++) { const r = processNhPathQuarterly(); wentPrivate += r.wentPrivate; }
+        assert(wentPrivate >= 1, `wyjścia z giełdy: ${wentPrivate}`);
         for (const s of weak) if (!stocks.includes(s)) assert(!aiCompetitors[0].portfolio[s.symbol], `bez ducha posiadacza ${s.symbol}`);
         assert(stocks.every(s => !(s.cash < 0)) && governmentTreasury >= 0 && checkWorldInvariants().length === 0, 'gotówka, skarb i niezmienniki');
-    });
-
-    test('E3: oszustwa na Włoskiej Giełdzie ok. 5× częstsze niż na GPW, wykrycie później', () => {
-        const list = world156(60, 1_000_000);
-        list.forEach(s => { s.fundamentals = s.fundamentals || {}; });
-        list.slice(30).forEach(s => { s.market = 'PRV'; });
-        assertEq(getMarketFraudFactor(list[0]), 1, 'GPW ×1'); assertEq(getMarketFraudFactor(list[40]), 5, 'PRV ×5');
-        assert(getFraudDetectionRange(list[40])[1] > getFraudDetectionRange(list[0])[1], 'wykrycie PRV później');
-        let gpw = 0, prv = 0;
-        for (let q = 0; q < 400; q++) {
-            list.forEach(s => { s.fraud = null; });
-            // na kwartał: dokładnie ta sama pętla co w grze, ale bez limitu 5% (liczymy starty)
-            const saved = FRAUD_MAX_SHARE;
-            processAccountingQuarterly();
-            list.forEach((s, i) => { if (s.fraud) { if (i < 30) gpw++; else prv++; } });
-        }
-        assert(gpw >= 5 && prv >= 3 * gpw, `PRV wyraźnie częściej (GPW ${gpw}, PRV ${prv})`);
-    });
-
-    test('E3: ujawnienie oszustwa na PRV mocniej obniża kurs; wykrycie przez audytora w czasie jak dla spółki GPW', () => {
-        const [a, b] = world156(2, 1_000_000); b.market = 'PRV';
-        for (const s of [a, b]) { s.fraud = { start: 0, correctAt: 1, total: 0 }; s.price = 100; }
-        revealFraud(a, 'audytor'); revealFraud(b, 'audytor');
-        assert(b.price < a.price, `kurs PRV niższy po ujawnieniu (${b.price} vs ${a.price})`);
-        assertEq(a.fraud, null, 'ujawnione'); assertEq(b.fraud, null, 'ujawnione');
-    });
-
-    test('E3: gracz może mieć na Włoskiej Giełdzie najwyżej 20% wartości funduszu', () => {
-        const [a, b] = world156(2, 1_000_000); b.market = 'PRV'; playerCash = 100_000;
-        const nav = getFundAssets();
-        assert(nav > 0, 'fundusz ma wartość');
-        assertEq(checkPrivateMarketLimit(a, nav), null, 'GPW bez limitu');
-        assertEq(checkPrivateMarketLimit(b, nav * 0.1), null, '10% w limicie');
-        assert(/20%/.test(checkPrivateMarketLimit(b, nav * 0.3) || ''), '30% ponad limitem — komunikat z limitem');
-        playerPortfolio[b.symbol] = { shares: Math.floor(nav * 0.15 / b.price), avgPrice: b.price, assetType: 'stock' };
-        const nav2 = getFundAssets();
-        assert(checkPrivateMarketLimit(b, nav2 * 0.1) !== null, 'istniejąca pozycja wlicza się do limitu');
     });
 
     test('E3: migracja — istniejące spółki bez pola rynku zostają na GPW; zapis zachowuje rynek i znacznik wieku', () => {
@@ -12336,30 +12304,30 @@ group('0.15.6 E6: media-córka jako gazeta matki', () => {
 });
 
 group('0.15.6 E7: interfejs i Akademia', () => {
-    test('E7: panel Rynki — ścieżka spółki, wymogi i ryzyko słowem (NH, Włoska Giełda), bez przycisku koncesji dla rynków wejścia', () => {
-        const list = world156(3); list[0].market = 'NH'; list[1].market = 'PRV';
+    test('E7: panel Rynki — ścieżka spółki, wymogi i ryzyko słowem (NH) tylko w debugu (0.19.1c Z7), bez kursu operatora', () => {
+        const list = world156(3); list[0].market = 'NH';
         ensureMarketOperators();
-        const html = renderMarketsPanel();
-        for (const word of ['Ścieżka spółki i wymogi wejścia', 'NewHorizons', 'Włoska Giełda', 'ryzyko oszustwa', 'Ryzyko podwyższone', 'najwyżej 20%']) assert(html.includes(word), `panel zawiera „${word}”`);
-        assert(!/Kup koncesję/.test(html), 'rynki wejścia bez koncesji');
-        assert(html.includes('bez operatora'), 'rynki wejścia nie udają operatora z kursem');
+        const debug = isDebugMode; let html; try { isDebugMode = () => false; html = renderMarketsPanel(); assert(!html.includes('Ścieżka spółki') && !/Kurs operatora|Prowizje łącznie/.test(html), 'zwykła gra'); isDebugMode = () => true; html = renderMarketsPanel(); } finally { isDebugMode = debug; }
+        for (const word of ['Ścieżka spółki i wymogi wejścia', 'NewHorizons', 'Ryzyko podwyższone']) assert(html.includes(word), `panel zawiera „${word}”`);
+        assert(!/Kup koncesję|Włoska Giełda|Euronext/.test(html), 'rynki wejścia bez koncesji, bez Włoskiej Giełdy');
+        { const host = document.createElement('div'); host.innerHTML = html; const dots = [...host.querySelectorAll('.live')]; assert(dots.length >= 1 && dots.every(d => /aktywny/.test(d.textContent)), 'kropka ze słowem'); assert(/Połączone rynki/.test(host.textContent)); }
+        const op = Object.values(marketOperators).find(o => o.id === 'GPW'), keep = { ...op }; op.symbol = list[2].symbol; op.commissionsTotal = 1284; op.feesTotal = 310; assert(/Prowizje od transakcji<\/dt><dd>1/.test(renderOperatorIncome(list[2], v => String(v))) && /310/.test(renderOperatorIncome(list[2], v => String(v))), 'finanse operatora'); assertEq(renderOperatorIncome(list[1], String), ''); Object.assign(op, keep);
     });
 
     test('E7: znacznik rynku spółki — ryzyko słowem, nie samym kolorem; spółki miejskie bez ostrzeżenia', () => {
-        const [a, b, c] = world156(3); a.market = 'NH'; b.market = 'PRV'; c.market = 'NH'; c.assetType = 'Municipal';
+        const [a, , c] = world156(3); a.market = 'NH'; c.market = 'NH'; c.assetType = 'Municipal';
         assertEq(getMarketBadgeText(a), 'rynek NH · ryzyko podwyższone', 'NH'); assertEq(getMarketBadgeText(c), 'rynek NH', 'miejska na NH');
-        assert(/ryzyko oszustwa/.test(getMarketBadgeText(b)), 'Włoska Giełda: ryzyko oszustwa słowem');
-        assert(renderDividendBadges(a).includes('ryzyko podwyższone') && renderDividendBadges(b).includes('ryzyko oszustwa'), 'plakietka przy spółce niesie ryzyko słowem');
+        assert(renderDividendBadges(a).includes('ryzyko podwyższone'), 'plakietka przy spółce niesie ryzyko słowem');
     });
 
-    test('E7: tabela spółek z wybranym rynkiem NH i PRV renderuje się bez błędów; nagłówek rynku opisuje rynek wejścia zamiast koncesji', () => {
-        const list = world156(4); list[0].market = 'NH'; list[1].market = 'PRV';
+    test('E7: tabela spółek z wybranym rynkiem NH renderuje się bez błędów; nagłówek rynku opisuje rynek wejścia zamiast koncesji', () => {
+        const list = world156(4); list[0].market = 'NH';
         ensureMarketOperators();
         let body = document.getElementById('stock-table-body');
         if (!body) { const table = document.createElement('table'); body = document.createElement('tbody'); body.id = 'stock-table-body'; table.appendChild(body); document.body.appendChild(table); }
         const saved = { market: selectedMarketOperator, level: currentMarketLevel, owned: ownedOnlyFilter };
         try {
-            for (const id of ['NH', 'PRV']) {
+            for (const id of ['NH']) {
                 selectedMarketOperator = id; currentMarketLevel = 'ALL'; ownedOnlyFilter = false;
                 displayStocks();
                 assert(body.querySelectorAll('tr.stock-row').length === 1, `${id}: jedna spółka w tabeli`);
@@ -12379,8 +12347,8 @@ group('0.15.6 E7: interfejs i Akademia', () => {
         } finally { antitrustOffice.level = saved; antitrustLog = log; }
     });
 
-    test('E7: Akademia — trzy nowe hasła z quizem (3 pytania) i działającym przykładem; odblokowują się przy zdarzeniach', () => {
-        for (const id of ['rynekGlownyAlternatywny', 'gieldaPrywatna', 'antymonopol']) {
+    test('E7: Akademia — dwa hasła z quizem (3 pytania) i działającym przykładem; odblokowują się przy zdarzeniach', () => {
+        for (const id of ['rynekGlownyAlternatywny', 'antymonopol']) {
             const e = ACADEMY_ENTRIES[id];
             assert(e && e.title && e.text.length > 100 && e.quiz.length === 3 && e.quiz.every(q => q.a.length === 3 && q.c === 0), `${id}: hasło i quiz`);
             world156(2); assert(typeof e.example() === 'string' && e.example().length > 10, `${id}: przykład`);
@@ -12390,8 +12358,6 @@ group('0.15.6 E7: interfejs i Akademia', () => {
         const academy = getAcademy();
         moveStockToMarket(a, 'NH', 'test');
         assert('rynekGlownyAlternatywny' in academy.unlocked, 'zmiana rynku posiadanej spółki odblokowuje hasło');
-        moveStockToMarket(a, 'PRV', 'test');
-        assert('gieldaPrywatna' in academy.unlocked, 'Włoska Giełda odblokowuje hasło');
     });
 });
 
@@ -12399,7 +12365,7 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
     test('E8: pola 0.15.6 (rynek, wiek rynku, baza udziału, urząd, dziennik) dodają < 0,3% do zapisu', () => {
         const list = world156(100, 1_000_000);
         list.slice(0, 20).forEach(s => { s.market = 'NH'; s.marketSinceQ = 12; });
-        list.slice(20, 25).forEach(s => { s.market = 'PRV'; s.marketSinceQ = 30; });
+        list.slice(20, 25).forEach(s => { s.market = 'NH'; s.marketSinceQ = 30; });
         list.forEach(s => { s.sectorBase = { q: 8, v: 0.123 }; });
         antitrustOffice.level = 3; antitrustLog = Array.from({ length: 5 }, (_, i) => ({ quarter: i, symbol: 'AAA' + i, kind: 'fine', amount: 123456 }));
         try {
@@ -12414,9 +12380,9 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
         } finally { antitrustOffice.level = 0; antitrustLog = []; }
     });
 
-    test('E8: zapis i wczytanie w trakcie interwencji urzędu (obserwacja, kara, zakaz przejęć) i na rynkach NH/PRV zachowują stan', () => {
+    test('E8: zapis i wczytanie w trakcie interwencji urzędu (obserwacja, kara, zakaz przejęć) i na rynku NH zachowują stan', () => {
         const list = world156(6, 1_000_000);
-        list[0].market = 'NH'; list[0].marketSinceQ = 4; list[1].market = 'PRV'; list[1].marketSinceQ = 6; list[1].fraud = { start: 2, correctAt: 9, total: 500 };
+        list[0].market = 'NH'; list[0].marketSinceQ = 4; list[1].market = 'NH'; list[1].marketSinceQ = 6; list[1].fraud = { start: 2, correctAt: 9, total: 500 };
         list[2].antitrust = { watch: 3, stage: 1, clean: 0, fineQ: 5 }; list[2].antitrustBanUntilQ = macro.quarter + 10; list[2].sectorBase = { q: 3, v: 0.4 };
         antitrustOffice.level = 2; antitrustLog = [{ quarter: 5, symbol: list[2].symbol, kind: 'fine', amount: 99 }];
         const raw = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })));
@@ -12425,7 +12391,7 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
         assert(report.ok, `wczytanie: ${(report.errors || []).join('; ')}`);
         const back = sym => stocks.find(s => s.symbol === sym);
         assertEq(getStockMarket(back(list[0].symbol)), 'NH', 'NH po wczytaniu'); assertEq(back(list[0].symbol).marketSinceQ, 4, 'wiek rynku');
-        assertEq(getStockMarket(back(list[1].symbol)), 'PRV', 'PRV po wczytaniu'); assertEq(back(list[1].symbol).fraud.correctAt, 9, 'ukryte oszustwo zachowane');
+        assertEq(getStockMarket(back(list[1].symbol)), 'NH', 'NH po wczytaniu'); assertEq(back(list[1].symbol).fraud.correctAt, 9, 'ukryte oszustwo zachowane');
         const t = back(list[2].symbol);
         assertEq(t.antitrust.stage, 1, 'etap interwencji'); assertEq(t.sectorBase.v, 0.4, 'baza udziału'); assert(isUnderAntitrustBan(t), 'zakaz przejęć trwa');
         assertEq(antitrustOffice.level, 2, 'poziom urzędu'); assertEq(antitrustLog.length, 1, 'dziennik interwencji');
@@ -12457,9 +12423,9 @@ group('0.15.6 E8: zapis i niezmienniki po 20 latach', () => {
         assert(!ai.portfolio[weak.symbol] && ai.cash >= 0, 'bez ducha posiadacza, gotówka nieujemna');
     });
 
-    test('E8: 40 kwartałów symulacji na rynkach NH/PRV z urzędem na poziomie 3 — bez wyjątków, ujemnej gotówki i duchów posiadaczy', () => {
+    test('E8: 40 kwartałów symulacji na rynku NH z urzędem na poziomie 3 — bez wyjątków, ujemnej gotówki i duchów posiadaczy', () => {
         const list = world156(40, 800_000);
-        list.forEach((s, i) => { s.fundamentals = s.fundamentals || {}; if (i % 5 === 0) s.market = 'NH'; if (i % 13 === 0) s.market = 'PRV'; s.marketSinceQ = macro.quarter - (i % 12); });
+        list.forEach((s, i) => { s.fundamentals = s.fundamentals || {}; if (i % 5 === 0) s.market = 'NH'; if (i % 13 === 0) s.market = 'NH'; s.marketSinceQ = macro.quarter - (i % 12); });
         antitrustOffice.level = 3;
         try {
             for (let q = 0; q < 40; q++) { macro.quarter++; processListingsQuarterly(); }
@@ -13474,14 +13440,14 @@ group('0.16.2', () => {
         const entry = applyShareCountChange(a, 5);
         assertEq(entry.playerBefore, 40, 'było'); assertEq(entry.playerAfter, 200, 'jest');
     });
-    test('0.16.3: cykle sektorów w Makro dopiero z umiejętnością Analityk Finansowy', () => {
+    test('0.16.3: cykle sektorów (Państwo → Przegląd, 0.19.1c) dopiero z umiejętnością Analityk Finansowy', () => {
         resetWorld([makeCompany('AAA')]);
         startNewCareer({ name: 'Test', corporation: 'Korpo', fundName: 'Fundusz Testowy' });
         skills.financialAnalyst.unlockedLevel = 0;
-        const locked = renderMacroPanel();
+        const locked = renderSectorCycles();
         assert(!locked.includes('class="macro-sector is-') && locked.includes('Analityk Finansowy'), 'bez umiejętności: podpowiedź zamiast cykli');
         skills.financialAnalyst.unlockedLevel = 1;
-        const open = renderMacroPanel();
+        const open = renderSectorCycles();
         assert(open.includes('class="macro-sector is-'), 'z umiejętnością: cykle widoczne');
         skills.financialAnalyst.unlockedLevel = 0;
     });
@@ -14310,7 +14276,7 @@ group('0.16.6 Domknięcie', () => {
     test('S2: spółka państwowa nie opuszcza GPW (przeniesienie, wyłączność, zejście na NH, zagraniczne przejęcie); miejska może awansować na GPW', () => {
         fresh();
         const gov = stocks.find(s => s.isStateOwned && !s.assetType) || (() => { const s = mk156('GOV', { price: 100, isStateOwned: true, stateOwnershipPct: 0.6 }); stocks.push(s); return s; })();
-        for (const m of ['NH', 'PRV', 'XTD']) assert(!moveStockToMarket(gov, m, 'test') && getStockMarket(gov) === 'GPW', `odmowa ${m}`);
+        for (const m of ['NH', 'XTD']) assert(!moveStockToMarket(gov, m, 'test') && getStockMarket(gov) === 'GPW', `odmowa ${m}`);
         assert(!getListingMoveTargets(gov).length, 'brak celów przenosin');
         assert(!pickForeignTakeoverTarget() || pickForeignTakeoverTarget() !== gov, 'nie cel przejęcia');
         const city = mk156('MUN', { price: 100, isStateOwned: true, stateOwnershipPct: 0.6, market: 'NH' }); stocks.push(city);
@@ -14569,7 +14535,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 28, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15067,7 +15033,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 28); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 29); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -17358,18 +17324,25 @@ group('0.18.1 P4 Szok podażowy i baner kryzysu', () => {
         } finally { resetCrises(); }
     });
 
-    test('baner kryzysu: niemodalny, pokazuje nazwę, etap i „co to znaczy dla Ciebie” przy starcie i każdym etapie; można zamknąć', () => {
+    test('panel kryzysu (0.19.1c Z4): widoczny przez cały kryzys i po wczytaniu, nie modalny, 6 odcinków, zwijanie zapamiętane, znika po końcu', () => {
         resetWorld([makeCompany('AAA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); resetCrises();
         try {
-            startCrisisLine('supply', { forced: true, skipSpark: true, variant: 'strait' });
-            const el = document.getElementById('crisis-banner');
-            assert(el && !el.hidden && el.getAttribute('role') === 'status', 'baner widoczny, rola status');
-            assert(/Szok podażowy/.test(el.textContent) && /Wybuch/.test(el.textContent) && /Co to znaczy dla Ciebie/.test(el.textContent), el.textContent);
-            assert(!/\p{Extended_Pictographic}/u.test(el.textContent), 'bez emoji');
-            enterCrisisStage('spread'); assert(/Zarażanie/.test(el.textContent) && el.dataset.stage === 'spread', 'nowy etap');
-            closeCrisisBanner(); assert(el.hidden, 'zamknięty');
-            for (const id of Object.keys(CRISIS_LINES)) assert(CRISIS_BANNER_HINTS[id], `podpowiedź dla linii ${id}`);
-        } finally { resetCrises(); document.getElementById('crisis-banner')?.remove(); }
+            localStorage.removeItem(CRISIS_PANEL_KEY); startCrisisLine('supply', { forced: true, skipSpark: true, variant: 'strait' });
+            let el = document.getElementById('crisis-panel'); assert(el && /Szok podażowy/.test(el.textContent) && /Wybuch/.test(el.textContent) && /etap 2 z 6/.test(el.textContent), el?.textContent);
+            assert(!el.querySelector('[role=dialog]') && el.querySelector('aside[role=region]'), 'nie modalny'); assertEq(el.querySelectorAll('.steps i').length, 6); assertEq([...el.querySelectorAll('.steps i')].findIndex(i => i.className === 'now'), 1); assert(!/\p{Extended_Pictographic}/u.test(el.textContent), 'bez emoji'); assert(/▼ Motoryzacja/.test(el.textContent) && /▲ Magazyny/.test(el.textContent), 'sektory');
+            for (const stage of ['spread', 'intervention', 'bottom', 'recovery']) { enterCrisisStage(stage); el = document.getElementById('crisis-panel'); assert(el && el.dataset.stage === stage && new RegExp(CRISIS_STAGE_NAMES[stage]).test(document.getElementById('crisis-live').textContent), stage); }
+            el.querySelector('button').click(); el = document.getElementById('crisis-panel'); assertEq(el.querySelector('button').getAttribute('aria-expanded'), 'false'); assertEq(document.activeElement, el.querySelector('button'), 'fokus'); el.remove(); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); applySaveSnapshot(snap); el = document.getElementById('crisis-panel'); assert(el && el.querySelector('.crb'), 'po wczytaniu plakietka'); el.querySelector('button').click(); assert(document.querySelector('#crisis-panel .cr'));
+            for (const [id, def] of Object.entries(CRISIS_LINES)) assert(def.down.length && def.up.length, `sektory linii ${id}`);
+            crisisLine = null; renderCrisisPanel(); assert(!document.getElementById('crisis-panel'), 'koniec');
+        } finally { resetCrises(); localStorage.removeItem(CRISIS_PANEL_KEY); renderCrisisPanel(); }
+    });
+    test('„Pilne” (0.19.1c Z4): pasek tylko przy akcjach gracza, inaczej powiadomienie i mail', () => {
+        resetWorld([makeCompany('AAA'), makeCompany('BBB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const bar = document.body.appendChild(document.createElement('div')), keep = [pushNotification, playerPortfolio], seen = []; bar.id = 'breaking-news'; bar.hidden = true; pushNotification = t => seen.push(t);
+        try {
+            playerPortfolio = { BBB: { shares: 1, avgPrice: 1, assetType: 'stock' } }; const n = mailbox.messages.length; assertEq(showBreakingNews('Zła wiadomość', ['AAA'], false), false); assert(bar.hidden, 'bez paska'); assertEq(seen.length, 1); assertEq(mailbox.messages.length, n + 1, 'mail'); assert(!mailbox.messages.some(m => /PILNE: Zła/.test(m.subject)));
+            assertEq(showBreakingNews('Zła wiadomość 2', ['AAA', 'BBB']), true); assert(!bar.hidden && /PILNE/.test(bar.textContent) && !/\p{Extended_Pictographic}/u.test(bar.textContent), 'pasek'); assertEq(seen.length, 1); bar.hidden = true; playerPortfolio = {}; playerWallet.portfolio = { AAA: { shares: 2, avgPrice: 1 } }; assertEq(showBreakingNews('x', ['AAA'], false), true, 'konto prywatne');
+        } finally { bar.remove(); [pushNotification, playerPortfolio] = keep; playerWallet.portfolio = {}; }
     });
 });
 
@@ -18269,10 +18242,10 @@ group('0.18.7 Progresja i onboarding', () => {
         const w0 = playerWallet.cash;
         playerPortfolio.AAA = { shares: 10, avgPrice: 100 };
         evaluateTasks(); evaluateTasks();
-        assertEq(playerWallet.cash - w0, 50, 'nagroda raz (dwa sprawdzenia)');
+        assertEq(playerWallet.cash - w0, 25, 'nagroda raz (dwa sprawdzenia)');
         assert(st.pinned.includes('start.boss'), 'wolne miejsce dopina kolejny krok');
         const saved = JSON.parse(JSON.stringify(st)); playerProfile.tasks = saved; evaluateTasks();
-        assertEq(playerWallet.cash - w0, 50, 'po wczytaniu bez drugiej nagrody');
+        assertEq(playerWallet.cash - w0, 25, 'po wczytaniu bez drugiej nagrody');
         // limit 3 przypiętych
         playerProfile.tasks.active.push({ id: 'mech.bonds', since: 0 });
         const r = toggleTaskPin('mech.bonds');
@@ -18885,7 +18858,7 @@ group('0.19.1a A4 i UI polityki', () => {
     }));
     test('scena polityczna: 6 wierszy z typem, rolą i słowem, pula 3, zagrożona tylko spoza rdzenia, kampania, bez drugiej listy i formularza darowizny', withUi(host => {
         host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties > li').length, 6); assertEq(host.querySelectorAll('.ps-pool > li').length, 3); assert([...host.querySelectorAll('.ps-parties > li')].every(l => /rząd|koalicja|opozycja/.test(l.textContent) && /silne|średnie|słabe|margines/.test(l.textContent)), 'role'); assertEq(host.querySelectorAll('.risk').length, 0); assertEq(host.querySelectorAll('.ps-camp').length, 0); assert(!E.test(host.textContent) && !/bezrobocie ≥|korupcja ≥/.test(host.textContent), 'bez warunków');
-        macro.election.dropWatch = { libert: 1, people: 1 }; macro.election.campaign = true; macro.election.packages = { tech: 2 }; host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties .risk').length, 1); assertEq(host.querySelectorAll('.ps-camp').length, 1); assertEq((host.textContent.match(/Twoje pakiety/g) || []).length, 1); assert(!/donation-amount/.test(renderMacroPanel()), 'bez formularza'); assertEq((renderCountryPanel().match(/class="ps-parties"/g) || []).length, 1, 'jedna lista');
+        macro.election.dropWatch = { libert: 1, people: 1 }; macro.election.campaign = true; macro.election.packages = { tech: 2 }; host.innerHTML = renderPartyScene(); assertEq(host.querySelectorAll('.ps-parties .risk').length, 1); assertEq(host.querySelectorAll('.ps-camp').length, 1); assertEq((host.textContent.match(/Twoje pakiety/g) || []).length, 1); assert(!/donation-amount/.test(renderCountryPanel()), 'bez formularza'); assertEq((renderCountryPanel().match(/class="ps-parties"/g) || []).length, 1, 'jedna lista');
     }));
     test('panel lobbingu: sponsoring poza kampanią zablokowany z powodem, limit wyłącza start z opisem, zmiana celu przelicza', withUi(host => {
         playerCash = 1e8; p19Ui.lobby = { anchor: 'scene', tab: 'lb', kind: 'law', law: 'benefits', lawDir: 1, ministry: 'infra', decision: 'level', policy: 'rndRelief', polDir: 1, quarters: 2 }; macro.election.campaign = false; macro.election.ruling = 'market'; macro.election.coalition = null; host.innerHTML = renderLobbyPanel('scene'); assert(host.querySelector('#lob-t-sp').getAttribute('aria-disabled') === 'true' && /Sponsoring: w kampanii/.test(host.textContent), 'zakładka'); assert(!host.querySelector('#lob-start').disabled, 'start'); const before = host.querySelector('.ch').textContent; p19Ui.lobby.lawDir = -1; host.innerHTML = renderLobbyPanel('scene'); assert(host.querySelector('.ch').textContent !== before, 'przelicza');
@@ -19051,3 +19024,211 @@ group('0.19.1b B5 Karty (makiety 43 i 44)', () => {
     test('Akademia: nierówności, zdrowie i nauka mają quiz z 3 pytaniami, przykład i ikonę SVG', withUi(() => { for (const id of ['nierownosci', 'zdrowieNauka', 'strukturaSpoleczna']) { const e = ACADEMY_ENTRIES[id]; assertEq(e.quiz.length, 3); assert(/<svg/.test(String(e.icon)) , id); e.example(); } }));
 });
 function toggleLobbyPanelState(anchor) { const u = p19Ui.lobby; u.anchor = anchor; u.kind = 'ministry'; u.ministry = anchor; u.decision = 'level'; u.tab = 'lb'; }
+
+group('0.19.1c S Skarb i pozostałości 0.19.1b', () => {
+    const rnd = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    const world = fn => () => { const keep = JSON.stringify([society, macro]), t = governmentTreasury; try { resetWorld([makeCompany('SKA', { sector: ['Obronność'] }), makeCompany('SKB', { sector: ['Budowlany'] })]); ensureAllStockSegments(); society = createSocietyState(); society.infra = initInfraState(); macro.election.ruling = 'state'; macro.election.coalition = null; governmentTreasury = 1e9; ensureMinistries(); for (const id of MINISTRY_IDS) society.ministries[id].budget = { balance: 0, alloc: 1 }; fn(society.ministries, ...stocks); } finally { [society, macro] = JSON.parse(keep); governmentTreasury = t; syncParties(); } };
+    test('S1: upaństwowienie liczy trwające wezwania państwa razem z nowym (≤ 50% skarbu)', world((m, a, b) => {
+        a.financialHealth = b.financialHealth = 2;
+        const cost = 0.51 * b.totalShares * b.price * 1.2; governmentTreasury = cost * 2.5; assert(rnd(0, () => maybeNationalize('infra')), 'bez innych wezwań'); b.tender = null; b.stateOwnershipPct = 0; m.infra.lastNationalization = null; society.nationalizationLog = [];
+        a.tender = { buyerKind: 'state', buyerId: 'state', ministry: 'defense', price: a.price, left: Math.ceil(cost / a.price), reserved: 0, until: 99 }; governmentTreasury = cost * 2.5; assertEq(rnd(0, () => maybeNationalize('infra')), null, 'dwa wezwania ponad 50%'); governmentTreasury = cost * 4.5; assert(rnd(0, () => maybeNationalize('infra')), 'oba mieszczą się w 50%');
+    }));
+    test('S1: rundy wezwania nie kupują ponad dodatni skarb i saldo ministerstwa', world((m, a) => {
+        a.tender = { buyerKind: 'state', buyerId: 'state', buyerName: 'Skarb Państwa', ministry: 'defense', price: 10, left: 5000, reserved: 0, until: 1, accepted: 0, start: 0 };
+        m.defense.budget.balance = 50; governmentTreasury = 1000; assertEq(buyForState(a, 4000), 105, 'tyle, na ile starcza'); assertNear(governmentTreasury, 0, 'skarb', 1e-6); assertEq(buyForState(a, 100, true), 0, 'pusty skarb'); governmentTreasury = -5e6; endStateTender(a); assertEq(governmentTreasury, -5e6, 'ujemny skarb: bez drugiej rundy');
+    }));
+    test('S1: zakup pakietu przez państwo najwyżej za 25% skarbu', world((m, a, b) => {
+        governmentTreasury = 0.02 * Math.min(a.totalShares * a.price, b.totalShares * b.price); const t0 = governmentTreasury; let n = 0; // pakiet 5% kosztuje więcej niż cały skarb
+        for (const s of stocks) s.isStateOwned = false;
+        const r = Math.random; let i = 0; Math.random = () => [0, 0.01, 0.01][i++] ?? 0.01; try { runStateActions(); } finally { Math.random = r; }
+        n = t0 - governmentTreasury; assert(n > 0 && n <= t0 * 0.25 + 1e-6, `zakup ${n} z ${t0}`);
+    }));
+    test('S1: dotacja straty spółki państwowej najwyżej tyle, ile jest w skarbie', world((m, a) => {
+        a.isStateOwned = true; a.stateOwnershipPct = 0.6; a.fixedExpenses = 1e7; governmentTreasury = 1000; const q = computeQuarterResults(a); assert(q.netIncome < -1e6, 'strata zostaje'); assertNear(q.subsidy, 1000, 'dotacja', 1e-6); assert(governmentTreasury >= 0, `skarb ${governmentTreasury}`); governmentTreasury = -100; assertEq(computeQuarterResults(a).subsidy, 0, 'ujemny skarb');
+    }));
+    test('S1: dotacja spółki zagranicznej nie zależy od polskiego skarbu i go nie zmienia', world((m, a) => {
+        a.isStateOwned = true; a.fixedExpenses = 1e7; const run = g => { governmentTreasury = g; const st = { treasury: 0 }, c = JSON.parse(JSON.stringify(a)); let q; withSeededRandom(3, () => { q = withCountryTreasury(st, () => computeQuarterResults(c)); }); assertEq(governmentTreasury, g, 'polski skarb'); return { q, st }; };
+        const full = run(1e9), empty = run(-5); assert(full.q.subsidy > 1e6); assertNear(empty.q.subsidy, full.q.subsidy, 'ta sama dotacja', 1e-3); assertNear(empty.st.treasury, full.st.treasury, 'skarb kraju', 1e-3);
+    }));
+    test('S1: dopłata do prądu najwyżej 15% bazy podatkowej i najwyżej tyle, ile jest w skarbie; niepokryta część wraca do ceny', world((m, a) => {
+        const p = makeCompany('PRD', { sector: ['Energia'] }); stocks.push(p); p.power = { type: 'coal', mw: 100 }; p.segments = null; ensureAllStockSegments(); p.fundamentals = { ...(p.fundamentals || {}), revenue: 1e8 }; assert(getPowerSegment(p), 'producent prądu');
+        const share = getPowerSegment(p).share, e = { price: 1.15 }, due = Math.round((1 - 1.15 / 2.3) * 1e8 * share); society.budget.taxBase = 1e8; governmentTreasury = 1e9; let t0 = governmentTreasury; const paid = settleEnergySubsidy(e, 2.3); assertNear(paid, 1.5e7, 'limit 15%', 1); assertNear(t0 - governmentTreasury, paid, 'skarb', 1e-6); assertNear(e.price, 2.3 - 1.15 * paid / due, 'cena', 1e-3); assertEq(e.subsidy, paid);
+        Object.assign(e, { price: 1.15 }); governmentTreasury = 1000; settleEnergySubsidy(e, 2.3); assert(governmentTreasury >= 0 && e.price > 2.29, 'pusty skarb: cena rynkowa'); Object.assign(e, { price: 1.15 }); governmentTreasury = -5; settleEnergySubsidy(e, 2.3); assertEq(governmentTreasury, -5); assertNear(e.price, 2.3, 'cena rynkowa', 1e-9);
+        Object.assign(e, { price: 1.15 }); governmentTreasury = 1e9; society.budget.taxBase = 1e10; t0 = governmentTreasury; settleEnergySubsidy(e, 2.3); assertNear(t0 - governmentTreasury, due, 'pełna dopłata', 1); assertNear(e.price, 1.15, 'cena po ustawie', 1e-9);
+    }));
+    test('S2: saldo i rezerwa ministerstw liczone od przydziału nominalnego; kwartał bez CIT zeruje wydatki usług', world(m => {
+        for (const id of SERVICE_IDS) m[id].budget = { balance: 1e6, alloc: 3.6e6 }; governmentTreasury = -1; const extra = settleServiceMinistries(1e8); assertNear(extra, 0, 'saldo nie poprawia się przez pusty skarb', 1e-6); for (const id of SERVICE_IDS) assertNear(m[id].budget.balance, 1e6, 'rezerwa zostaje', 1e-6); assertEq(governmentTreasury, -1);
+        governmentTreasury = 1e9; settleServiceMinistries(1e8); assert(society.budget.healthSpending > 0); society.budget.citQuarter = 0; settleSocialBudget(); assertEq(society.budget.healthSpending, 0); assertEq(society.budget.scienceSpending, 0);
+    }));
+    test('S3: podatek od bogactwa najwyżej z dostępnej gotówki; reszta zostaje u bota', world((m, a) => {
+        const bot = aiCompetitors[0], keep = [bot.cash, bot.portfolio, bot.skillPoints, bot.unlockedSkills]; const others = aiCompetitors.splice(1); try { Object.assign(bot, { cash: 1000, portfolio: { SKA: { shares: a.totalShares, avgPrice: 1, assetType: 'stock' } }, skillPoints: 0, unlockedSkills: {} }); a.price = 1e6 / a.totalShares * 10; const t0 = governmentTreasury; processWealthTax(); assertNear(bot.cash, 0, 'gotówka', 1e-6); assertNear(governmentTreasury - t0, 1000, 'skarb', 1e-6); bot.cash = -500; processWealthTax(); assertEq(bot.cash, -500, 'ujemna gotówka bez podatku'); assertNear(governmentTreasury - t0, 1000, 'nic z niczego', 1e-6); } finally { [bot.cash, bot.portfolio, bot.skillPoints, bot.unlockedSkills] = keep; aiCompetitors.push(...others); }
+    }));
+});
+
+group('0.19.1c Z1 Nagrody zadań', () => {
+    test('kwoty o połowę mniejsze: zadania 25–100, mentor 75, quiz 30, premia za cel najwyżej 1500', () => {
+        assertEq(Object.values(TASKS).map(t => t.reward.pln).join(), '25,25,25,25,60,60,50,40,50,100,50,75'); assertEq(MENTOR_REWARD, 75); assertEq(ACADEMY_QUIZ_REWARD, 30); assertEq(CORPORATE_GOAL_PAY_CAP, 1500);
+    });
+});
+
+group('0.19.1c Z2 Pozycje funduszu', () => {
+    const num = s => Number(String(s).replace('−', '-').replace(/[^0-9,-]/g, '').replace(',', '.'));
+    const world = fn => () => {
+        const host = document.body.appendChild(document.createElement('div')), keep = [playerPortfolio, positionsUi.groups, positionsUi.sectors, activeTradingAccount, etfs.length];
+        try {
+            resetWorld([makeCompany('POA', { sector: ['Energia'] }), makeCompany('POB', { sector: ['Energia'] }), makeCompany('POC', { sector: ['Budowlany'] })]); ensureAllStockSegments();
+            startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+            positionsUi.groups = new Set([EQUITY_GROUP]); positionsUi.sectors = new Set(); activeTradingAccount = 'fund';
+            playerPortfolio = { POA: { shares: 100, avgPrice: 50, assetType: 'stock' }, POB: { shares: 10, avgPrice: 200, assetType: 'stock', lockedShares: 4 }, POC: { shares: 7, avgPrice: 100, assetType: 'stock', lockedShares: 7 }, STX: { investedAmount: 5000, assetType: 'Startup' }, GIG: { shares: 2, avgPrice: 10, assetType: 'index' } };
+            host.innerHTML = '<table id="my-stocks-list"><thead></thead></table><table><tbody id="stock-table-body"></tbody></table><span id="mkpi-active"></span>';
+            fn(host, host.querySelector('#my-stocks-list'));
+        } finally { closeOpenStockDrawer(); host.remove(); [playerPortfolio, positionsUi.groups, positionsUi.sectors, activeTradingAccount] = keep; }
+    };
+    test('suma grup = suma pozycji, suma sektorów = grupa akcji (wartość i wynik); bez emoji', world((host, t) => {
+        displayPortfolio(); const groups = getPositionGroups(false), eq = groups[0];
+        for (const k of ['value', 'pl']) assertNear(sumPositions(eq.sectors.flatMap(s => s.items), k), sumPositions(eq.items, k), k, 1e-9);
+        const heads = [...t.querySelectorAll('.g1')]; assertEq(heads.length, groups.length); heads.forEach((h, i) => assertEq(num(h.querySelector('.n').textContent), Math.round(sumPositions(groups[i].items, 'value'))));
+        assertNear(sumPositions(eq.items, 'value'), 100 * getStockBySymbol('POA') + 10 * getStockBySymbol('POB') + 7 * getStockBySymbol('POC') + 5000 + 2 * (marketIndexes.find(i => i.id === 'GIG')?.value || 0), 'wartość', 1e-6);
+        assert(!/\p{Extended_Pictographic}/u.test(t.textContent), 'emoji'); assertEq([...t.querySelectorAll('.g2 .gb')].map(b => b.dataset.s).join(), 'Budowlany,Energia,ETF i indeksy,Startupy');
+        activeTradingAccount = 'private'; displayPortfolio(); assert(!/POA|Lokaty|Pula/.test(t.textContent), 'konto prywatne ma swoje grupy');
+        function getStockBySymbol(s) { return stocks.find(x => x.symbol === s).price; }
+    }));
+    test('aria-expanded zgodne z hidden, klawiatura zmienia stan, fokus zostaje po przerysowaniu', world((host, t) => {
+        displayPortfolio(); const btn = () => t.querySelector('[data-s="Energia"]'), ok = () => { for (const b of t.querySelectorAll('.gb')) for (const id of b.getAttribute('aria-controls').split(' ')) assertEq(b.getAttribute('aria-expanded') === 'true' && !(b.dataset.s && !positionsUi.groups.has(EQUITY_GROUP)), !document.getElementById(id).hidden, id); };
+        ok(); btn().focus(); btn().click(); ok(); assertEq(btn().getAttribute('aria-expanded'), 'true'); assertEq(document.activeElement, btn(), 'fokus'); t.querySelector('[data-g]').click(); ok(); assert(btn().closest('tbody').hidden, 'grupa zwinięta'); assertEq(btn().tagName, 'BUTTON');
+    }));
+    test('„Zamknij” wypełnia szufladę wolną pozycją i niczego nie sprzedaje; zastaw i startup nieaktywne z powodem', world((host, t) => {
+        displayPortfolio(); const close = s => t.querySelector(`[data-close="${s}"]`);
+        assert(close('POC').disabled && /zastaw w lombardzie: 7 szt\./.test(close('POC').closest('tr').textContent), 'zastaw'); assert(close('STX').disabled && /startup/.test(close('STX').closest('tr').textContent), 'startup');
+        assert(/zablokowane: 4 szt\./.test(close('POB').closest('tr').textContent)); close('POB').click(); assertEq(document.getElementById('dqty-POB')?.value, '6', 'wolne akcje'); close('POA').click(); assertEq(document.getElementById('dqty-POA')?.value, '100'); assertEq(playerPortfolio.POA.shares, 100, 'bez sprzedaży'); assert(!document.getElementById('dqty-POB'), 'jedna szuflada');
+        closeOpenStockDrawer(); ownedOnlyFilter = false; setSectorFilter({ sector: 'Budowlany' }); assert(!document.querySelector('#stock-table-body tr[data-symbol="POA"]'), 'odfiltrowana'); try { close('POA').click(); assertEq(document.getElementById('dqty-POA')?.value, '100', 'mimo filtra'); } finally { setSectorFilter({ sector: 'all' }); }
+    }));
+});
+
+group('0.19.1c Z3 Stop loss i take profit', () => {
+    const world = fn => () => {
+        const host = document.body.appendChild(document.createElement('div')), keep = [playerPortfolio, activeTradingAccount, pushNotification, positionsUi.order, positionsUi.sectors, skills.etfExpert.unlockedLevel], mails = [];
+        try {
+            const a = makeCompany('SLA', { sector: ['Energia'] }); resetWorld([a]); ensureAllStockSegments(); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+            a.price = 100; a.isTradeLocked = false; activeTradingAccount = 'fund'; playerPortfolio = { SLA: { shares: 50, avgPrice: 90, assetType: 'stock' } }; playerWallet.portfolio = {}; a.sharesHeld = 50; positionsUi.draft = {}; heldOrderNotices.clear(); positionsUi.order = null; positionsUi.sectors = new Set(['Energia']);
+            pushNotification = t => mails.push(t); host.innerHTML = '<table id="my-stocks-list"><thead></thead></table><table><tbody id="stock-table-body"></tbody></table><span id="mkpi-active"></span>';
+            fn(a, playerPortfolio.SLA, mails, host);
+        } finally { closeOpenStockDrawer(); host.remove(); [playerPortfolio, activeTradingAccount, pushNotification, positionsUi.order, positionsUi.sectors, skills.etfExpert.unlockedLevel] = keep; }
+    };
+    test('zły kierunek progu nie zapisuje zlecenia; wykonanie po bieżącym kursie powyżej i poniżej progu; sprzedaż całości znosi zlecenie', world((a, h, mails) => {
+        assertEq(setHoldingOrder('fund', 'SLA', 'sl', 105).reason, `Powyżej kursu ${formatNumberPl(100, 2)}`); assertEq(setHoldingOrder('fund', 'SLA', 'tp', 95).ok, false); assert(!h.sl && !h.tp); assert(setHoldingOrder('fund', 'SLA', 'sl', 80).ok && setHoldingOrder('fund', 'SLA', 'tp', 120).ok);
+        processHoldingOrders(); assertEq(playerPortfolio.SLA.shares, 50, 'w widełkach nic'); a.price = 121; const cash = playerCash, expected = 121 * 50 * (1 - getTradeSlippage(a, 50) / 2); processHoldingOrders(); assert(!playerPortfolio.SLA, 'take profit'); assert(playerCash > cash && playerCash <= cash + expected * 1.02, 'po bieżącym kursie'); assert(/^Take profit: .*50 szt\. po/.test(mails[0]), mails[0]);
+        playerPortfolio.SLA = { shares: 10, avgPrice: 100, assetType: 'stock' }; a.sharesHeld += 10; a.price = 50; processHoldingOrders(); assertEq(playerPortfolio.SLA.shares, 10, 'nowa pozycja bez starego zlecenia');
+    }));
+    test('luka: stop loss po kursie gorszym niż próg, z progiem w powiadomieniu', world((a, h, mails) => { h.sl = 80; a.price = 60; processHoldingOrders(); assert(!playerPortfolio.SLA); assert(/^Stop loss po luce: /.test(mails[0]) && mails[0].includes(formatZl(80, 2)) && mails[0].includes(formatZl(60, 2)), mails[0]); }));
+    test('zastaw i wstrzymany handel: zlecenie czeka, jedno powiadomienie; wolne akcje sprzedane', world((a, h, mails) => {
+        h.sl = 80; a.price = 70; a.isTradeLocked = true; processHoldingOrders(); processHoldingOrders(); assertEq(h.shares, 50); assertEq(mails.length, 1); assert(/wstrzymany: .*handel wstrzymany/.test(mails[0]), mails[0]); a.isTradeLocked = false; h.lockedShares = 50; processHoldingOrders(); assert(/zastaw/.test(mails[1]), mails[1]); assertEq(h.shares, 50); h.lockedShares = 20; processHoldingOrders(); assertEq(playerPortfolio.SLA.shares, 20, 'zastaw zostaje');
+    }));
+    test('split dzieli próg razem z kursem; zapis i wczytanie zachowują zlecenia', world((a, h) => { h.sl = 80; h.tp = 120; executeSplit(a, { kind: 'split', ratio: 5 }); assertNear(h.sl, 16, 'sl', 1e-9); assertNear(h.tp, 24, 'tp', 1e-9); assertEq(h.shares, 250); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); applySaveSnapshot(snap); assertNear(playerPortfolio.SLA.sl, 16, 'po wczytaniu', 1e-9); assertNear(playerPortfolio.SLA.tp, 24, 'po wczytaniu', 1e-9); }));
+    test('ETF i konto prywatne; indeks i startup bez zleceń', world((a) => {
+        playerPortfolio = { GIG: { shares: 1, avgPrice: 1, assetType: 'index' } }; assertEq(setHoldingOrder('fund', 'GIG', 'sl', 0.5).ok, false); playerWallet.portfolio = { SLA: { shares: 5, avgPrice: 90, assetType: 'stock', sl: 80 } }; a.price = 79; const c = playerWallet.cash; processHoldingOrders(); assert(!playerWallet.portfolio.SLA && playerWallet.cash > c, 'konto prywatne'); assertEq(activeTradingAccount, 'fund');
+        const etf = etfs[0]; if (etf) { skills.etfExpert.unlockedLevel = 1; playerPortfolio = { [etf.symbol]: { shares: 2, avgPrice: etf.price, assetType: 'etf', tp: etf.price * 0.9 } }; etf.units += 2; processHoldingOrders(); assert(!playerPortfolio[etf.symbol], 'ETF'); }
+    }));
+    test('pola: zły próg daje aria-invalid, zmiana jednostki nie zmienia progu, znaczniki słowem, szuflada ma te same pola; bez emoji', world((a, h, mails, host) => {
+        displayPortfolio(); const t = document.getElementById('my-stocks-list'); t.querySelector('[data-o]').click(); const q = s => t.querySelector(s), type = (sel, v) => { q(sel).value = v; q(sel).dispatchEvent(new Event('input', { bubbles: true })); };
+        type('#p-sl-SLA', '105'); q('#p-sl-SLA-b').click(); assertEq(q('#p-sl-SLA').getAttribute('aria-invalid'), 'true'); assert(!h.sl && /Powyżej kursu/.test(q('#p-sl-SLA-s').textContent)); type('#p-sl-SLA', '81,00'); q('#p-sl-SLA-b').click(); assertEq(h.sl, 81); assert(/czeka · −10,0%/.test(q('#p-sl-SLA-s').textContent), q('#p-sl-SLA-s').textContent); assert(/Stop loss 81,00: czeka/.test(q('.ord').textContent));
+        q('[data-kind="sl"] [data-unit="%"]').click(); assertEq(h.sl, 81); assert(/-10,00|−10,00/.test(q('#p-sl-SLA').value), q('#p-sl-SLA').value); assertEq(q('[data-kind="sl"] [data-unit="%"]').getAttribute('aria-pressed'), 'true'); assertEq(document.activeElement, q('[data-kind="sl"] [data-unit="%"]'), 'fokus');
+        toggleStockDrawer('SLA'); const d = document.getElementById('dorders-SLA') || (displayStocks({}), renderStockDrawer('SLA'), document.getElementById('dorders-SLA')); assertEq(d.querySelectorAll('.sltp input').length, 2, 'szuflada'); assert(!/\p{Extended_Pictographic}/u.test(t.textContent + d.textContent)); q('#p-sl-SLA-b').click(); assert(!h.sl, 'Usuń'); assert(!q('.ord'));
+    }));
+});
+
+group('0.19.1c Z5 Giełdy wspólne', () => {
+    const world = fn => () => { const q = macro.quarter; resetWorld([makeCompany('AAA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); resetCountriesState(); initFxState(); resetForeignBots(); macro.quarter = 30; try { fn(); } finally { macro.quarter = q; resetCountriesState(); initFxState(); resetForeignBots(); } };
+    const named = x => SHARED_EXCHANGE_NAMES.regions.flatMap(r => r.cores).concat(SHARED_EXCHANGE_NAMES.community).some(c => x.startsWith(c));
+    test('h2: przy giełdzie międzynarodowej albo wspólnocie nikt nie przejmie naszej; bez nich przejęcie możliwe', world(() => {
+        const kinds = () => { const s = new Set(); withSeededRandom(5, () => { for (let i = 0; i < 400; i++) s.add(pickLinkKind()); }); return s; };
+        assert(kinds().has('taken'), 'bez giełd wspólnych'); exchangeLinks.intl = { members: ['PL'], startedQ: 1, name: 'X', short: 'X' }; assert(!kinds().has('taken') && kinds().has('merged') && kinds().has('intl')); exchangeLinks.intl = null; exchangeLinks.community = true; assert(!kinds().has('taken'));
+    }));
+    test('tekst przejęcia bez „wariant B”, kraju i liczby kwartałów', world(() => {
+        const e = runLinkEvent('taken', 'FR'); assert(/^Giełda Bourse de Paris \(CAC\) przejmuje naszą i dołącza ją na swoich warunkach: wyższe opłaty za notowanie, kurs GPW spada o ok\. \d+%\.$/.test(e.text), e.text);
+        const html = renderLinksCard(); assert(!/wariant B|Kurs operatora|Prowizje łącznie/i.test(html) && /Giełda Bourse de Paris \(CAC\) przejęła naszą\./.test(html), html);
+    }));
+    test('nazwa: z regionu, bez powtórzeń, stała po dołączeniu kraju i po wczytaniu; kwartał połączenia zapisany', world(() => {
+        for (let i = 0; i < 40; i++) { const n = createSharedExchangeName(['JP', 'DE']); assert(SHARED_EXCHANGE_NAMES.regions[0].cores.some(c => n.name.startsWith(c)) && /^[A-ZĄĆĘŁŃÓŚŹŻ]{4}$/.test(n.short), n.name); }
+        stocks[0].name = 'Konkordia Bourse'; const blocked = new Set(Array.from({ length: 200 }, () => createSharedExchangeName([], true).name)); assert(!blocked.has('Konkordia Bourse') && blocked.size > 1);
+        runLinkEvent('intl', 'DE'); const { name, short } = exchangeLinks.intl; assert(named(name), name); const e2 = Object.keys(COUNTRY_DEFS).find(id => !isCountryLinked(id)); macro.quarter = 34; linkCountry(e2, 'intl'); exchangeLinks.intl.members.push(e2); assertEq(exchangeLinks.intl.name, name); assertEq(countryState[e2].linkQ, 34); assertEq(countryState.DE.linkQ, 30);
+        joinCountry('CZ'); joinCountry('SE'); joinCountry('FR'); checkEuropeanCommunity(); assert(exchangeLinks.communityName && exchangeLinks.communityName !== name && exchangeLinks.communityShort !== short);
+        const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())), cn = exchangeLinks.communityName; applyCountriesSnapshot(snap); assertEq(exchangeLinks.intl.name, name); assertEq(exchangeLinks.communityName, cn); assertEq(countryState[e2].linkQ, 34);
+    }));
+    test('giełda międzynarodowa: każdy kraj raz, lista członków = kraje podpięte', world(() => {
+        for (let i = 0; i < 30; i++) { resetCountriesState(); initFxState(); resetForeignBots(); const e = runLinkEvent('intl', 'DE'); assertEq(new Set(e.members).size, e.members.length, e.members.join()); assertEq([...e.members].sort().join(), getLinkedCountries().sort().join()); }
+        const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())); snap.links.intl.members = ['PL', 'DE', 'DE']; applyCountriesSnapshot(snap); assertEq(exchangeLinks.intl.members.filter(m => m !== 'PL').sort().join(), getLinkedCountries().sort().join(), 'naprawa starego zapisu');
+    }));
+    test('stary zapis z giełdą międzynarodową dostaje nazwę raz i kwartały połączeń', world(() => {
+        runLinkEvent('intl', 'DE'); const snap = JSON.parse(JSON.stringify(getCountriesSnapshot())); delete snap.links.intl.name; delete snap.links.intl.short; snap.links.community = true; delete snap.links.communityName; for (const s of Object.values(snap.state)) delete s.linkQ;
+        applyCountriesSnapshot(snap); const n = exchangeLinks.intl.name; assert(named(n) && named(exchangeLinks.communityName), n); assertEq(countryState.DE.linkQ, 30); applyCountriesSnapshot(JSON.parse(JSON.stringify(getCountriesSnapshot()))); assertEq(exchangeLinks.intl.name, n, 'nie losuje drugi raz');
+    }));
+    test('62: grafika, nagłówek i okno mają tę samą nazwę; aria-label wymienia członków; tabela ma wiersz na kraj; karta tylko przy giełdzie wspólnej; bez emoji', world(() => {
+        const host = document.createElement('div'); host.innerHTML = renderSharedExchangeCards() + renderLinksCard(); assert(!host.querySelector('.ux') && /brak połączeń/.test(host.textContent)); const e = runLinkEvent('intl', 'DE'); joinCountry('CZ'); linkCountry('CH', 'merged');
+        host.innerHTML = renderSharedExchangeCards() + renderLinksCard(); const name = exchangeLinks.intl.name; assert(host.querySelector('.ux h3').textContent.startsWith(name)); assert([...host.querySelectorAll('.ux svg text')].some(t => t.textContent === name)); const label = host.querySelector('.ux svg').getAttribute('aria-label'); for (const m of exchangeLinks.intl.members) assert(label.includes(getExchangeCity(m)[0]), label);
+        assertEq(host.querySelectorAll('.lk tbody tr').length, getLinkedCountries().length); for (const tr of host.querySelectorAll('.lk tbody tr')) assert(tr.cells[1].textContent.trim() && tr.cells[2].textContent.trim()); assert(host.querySelector('.lk').textContent.includes(name)); assert(e.text.startsWith(`Powstaje ${name}`)); for (const i of host.querySelectorAll('.live > i')) assert(i.parentElement.textContent.trim(), 'słowo obok kropki'); assert(!/\p{Extended_Pictographic}/u.test(host.textContent));
+    }));
+});
+
+group('0.19.1c Z6 Zakładki Państwa', () => {
+    const E = /\p{Extended_Pictographic}/u;
+    const world = fn => () => { const keep = JSON.stringify([society, macro, oversight]), host = document.body.appendChild(document.createElement('div')), tab = stateTab; try { resetWorld([makeCompany('AAA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); society = createSocietyState(); society.infra = initInfraState(); ensureMinistries(); ensurePublicIndices(); fn(host); } finally { [society, macro, oversight] = JSON.parse(keep); stateTab = tab; host.remove(); syncParties(); } };
+    test('szyna: bez Makro i Działań państwa, z Projektami specjalnymi i Historią działań; stare „macro” prowadzi do Kraju', world(() => {
+        const tabs = STATE_TAB_GROUPS.flatMap(g => g.tabs); assert(!tabs.some(([id, n]) => id === 'macro' || n === 'Makro' || n === 'Działania państwa')); assert(tabs.some(([, n]) => n === 'Projekty specjalne') && tabs.some(([, n]) => n === 'Historia działań')); switchStateTab('macro'); assertEq(stateTab, 'country');
+        assert(!/infl|stop/i.test(getStateHeadline()), getStateHeadline()); assert(/Rządzi/.test(getStateHeadline()));
+    }));
+    test('Więcej informacji: 9 wierszy z wartością i zdaniem, zwinięte, przycisk zmienia aria-expanded; w Kraju nie ma tych kart, w Banku są posiedzenia', world(host => {
+        countryInfoOpen = false; host.innerHTML = renderCountryPanel(); const rows = [...host.querySelectorAll('#country-info tbody tr')]; assertEq(rows.length, 9); for (const r of rows) assert(r.cells[1].textContent.trim() && /\.$/.test(r.cells[2].textContent), r.textContent);
+        assert(host.querySelector('#country-info').hidden); host.querySelector('#country-info-btn').click(); assert(!host.querySelector('#country-info').hidden); assertEq(host.querySelector('#country-info-btn').getAttribute('aria-expanded'), 'true'); countryInfoOpen = false;
+        assert(!E.test(host.querySelector('.more').textContent)); host.querySelector('.more').remove(); assert(!/Indeks popytu|Migracja|Niedobór specjalistów|Bezrobocie|bezrobocie/.test(host.textContent), 'główny widok'); assert(/Posiedzenia Banku Centralnego/.test(renderCentralBankMeetings()) && /Stopa referencyjna/.test(renderCentralBankMeetings()));
+    }));
+    test('Nadzór bez mafii poza opisem policji i bez „Ostatnich wykryć”; ikony SVG w instytucjach', world(host => {
+        ensureOversight(); host.innerHTML = renderOversightPanel(); const police = 'Ściga korupcję i mafię. Co jakiś czas prowadzi śledztwa, rekwiruje nielegalne aktywa i walczy z szarą strefą. Oby sama nie stała się skorumpowana.'; assert(host.textContent.includes(police), 'opis'); assert(!/mafi/i.test(host.textContent.replace(police, '')), 'bez mafii'); assert(!/Ostatnie wykrycia/.test(host.textContent)); assert(/Wojny PR/.test(host.textContent)); assertEq(host.querySelectorAll('.bank-grid .bank-card-icon svg').length >= 3, true);
+    }));
+    test('Historia działań i Projekty specjalne: wpis z datą, projekty rysują się w Państwie', world(host => {
+        host.innerHTML = '<div id="state-projects"></div>'; renderCitySpecialProjects(); assert(host.firstChild.textContent.length > 20, 'projekty'); eventLog = []; logSociety('Test działania'); assertEq(eventLog[0].q, macro.quarter);
+    }));
+});
+
+group('0.19.1c Z8 Bez Włoskiej Giełdy (zapis v29)', () => {
+    test('rynek, wymogi i hasło zniknęły; operator EURONEXT ma zmyśloną nazwę', () => {
+        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assertEq(SUPPORTED_SAVE_VERSIONS.join(), '29');
+    });
+    test('migracja v28: spółka PRV z wymogami NH przechodzi na NH, słaba wychodzi z giełdy, fundusz i bot dostają kurs, bez duchów', () => {
+        const [good, weak] = world156(3, 1_000_000); for (const s of [good, weak]) { s.quarterlyEarnings = 20_000; s.market = 'PRV'; s.marketSinceQ = 3; } weak.price = 1; weak.cash = 1e6; weak.sharesHeld = 300; governmentTreasury = 1e6;
+        playerPortfolio = { [weak.symbol]: { shares: 200, avgPrice: 5, assetType: 'stock' } }; aiCompetitors[0].portfolio[weak.symbol] = { shares: 100, avgPrice: 5 }; playerCash = 1000;
+        const raw = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 }))); raw.version = 28; raw.marketOperators = { ...(raw.marketOperators || {}), PRV: { id: 'PRV', status: 'active' } };
+        const report = applySaveSnapshot(raw); assert(report.ok, (report.errors || []).join()); assertEq(getStockMarket(stocks.find(s => s.symbol === good.symbol)), 'NH'); assert(!stocks.some(s => s.symbol === weak.symbol), 'poza giełdą'); assertNear(playerCash, 1000 + 200 * 1, 'rozliczenie po kursie', 1e-6); assert(!playerPortfolio[weak.symbol] && !aiCompetitors[0].portfolio[weak.symbol], 'bez duchów'); assert(!marketOperators?.PRV); assert(report.warnings.some(w => /Włoska Giełda/.test(w)), report.warnings.join()); assertEq(checkWorldInvariants().length, 0, checkWorldInvariants().join('; ')); assert(governmentTreasury >= 0);
+        const again = applySaveSnapshot(JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })))); assert(again.ok && !again.warnings.some(w => /Włoska Giełda/.test(w)), 'raz');
+    });
+});
+
+group('0.19.1c Z9 Przejrzystość prezesów', () => {
+    const world = fn => () => { const keep = [skills.financialAnalyst.unlockedLevel]; try { const a = makeCompany('CEA'), b = makeCompany('CEB'); resetWorld([a, b]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); for (const s of [a, b]) { s.price = 100; s.ceo = { name: 'P', age: 50, traits: [] }; initializeFundamentals(s, true); s.balanceSheet = { assets: 1e6, liabilities: 1e5, retainedEarnings: 0 }; } fn(a, b, id => { a.ceo.traits = [{ id, name: ceoTraits[id].name, rarity: 'common' }]; }); } finally { [skills.financialAnalyst.unlockedLevel] = keep; } };
+    test('trzy cechy w puli, wykluczają się; siła reakcji 0,8 / 1 / 1,2, średni efekt zero przy symetrycznych niespodziankach, zyski bez zmian', world((a, b, set) => {
+        for (const id of Object.keys(CEO_DISCLOSURE)) { assert(ceoTraits[id]?.description && ceoTraits[id].rarity === 'common', id); for (const other of Object.keys(CEO_DISCLOSURE)) if (other !== id) assert(ceoTraitConflicts(id, [{ id: other }]), `${id} i ${other}`); }
+        const orig = applyPriceEffect, seen = []; applyPriceEffect = (s, m) => seen.push(m); try { for (const [id, k] of [['jawny', 0.8], ['oszczedny_w_slowach', 1], ['propagandysta', 1.2]]) { set(id); seen.length = 0; for (const s of [0.6, -0.6]) reactToEarningsSurprise(a, s, 1000); assertNear(seen[0], 0.072 * k, id, 1e-9); assertNear(seen[0] + seen[1], 0, 'średnia zero', 1e-9); } } finally { applyPriceEffect = orig; }
+        const net = id => { const c = JSON.parse(JSON.stringify(a)); c.ceo.traits = [{ id }]; let r; withSeededRandom(7, () => { r = computeQuarterResults(c).netIncome; }); return r; }; assertNear(net('propagandysta'), net('jawny'), 'zysk', 1e-6);
+    }));
+    test('karta spółki: oszczędny ukrywa ESG i bilans, jawny publikuje ocenę, propagandysta zawyża prognozę', world((a, b, set) => {
+        const f = a.fundamentals; Object.assign(f, { revenueTtm: 1000, netIncomeTtm: 100, expectedEps: 10 }); a.esgRating = { grade: 'A', e: 80, s: 80, g: 80, q: macro.quarter, until: macro.quarter + 8, auditor: AUDITORS[0].id };
+        set('oszczedny_w_slowach'); let html = renderCompanyCardFinance(a, f); assert(/Przychody/.test(html) && /Zysk netto/.test(html) && !/Aktywa|EBITDA|Zobowiązania/.test(html), 'tylko przychód i zysk'); assert(/nie publikuje oceny ESG/.test(renderEsgBlock(a)) && renderEsgRowBadge(a) === '' && renderEsgShortcut(a) === '', 'ESG ukryte');
+        a.esgRating = null; set('jawny'); html = renderEsgBlock(a); assert(/ocena własna spółki/.test(html), 'jawny'); a.ceo.traits = []; assert(!/ocena własna|nie publikuje oceny/.test(renderEsgBlock(a)), 'bez cechy');
+        skills.financialAnalyst.unlockedLevel = 3; const line = id => { if (id) set(id); else a.ceo.traits = []; return renderValuationSection(a, f); }; assert(line(null).includes(formatZl(10)) && /± 10%/.test(line(null))); assert(line('propagandysta').includes(formatZl(11.5))); assert(/± 5%/.test(line('jawny'))); for (const t of [renderEsgBlock(a), line('jawny')]) assert(!/\p{Extended_Pictographic}/u.test(t));
+    }));
+});
+
+group('0.19.1c Z10 Nowa aktualizacja, nowy zapis', () => {
+    test('v29 się wczytuje; v28 pokazuje komunikat, nie zmienia stanu ani localStorage, blokuje zapis i start gry', () => {
+        resetWorld([makeCompany('NSA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())), keep = [preloadedSaveCandidates, oldSaveBlocked, saveDisabledUntilReload, isGamePaused], ls = JSON.stringify({ ...localStorage }), stocksBefore = JSON.stringify(stocks.map(s => [s.symbol, s.price]));
+        try {
+            assertEq(snap.version, SAVE_FORMAT_VERSION); assertEq(SUPPORTED_SAVE_VERSIONS.join(), String(SAVE_FORMAT_VERSION));
+            preloadedSaveCandidates = [{ source: 'test', snapshot: snap }]; assertEq(restoreSavedGame(), true, 'v29'); assert(!oldSaveBlocked);
+            const old = { ...JSON.parse(JSON.stringify(snap)), version: 28 }; old.stocks[0].price = 1; preloadedSaveCandidates = [{ source: 'test', snapshot: old }];
+            assertEq(restoreSavedGame(), 'old', 'v28'); assert(oldSaveBlocked && saveDisabledUntilReload, 'blokada'); assertEq(JSON.stringify(stocks.map(s => [s.symbol, s.price])), stocksBefore, 'stan bez zmian'); assertEq(saveGameState(), false, 'bez zapisu'); assertEq(JSON.stringify({ ...localStorage }), ls, 'localStorage bez zmian');
+            isGamePaused = true; togglePauseGame(); assert(isGamePaused, 'gra nie startuje'); assert(/Niezgodna wersja zapisu \(28\)/.test(applySaveSnapshot(old).errors.join()), 'import v28 odrzucony');
+            const el = showOldSaveNotice(); assertEq(el.querySelector('strong').textContent, 'Uwaga! grasz na starej wersji, zrestartuj grę aby kontynuować'); assert(el.querySelector('svg') && !/\p{Extended_Pictographic}/u.test(el.textContent) && !el.querySelector('[role=dialog]') && /Nowa gra/.test(el.querySelector('button').textContent)); el.remove();
+        } finally { [preloadedSaveCandidates, oldSaveBlocked, saveDisabledUntilReload, isGamePaused] = keep; }
+    });
+});

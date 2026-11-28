@@ -130,7 +130,7 @@ function renderMarketsTab() {
             <td class="text-right"><input type="number" min="1" step="1" value="100" id="mkt-qty-${i.id}" aria-label="Liczba akcji ${escapeHtml(i.name)}" style="width:5.5em" ${free <= 0 ? 'disabled' : ''}>
                 <button class="btn-primary btn-sm" onclick="marketsUiTrade('${i.id}','buy')" ${access && free > 0 ? '' : 'disabled'}>Kup</button> <button class="btn-ghost btn-sm" onclick="marketsUiTrade('${i.id}','sell')" ${held > 0 ? '' : 'disabled'}>Sprzedaj</button></td></tr>`;
     }).join('');
-    return `${typeof renderMarketClockCard === 'function' ? renderMarketClockCard() : ''}${renderLinksCard()}<div class="tab-buttons" role="group" aria-label="Rynki zagraniczne">${tabs}</div>
+    return `${typeof renderMarketClockCard === 'function' ? renderMarketClockCard() : ''}${renderSharedExchangeCards()}${renderLinksCard()}<div class="tab-buttons" role="group" aria-label="Rynki zagraniczne">${tabs}</div>
         ${renderCountryCard(id)}
         ${id === 'CH' ? renderHiddenCashCard() : ''}
         ${access ? '' : `<p class="text-sm" role="status">Brak biletu na ten rynek — kupowanie jest zablokowane (sprzedaż posiadanych akcji działa). Bilet kupisz w Internecie, na stronie Ferie i wakacje (${formatZl(getTicketPrice(id), 0)}).</p>`}
@@ -199,27 +199,37 @@ function marketsUiTrade(id, side) {
 // 0.16.3 G12/G16: połączone giełdy — okno wydarzenia (z pauzą) i karta stanu połączeń (dane: exchange_links.js)
 // =================================================================================
 
-const LINK_KIND_LABELS = { home: 'giełda macierzysta (kraj startowy)', merged: 'przejęta przez naszą giełdę', intl: 'giełda międzynarodowa', taken: 'przejęła naszą giełdę (wariant B)' };
+const LINK_KINDS = { home: ['rynek', 'giełda macierzysta'], merged: ['akcjonariat', 'przejęta przez naszą giełdę'], intl: ['kraj', 'giełda międzynarodowa'], taken: ['alert', 'przejęła naszą giełdę'] };
 
-/** Karta stanu: połączone kraje, giełda międzynarodowa, wspólnota europejska, szansa kolejnego wydarzenia słowami. */
+/** 0.19.1c Z5 (makieta 62): grafika giełdy wspólnej: w środku nazwa, dookoła najwyżej 5 giełd ([miasto, waluta]), reszta jako „+N”. */
+function renderExchangeArt(title, members) {
+    const W = 520, cx = W / 2, cy = 140, shown = members.slice(0, 5), rest = members.length - shown.length;
+    const P = { 0: [], 1: [[110, 206]], 2: [[90, 170], [430, 170]], 3: [[90, 130], [430, 130], [260, 240]], 4: [[84, 96], [436, 96], [110, 236], [410, 236]], 5: [[84, 96], [436, 96], [96, 220], [424, 220], [260, 240]] }[shown.length];
+    const bld = (x, y, w, h, hub) => { const cols = hub ? 4 : 3, g = w / (cols + 1); return `<path class="bd${hub ? ' hub' : ''}" d="M${x - w / 2 - 4} ${y - h} L${x} ${y - h - (hub ? 20 : 12)} L${x + w / 2 + 4} ${y - h} Z M${x - w / 2} ${y - h} H${x + w / 2} V${y} H${x - w / 2} Z"/>${Array.from({ length: cols }, (_, i) => `<path class="wi" d="M${x - w / 2 + g * (i + 1)} ${y - h + 6} V${y - 6}"/>`).join('')}`; };
+    return `<svg viewBox="0 0 ${W} 300" role="img" aria-label="${escapeHtml(`${title} łączy giełdy: ${members.map(m => m[0]).join(', ')}`)}">${P.map(([x, y]) => x === cx ? `<path class="ln hub" d="M${x} ${cy + 42} V${y - 38}"/>` : `<path class="ln hub" d="M${cx} ${cy - 10} Q${(cx + x) / 2} ${Math.min(cy, y) - 34} ${x} ${y - 14}"/><circle class="dot" cx="${(cx + x) / 2}" cy="${(Math.min(cy, y) - 34 + (cy - 10 + y - 14) / 2) / 2 + 2}" r="3"/>`).join('')}
+        <path class="ln" d="M30 278 H490"/>${bld(cx, cy + 16, 92, 46, true)}<text x="${cx}" y="${cy + 34}">${escapeHtml(title)}</text>
+        ${P.map(([x, y], i) => `${bld(x, y, 48, 26)}<text x="${x}" y="${y + 15}">${escapeHtml(shown[i][0])}</text><text class="sub" x="${x}" y="${y + 29}">${shown[i][1]}</text>`).join('')}${rest > 0 ? `<text class="sub" x="478" y="294">+${rest}</text>` : ''}</svg>`;
+}
+const getExchangeCity = id => [COUNTRY_DEFS[id]?.city || (id === 'PL' ? 'Warszawa' : COUNTRY_DEFS[id]?.name || id), COUNTRY_DEFS[id]?.currency || BASE_CURRENCY_BY_COUNTRY[id] || 'PLN'];
+/** Karty zjednoczonych giełd (międzynarodowa i wspólnota europejska). */
+function renderSharedExchangeCards() {
+    return getSharedExchanges().map(x => `<article class="ux" aria-labelledby="ux-${x.id}"><div class="art">${renderExchangeArt(x.name, x.members.map(getExchangeCity))}</div><div class="tx"><div><h3 id="ux-${x.id}">${escapeHtml(x.name)} <small>${escapeHtml(x.short)}</small></h3><span class="text-muted text-xs">${x.kind}</span></div><span class="live"><i></i>aktywna od ${formatQuarterDate(x.q)}</span>
+        <dl class="kv"><dt>Giełdy</dt><dd>${x.members.length}</dd><dt>Spółki</dt><dd>${formatInt(x.companies)}</dd><dt>Kapitalizacja</dt><dd>${formatZl(x.cap, 0)}</dd><dt>Prowizja</dt><dd>${formatNumberPl(LINK_RULES.domesticCommission * 100, 2)}%</dd></dl></div></article>`).join('');
+}
+/** Połączone rynki: kraj, połączenie, od kiedy. */
 function renderLinksCard() {
-    const linked = getLinkedCountries();
-    const chance = getEffectiveLinkChance();
-    const hint = chance >= 0.16 ? 'wysoka' : chance >= 0.04 ? 'rośnie' : 'niska';
-    const rows = linked.map(id => `<li><strong>${escapeHtml(COUNTRY_DEFS[id].name)}</strong> — ${LINK_KIND_LABELS[countryState[id].link]}; bez biletu, prowizja ${formatNumberPl(LINK_RULES.domesticCommission * 100, 2)}%</li>`).join('');
-    const intl = exchangeLinks.intl ? `<p class="text-sm">Giełda międzynarodowa: ${['PL', ...exchangeLinks.intl.members.filter(m => m !== 'PL')].map(m => escapeHtml(m === 'PL' ? 'Polska' : COUNTRY_DEFS[m]?.name || m)).join(', ')}.</p>` : '';
-    const taken = exchangeLinks.takenBy ? `<p class="alert alert--warn">${uiIcon('alert', 16)}<span>Wariant B: nasza giełda należy do ${escapeHtml(COUNTRY_DEFS[exchangeLinks.takenBy].name)} — opłaty za notowanie na ${getMarketLabel('GPW')} ×${formatNumberPl(LINK_RULES.listingFeeMult, 1)}.</span></p>` : '';
-    const community = isEuropeanCommunity() ? '<p class="text-sm">Wspólnota europejska giełd działa — na rynku gra europejski hazardzista.</p>' : `<p class="text-sm text-muted">Wspólnota europejska powstanie, gdy na giełdzie będą ${LINK_RULES.communityMin} kraje europejskie (teraz ${countEuropeanJoined()}).</p>`;
-    return `<div class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('rynek', 20)}</span><div><h4>Połączone giełdy</h4><span class="bank-card-type">szansa na kolejne połączenie: ${hint}</span></div></header>
-        ${linked.length ? `<ul class="list-plain link-list text-sm">${rows}</ul>` : '<p class="text-sm text-muted">Żadna giełda nie jest jeszcze połączona z naszą. Połączenie (przejęcie, giełda międzynarodowa albo przejęcie nas) zdarza się samo, od drugiego roku gry.</p>'}
-        ${intl}${taken}${community}</div>`;
+    const linked = getLinkedCountries().sort((a, b) => (countryState[a].linkQ ?? 0) - (countryState[b].linkQ ?? 0)), total = Object.keys(COUNTRY_DEFS).length;
+    const kind = id => { const [icon, label] = LINK_KINDS[countryState[id].link] || LINK_KINDS.merged; return `${uiIcon(icon, 14)} ${escapeHtml(countryState[id].link === 'intl' && exchangeLinks.intl?.name || label)}`; };
+    const taken = exchangeLinks.takenBy ? `<p class="alert alert--warn">${uiIcon('alert', 16)}<span>Giełda ${escapeHtml(COUNTRY_DEFS[exchangeLinks.takenBy].operator.name)} przejęła naszą. Opłaty za notowanie ×${formatNumberPl(LINK_RULES.listingFeeMult, 1)}.</span></p>` : '';
+    return `<article class="bank-card links-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('lancuch', 20)}</span><div><h4>Połączone rynki</h4><span class="bank-card-type">${linked.length ? `${linked.length} z ${total} krajów` : 'brak połączeń'}</span></div></header>${taken}
+        ${linked.length ? `<table class="lk"><thead><tr><th scope="col">Kraj</th><th scope="col">Połączenie</th><th scope="col">Od</th></tr></thead><tbody>${linked.map(id => `<tr><th scope="row">${escapeHtml(COUNTRY_DEFS[id].name)}</th><td>${kind(id)}</td><td>${formatQuarterDate(countryState[id].linkQ ?? countryState[id].joinedQ)}</td></tr>`).join('')}</tbody></table>` : ''}</article>`;
 }
 
 /** Wydarzenie połączenia: pauza gry i okno z opisem skutków (reszta: dziennik, pasek, hasło Akademii). */
 function onLinkEvent(entry) {
     const names = entry.members.map(m => COUNTRY_DEFS[m].name).join(', ');
-    const titles = { merged: 'Nasza giełda przejmuje giełdę zagraniczną', intl: 'Powstaje giełda międzynarodowa', taken: 'Obca giełda przejmuje naszą' };
-    if (typeof addMail === 'function') addMail({ sender: 'PULS', subject: `🌍 ${titles[entry.kind]}: ${names}`, body: entry.text, importance: 3 });
+    const titles = { merged: 'Nasza giełda przejmuje giełdę zagraniczną', intl: `Powstaje ${entry.name}`, taken: 'Obca giełda przejmuje naszą' };
+    if (typeof addMail === 'function') addMail({ sender: 'PULS', subject: `${titles[entry.kind]}: ${names}`, body: entry.text, importance: 3 });
     if (typeof document === 'undefined') return;
     let modal = document.getElementById('link-event-modal');
     if (!modal) {
@@ -232,8 +242,9 @@ function onLinkEvent(entry) {
     if (typeof isGamePaused !== 'undefined' && !isGamePaused && typeof togglePauseGame === 'function') togglePauseGame();
     document.getElementById('link-event-title').textContent = titles[entry.kind];
     const effects = entry.kind === 'taken'
-        ? `<li>Opłaty za notowanie na ${getMarketLabel('GPW')} rosną ×${formatNumberPl(LINK_RULES.listingFeeMult, 1)}.</li><li>Kurs ${getMarketLabel('GPW')} spada o ok. ${Math.round(entry.drop * 100)}% w ${LINK_RULES.dropQuarters} kwartały.</li>`
+        ? `<li>Opłaty za notowanie na ${getMarketLabel('GPW')} rosną ×${formatNumberPl(LINK_RULES.listingFeeMult, 1)}.</li><li>Kurs ${getMarketLabel('GPW')} spada o ok. ${Math.round(entry.drop * 100)}%.</li>`
         : '<li>Spółki kraju kupisz bez biletu, z prowizją krajową.</li>';
-    document.getElementById('link-event-body').innerHTML = `<p>${escapeHtml(entry.text)}</p><ul class="text-sm">${effects}</ul><div class="btn-row"><button class="btn-primary" onclick="closeModalFrom(this)">Rozumiem — wznów grę</button></div>`;
+    const home = getStartCountry(), art = entry.kind === 'merged' ? '' : `<div class="ux-art">${renderExchangeArt(entry.name || entry.text, [home, ...entry.members.filter(m => m !== home)].map(getExchangeCity))}</div>`; // 0.19.1c Z5
+    document.getElementById('link-event-body').innerHTML = `${art}<p>${escapeHtml(entry.text)}</p><ul class="text-sm">${effects}</ul><div class="btn-row"><button class="btn-primary" onclick="closeModalFrom(this)">Wznów grę</button></div>`;
     modal.style.display = 'block';
 }

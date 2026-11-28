@@ -1589,6 +1589,22 @@ const PROBE_SOCIETY = `(function () {
             base: Math.round(b.taxBase || 0), rev: Math.round(b.revenue || 0), prog: Math.round(b.programSpending || 0), hm: Math.round(b.healthSpending || 0), sm: Math.round(b.scienceSpending || 0), bal: Math.round(b.balance || 0), gov: Math.round(governmentTreasury), dq: b.deficitQuarters || 0, hl: society.ministries?.health?.level ?? null, sl: society.ministries?.science?.level ?? null, tgt: society.classTarget ? Object.values(society.classTarget).map(r4) : null, spin: society.stats?.uniSpinoffs || 0 });
     };
     const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
+    // 0.19.1c S5: wydatki skarbu na kwartał: dotacje strat, dopłaty kryzysowe, wezwania, zakupy pakietów; największy bot zagraniczny (akcje, gotówka PLN)
+    const X = { sub: 0, cri: 0, ten: 0, pak: 0, en: 0 };
+    { const f = settleEnergySubsidy; settleEnergySubsidy = function () { const r = f.apply(this, arguments); X.en += Number(r) || 0; return r; }; }
+    { const f = computeQuarterResults; computeQuarterResults = function () { const r = f.apply(this, arguments); if (!arguments[0]?.foreignSource && stocks.includes(arguments[0])) X.sub += Number(r?.subsidy) || 0; return r; }; } // tylko krajowe: dotacje zagraniczne wracają do skarbów krajów
+    { const f = crisisSubsidy; crisisSubsidy = function () { const r = f.apply(this, arguments); X.cri += Number(r) || 0; return r; }; }
+    if (typeof payFromMinistry === 'function') { const f = payFromMinistry; payFromMinistry = function () { const r = f.apply(this, arguments); X.ten += Number(r) || 0; return r; }; }
+    { const f = runStateActions; runStateActions = function () { const t = governmentTreasury, r = f.apply(this, arguments); X.pak += Math.max(0, t - governmentTreasury); return r; }; }
+    const W = T.wallet = {}, rp = recordPayment; // 0.19.1c Z1: wpływy konta prywatnego w 2 pierwszych latach
+    recordPayment = function (from, to, amount, purpose) { if (macro.quarter < 8 && to === 'player-wallet' && amount > 0) { const k = String(purpose || '').split(':')[0].slice(0, 30); W[k] = Math.round((W[k] || 0) + Number(amount)); } return rp.apply(this, arguments); };
+    // 0.19.1c Z9: reakcja kursu na raport według przejrzystości prezesa: liczba raportów i suma różnicy wobec reakcji bez cechy; udziały partii i oszustwa
+    const Z9 = T.disc = {};
+    if (typeof getCeoDisclosure === 'function') { const f = reactToEarningsSurprise; let cur = null; const ap = applyPriceEffect; applyPriceEffect = function (sym, m) { if (cur && cur.symbol === sym) { const id = getCeoDisclosureId(cur), k = getCeoDisclosure(cur).react || 1; if (id) { const z = Z9[id] || (Z9[id] = { n: 0, d: 0 }); z.d += m - m / k; } } return ap.apply(this, arguments); }; reactToEarningsSurprise = function (stock) { const id = getCeoDisclosureId(stock); if (id) { (Z9[id] || (Z9[id] = { n: 0, d: 0 })).n++; } cur = stock; try { return f.apply(this, arguments); } finally { cur = null; } }; }
+    const FR = T.fraud = { start: 0, reveal: 0, bankrupt: 0 };
+    { const f = revealFraud; revealFraud = function () { FR.reveal++; return f.apply(this, arguments); }; }
+    const takeX = () => { const last = T.q[T.q.length - 1]; if (last) { Object.assign(last, Object.fromEntries(Object.entries(X).map(([k, v]) => [k, Math.round(v)]))); last.fb = getForeignBots().reduce((m, b) => Math.max(m, Math.round(getForeignSharesValue(b.id))), 0); last.fbc = getForeignBots().reduce((m, b) => Math.min(m, Math.round(b.cash || 0)), 0); } for (const k in X) X[k] = 0; };
+    const sampleS5 = s.sample; s.sample = function () { const r = sampleS5.apply(this, arguments); try { takeX(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); T.stocks = stocks.filter(x => !x.assetType).length; T.foreign = typeof getForeignIssuerList === 'function' ? getForeignIssuerList().length : null; r.soc = T; return r; };
 })();`;
 

@@ -41,7 +41,7 @@ const ENERGY_CONTRACTS = {
 const DEPOSIT_COMMODITIES = ['oil', 'coal', 'gas'];
 // 0.17.2 E3: ustawy. Polityka: bonus wybranego typu. Dostawcy: limit ceny albo dopłata budżetu.
 const ENERGY_POLICY_TYPES = [null, 'coal', 'gas', 'nuclear', 'oze'];
-const ENERGY_LAW_RULES = { policyMargin: 0.005, policyStability: 0.99, mixedCap: 1.15, statePrice: 0.92 };
+const ENERGY_LAW_RULES = { policyMargin: 0.005, policyStability: 0.99, mixedCap: 1.15, statePrice: 0.92, subsidyMax: 0.15 }; // subsidyMax: dopłata do prądu najwyżej 15% kwartalnej bazy podatkowej (0.19.1c S1)
 
 // Projekty państwa: przetargi jak infrastruktura S5, moc trafia do państwowej spółki tego typu.
 Object.assign(INFRA_TYPES, {
@@ -62,13 +62,14 @@ function applyEnergySuppliers(raw) {
     if (level === 0) return raw;
     return level === 1 ? Math.min(raw, ENERGY_LAW_RULES.mixedCap) : Math.min(raw, ENERGY_LAW_RULES.mixedCap) * ENERGY_LAW_RULES.statePrice;
 }
-/** Dopłata budżetu przy cenie poniżej rynkowej: część przychodów producentów prądu. */
+/** Dopłata budżetu przy cenie poniżej rynkowej: część przychodów producentów prądu; w limicie i ze skarbu powyżej zera, niepokryta część wraca do ceny (0.19.1c S1). */
 function settleEnergySubsidy(e, raw) {
     const gap = raw > 0 ? Math.max(0, 1 - e.price / raw) : 0;
     const revenue = stocks.reduce((sum, stock) => sum + (stock.power && !stock.isBankrupt ? getStockRevenue(stock) * (getPowerSegment(stock)?.share || 0) : 0), 0);
-    const amount = Math.round(gap * revenue);
+    const due = Math.round(gap * revenue), amount = takeFromTreasury(Math.min(due, Math.round(Math.max(0, Number(society.budget.taxBase) || 0) * ENERGY_LAW_RULES.subsidyMax)));
     e.subsidy = amount;
-    if (amount > 0) { governmentTreasury -= amount; society.budget.extraSpending = (Number(society.budget.extraSpending) || 0) + amount; }
+    if (due > 0) e.price = +(raw - (raw - e.price) * amount / due).toFixed(4);
+    if (amount > 0) { society.budget.extraSpending = (Number(society.budget.extraSpending) || 0) + amount; }
     return amount;
 }
 

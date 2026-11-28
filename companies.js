@@ -315,7 +315,7 @@ const researchInstituteDescriptions = ["Jesteśmy inkubatorem innowacji. Nie pro
 // --- 2. LOGIKA GENERATORÓW ---
 
 /** country: kraj spółki zagranicznej (pula ogólna bez cech narodowych; cechę narodową dokłada newForeignCeo). Bez kraju: pula ogólna + cechy polskie. */
-const CEO_TRAIT_CONFLICTS = [['etyk', 'ignorant'], ['ekolog', 'konserwatysta']];
+const CEO_TRAIT_CONFLICTS = [['etyk', 'ignorant'], ['ekolog', 'konserwatysta'], ['jawny', 'oszczedny_w_slowach'], ['jawny', 'propagandysta'], ['oszczedny_w_slowach', 'propagandysta']];
 const ceoTraitConflicts = (id, assigned) => CEO_TRAIT_CONFLICTS.some(pair => pair.includes(id) && assigned.some(t => t.id !== id && pair.includes(t.id)));
 function assignCeoTraits(ceo, country = null) {
     // Sprawdzenie, czy baza danych cech jest dostępna
@@ -682,7 +682,15 @@ const MINIMUM_STARTUPS = 3;
 const TARGET_STARTUPS = 5;
 let currentBankIPOOffer = null;
 // cechy prezesów
+// 0.19.1c Z9: przejrzystość prezesa — react: siła reakcji kursu na raport, spread: rozrzut oczekiwań, forecast: zawyżona prognoza. Bez wpływu na zyski.
+const CEO_DISCLOSURE = { jawny: { react: 0.8, spread: 0.05 }, oszczedny_w_slowach: { spread: 0.15, hidden: true }, propagandysta: { react: 1.2, forecast: 1.15 } };
+const getCeoDisclosureId = stock => stock?.ceo?.traits?.find(t => CEO_DISCLOSURE[t.id])?.id || null;
+const getCeoDisclosure = stock => CEO_DISCLOSURE[getCeoDisclosureId(stock)] || {};
+
 const ceoTraits = {
+    jawny: { name: "Jawny", rarity: "common", color: "#a0a0a0", description: "Publikuje ocenę ESG i pełny raport. Mniejszy rozrzut oczekiwań przed wynikami." },
+    oszczedny_w_slowach: { name: "Oszczędny w słowach", rarity: "common", color: "#a0a0a0", description: "Ukrywa ocenę ESG, w raporcie pokazuje tylko przychód i zysk." },
+    propagandysta: { name: "Propagandysta", rarity: "common", color: "#a0a0a0", description: "Zawyża prognozy. Po wynikach kurs reaguje mocniej." },
     // === CECHY POSPOLITE (COMMON) ===
     wyjadacz: {
         name: "Wyjadacz",
@@ -3177,8 +3185,8 @@ function getDelistCandidates() {
 }
 
 /** Wycofanie z wykupem: posiadacze dostają gotówkę po kursie +10%, płaci spółka, resztę skarb państwa. Zwraca wypłaconą kwotę (null = odmowa: skarb nie wystarcza). */
-function delistWithBuyout(stock, reason = null) {
-    const offer = stock.price * (1 + LISTING_DELIST_PREMIUM);
+function delistWithBuyout(stock, reason = null, premium = LISTING_DELIST_PREMIUM) {
+    const offer = stock.price * (1 + premium);
     const cost = getTrackedHeldShares(stock) * offer;
     const fromCompany = Math.min(cost, Math.max(0, Number(stock.cash) || 0));
     const fromTreasury = cost - fromCompany;
@@ -3320,11 +3328,10 @@ function computeQuarterResults(stock) {
     const tax = ebt > 0 ? ebt * (typeof getCompanyIncomeTaxRate === 'function' ? getCompanyIncomeTaxRate(stock) : COMPANY_INCOME_TAX_RATE) : 0;
     let netIncome = ebt - tax;
 
-    // Spółki państwowe: Skarb Państwa pokrywa 70% straty (dotacja).
+    // Spółki państwowe: Skarb Państwa pokrywa do 70% straty (dotacja).
     let subsidy = 0;
     if (stock.isStateOwned && netIncome < 0) {
-        subsidy = -netIncome * 0.7;
-        governmentTreasury -= subsidy;
+        subsidy = takeFromTreasury(-netIncome * 0.7); // 0.19.1c S1: najwyżej tyle, ile jest w skarbie
         netIncome += subsidy;
     }
 
@@ -3657,7 +3664,7 @@ function updateDividendTimers(deltaTime) {
 function resolveQuarterlyBankruptcy(stock) {
     const equity = stock.balanceSheet.assets - stock.balanceSheet.liabilities;
     if ((equity <= 0 || stock.financialHealth <= -5 || isCullCandidate(stock)) && !stock.isBankrupt) {
-         let bankruptcyChance = 0.30 * (typeof getMarketFailureFactor === 'function' ? getMarketFailureFactor(stock) : 1); // 0.15.6: NH i Włoska Giełda — większa szansa upadku
+         let bankruptcyChance = 0.30 * (typeof getMarketFailureFactor === 'function' ? getMarketFailureFactor(stock) : 1); // 0.15.6: NH — większa szansa upadku
          if (typeof isProtectedMarketOperator === 'function' && isProtectedMarketOperator(stock)) {
              // D1 (decyzja 2): ratunek operatora rynku internetowego finansują spółki członkowskie z własnej gotówki,
              // proporcjonalnie do kapitalizacji. Pełny ratunek = brak upadku; niepełny — mniejsza ochrona i słabsza kondycja.
@@ -3737,6 +3744,7 @@ function reactToEarningsSurprise(stock, earningsSurprise, publishedEarnings) {
             magnitude = Math.max(-0.12, Math.min(0.12, surprise * 0.12));
         }
     }
+    magnitude *= getCeoDisclosure(stock).react || 1; // 0.19.1c Z9
 
     stock.lastReport = reportResult;
     if (reportResult !== 'neutral') {
@@ -9680,7 +9688,7 @@ function handleSuccessfulIPO(startup, successMultiplier) {
 
     const totalShares = Math.max(1000, Math.floor(base * successMultiplier * cycleValuationMultiplier / ipoPrice));
     const debutMarket = routing && !startup.operatorStartup ? chooseDebutMarket(ipoPrice * totalShares, startup) : 'GPW';
-    if (!debutMarket) { parkStartupForListing(startup, successMultiplier); return; } // kwalifikuje się na GPW, ale brak miejsca (albo NH i Włoska Giełda pełne)
+    if (!debutMarket) { parkStartupForListing(startup, successMultiplier); return; } // kwalifikuje się na GPW, ale brak miejsca (albo NH pełne)
     purgeSymbolHolders(symbol); // P3: symbol mógł należeć do usuniętej spółki — bez cudzych „duchów” w nowej; 0.17 S0b: dopiero po wyborze rynku, bo czyści też roszczenia botów (ai.portfolio) czekającego startupu
     const investorShares = Math.floor(totalShares * STARTUP_INVESTORS_SHARE * (startup.operatorStartup ? 1 : getStartupTermsFactor())); // D2: gorsze warunki na nasyconym rynku
     let sharesHeld = 0;
@@ -10225,9 +10233,7 @@ function processAccountingQuarterly() {
         if (!stock.hiddenChecked) rollHiddenLiabilities(stock);
         else if (stock.hiddenLiabilities > 0 && Math.random() < HIDDEN_LIABILITY_SPONTANEOUS) revealHiddenLiabilities(stock, 'sprawa sądowa');
     }
-    const isRisky = s => typeof getMarketFraudFactor === 'function' && getMarketFraudFactor(s) > 1; // 0.15.6 E3: Włoska Giełda ma własny limit oszustw (wspólny 5% blokowałby jej ×5)
-    let active = listed.filter(s => s.fraud && !isRisky(s)).length, activeRisky = listed.filter(s => s.fraud && isRisky(s)).length;
-    const riskyCount = listed.filter(isRisky).length;
+    let active = listed.filter(s => s.fraud).length;
     const knf = typeof getInstitutionEffectiveness === 'function' && typeof oversight === 'object' ? getInstitutionEffectiveness(oversight.knf) : 0.3;
 
     for (const stock of listed) {
@@ -10239,12 +10245,11 @@ function processAccountingQuarterly() {
             if (early || quarter >= stock.fraud.correctAt) revealFraud(stock, early ? 'KNF' : 'audytor');
             continue;
         }
-        const risky = isRisky(stock);
-        if (!isFraudEligible(stock) || (risky ? activeRisky >= Math.max(1, Math.floor(riskyCount * 0.8)) : active >= Math.max(1, Math.floor(listed.length * FRAUD_MAX_SHARE)))) continue;
-        let chance = FRAUD_START_CHANCE * (typeof getMarketFraudFactor === 'function' ? getMarketFraudFactor(stock) : 1); // 0.15.6 E3: Włoska Giełda ×5
+        if (!isFraudEligible(stock) || active >= Math.max(1, Math.floor(listed.length * FRAUD_MAX_SHARE))) continue;
+        let chance = FRAUD_START_CHANCE;
         if ((Number(stock.financialHealth) || 0) < 0) chance *= 2;
         if (stock.ceo?.traits?.some(t => ['skorumpowany', 'sklonny_do_korupcji', 'chciwy'].includes(t.id))) chance *= 3;
-        if (Math.random() < chance) { stock.fraud = { start: quarter, correctAt: quarter + getRandomIntInRange(...(typeof getFraudDetectionRange === 'function' ? getFraudDetectionRange(stock) : [3, 7])), total: 0 }; if (risky) activeRisky++; else active++; }
+        if (Math.random() < chance) { stock.fraud = { start: quarter, correctAt: quarter + getRandomIntInRange(3, 7), total: 0 }; active++; }
     }
 
     // Zlecone audyty: wynik po kwartale.
@@ -10258,7 +10263,7 @@ function revealFraud(stock, by) {
     if (!fraud) return;
     const writeOff = Math.min(fraud.total, Math.max(0, Number(stock.balanceSheet?.assets) || 0));
     if (writeOff > 0) adjustBalanceSheet(stock, { assets: -writeOff, retainedEarnings: -writeOff });
-    const drop = 0.2 + Math.min(0.2, writeOff / Math.max(1, getMarketCapValue(stock))) + (typeof getMarketRevealPenalty === 'function' ? getMarketRevealPenalty(stock) : 0);
+    const drop = 0.2 + Math.min(0.2, writeOff / Math.max(1, getMarketCapValue(stock)));
     applyPriceEffect(stock.symbol, -drop, 'negative', 'company');
     if (typeof onCooperationPartnerShock === 'function') onCooperationPartnerShock(stock, drop, 'korekta wyników'); // T5: ryzyko kontrahenta
     stock.financialHealth = Math.max(-5, (Number(stock.financialHealth) || 0) - 1.5);
@@ -10268,7 +10273,7 @@ function revealFraud(stock, by) {
     const text = `🧾 KOREKTA WYNIKÓW: ${stock.name} (${stock.symbol}) zawyżała zyski — odpis ${formatZl(writeOff, 0)}, kurs −${formatNumberPl((drop * 100), 0)}%, zarząd odwołany (wykrył: ${by}).`;
     logEvent(text, 'company'); // pasek newsów (P7); mail tylko gdy gracz ma akcje (routeEventToMail)
     const heldNow = (playerPortfolio[stock.symbol]?.shares || 0) > 0 || (playerWallet?.portfolio?.[stock.symbol]?.shares || 0) > 0;
-    if (heldNow && typeof showBreakingNews === 'function') showBreakingNews(text, false); // 0.14.2 P7: „PILNE” tylko dla spółek gracza
+    if (heldNow && typeof showBreakingNews === 'function') showBreakingNews(text, [stock.symbol], false); // 0.14.2 P7: „PILNE” tylko dla spółek gracza
 
     // Afera audytora: firma, która niedawno dała „czystą” opinię.
     if (stock.audit?.done && stock.audit.clean && stock.audit.missed) {
@@ -10364,11 +10369,18 @@ function finishAudit(stock) {
 // WIDOK: sekcje w zakładce „Finanse” karty spółki
 // ---------------------------------------------------------------------------------
 
+/** 0.19.1c Z7: wpływy operatora giełdy w rachunku jego spółki (łącznie od początku gry). */
+function renderOperatorIncome(stock, money) {
+    const op = Object.values(marketOperators || {}).find(o => o.symbol === stock.symbol);
+    return op ? `<dl class="bank-card-rates"><div><dt>Prowizje od transakcji</dt><dd>${money(op.commissionsTotal || 0)}</dd></div><div><dt>Opłaty za notowanie</dt><dd>${money(op.feesTotal || 0)}</dd></div></dl>` : '';
+}
+
 function renderAccountingSection(stock) {
     const level = getSkillLevel('accountant');
     const history = (stock.fundamentals?.history || []).slice(-8);
     const locked = (need, label) => `<p class="text-xs text-muted mt-2">🔒 ${label} — szkolenie „Księgowy”, poziom ${need}.</p>`;
     const money = v => Number.isFinite(v) ? formatZl(v, 0) : '—';
+    if (getCeoDisclosure(stock).hidden) return ''; // 0.19.1c Z9: prezes pokazuje tylko przychód i zysk
     let html = '';
 
     // 1. Rachunek zysków i strat
@@ -10384,7 +10396,7 @@ function renderAccountingSection(stock) {
                 ${rowOf('− Odsetki', 'interest', 'Koszt długu.')}
                 ${rowOf('− Podatek', 'tax', 'Podatek dochodowy.')}
                 ${rowOf('= Zysk netto', 'netIncome', 'To, co zostaje dla akcjonariuszy.')}
-            </tbody></table></div>${renderLaborCostBar(stock, history)}`;
+            </tbody></table></div>${renderOperatorIncome(stock, money)}${renderLaborCostBar(stock, history)}`;
     } else return locked(1, 'Rachunek zysków i strat, bilans, przepływy, czerwone flagi i audyt');
 
     // 2. Bilans

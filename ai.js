@@ -1496,7 +1496,7 @@ function runStateActions() {
             
             if (potentialTargets.length > 0) {
                 const targetStock = getRandomElement(potentialTargets);
-                const sharesToBuy = Math.floor(targetStock.totalShares * getRandomInRange(0.01, 0.05)); // Kup 1-5%
+                const sharesToBuy = Math.min(Math.floor(targetStock.totalShares * getRandomInRange(0.01, 0.05)), Math.floor(governmentTreasury * 0.25 / targetStock.price)); // Kup 1-5%, najwyżej za 25% skarbu (0.19.1c S1)
                 
                 const availableShares = getAvailableShares(targetStock);
 

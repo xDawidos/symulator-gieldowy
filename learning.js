@@ -13,7 +13,7 @@
 // Stan w playerProfile.academy: { unlocked: { id: kwartał }, quizzes: { id: true } }.
 // =================================================================================
 
-const ACADEMY_QUIZ_REWARD = 60; // PLN do portfela prywatnego za pierwsze zaliczenie quizu
+const ACADEMY_QUIZ_REWARD = 30; // PLN do portfela prywatnego za pierwsze zaliczenie quizu
 const ACADEMY_BASE_ENTRIES = ['kapitalizacja', 'cz', 'nav', 'benchmark', 'fazy_rynku'];
 
 // ---------------------------------------------------------------------------------
@@ -1559,7 +1559,7 @@ function renderScannerWorkforceCells(work) {
 
 const MENTOR_NAME = 'Halina Wróblewska';
 const MENTOR_ACTIVE_TASKS = 3;
-const MENTOR_REWARD = 150; // PLN do portfela prywatnego za zadanie
+const MENTOR_REWARD = 75; // PLN do portfela prywatnego za zadanie
 
 const MENTOR_TRACKS = {
     analyst: { label: 'Certyfikat Analityka', icon: '📐', required: 3, position: 'projectLead' },
@@ -2143,16 +2143,6 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Dlaczego wymogi GPW rosną, gdy spółek jest dużo?', a: ['by ograniczyć zatłoczenie i wpuszczać tylko mocniejsze spółki', 'bo rośnie prowizja', 'bez powodu'], c: 0 }
         ]
     },
-    gieldaPrywatna: {
-        title: 'Włoska Giełda i ryzyko oszustwa', get icon() { return academyIcon('alert'); },
-        text: 'Włoska Giełda ma najłagodniejsze wymogi i najsłabszy nadzór. Dlatego przyciąga spółki, które nie dostałyby się gdzie indziej — także takie, które ukrywają problemy. W grze oszustwa księgowe zdarzają się tam ok. 5 razy częściej niż na GPW i są wykrywane później, a ujawnienie boli mocniej: odpis, spadek kursu i zmiana zarządu. Zasada ostrożności: mała pozycja, dywersyfikacja, audyt przed większym zakupem. Fundusz może mieć na Włoskiej Giełdzie najwyżej 20% swojej wartości.',
-        example: () => { const p = stocks.filter(s => getStockMarket(s) === 'PRV' && !s.isBankrupt); return p.length ? `Na Włoskiej Giełdzie notowanych jest ${p.length} spółek; trwających oszustw: ${p.filter(s => s.fraud).length} (widoczne dopiero po audycie lub ujawnieniu).` : 'Na Włoskiej Giełdzie nie ma jeszcze żadnej spółki — trafiają tu słabe spółki z NewHorizons.'; },
-        quiz: [
-            { q: 'Jak często oszustwa zdarzają się na Włoskiej Giełdzie względem GPW?', a: ['ok. 5 razy częściej', 'tak samo często', 'rzadziej'], c: 0 },
-            { q: 'Jak ograniczyć ryzyko na Włoskiej Giełdzie?', a: ['mała pozycja, dywersyfikacja i audyt', 'jedna duża pozycja', 'kupować na kredyt'], c: 0 },
-            { q: 'Co grozi spółce po ujawnieniu oszustwa?', a: ['odpis, spadek kursu i zmiana zarządu', 'premia od nadzoru', 'nic'], c: 0 }
-        ]
-    },
     antymonopol: {
         title: 'Urząd antymonopolowy', get icon() { return academyIcon('waga'); },
         text: 'Urząd antymonopolowy pilnuje, by żadna firma nie zdominowała rynku. Patrzy na udział spółki w przychodach sektora (gdy szybko rośnie), w przetargach i w kapitalizacji całego rynku. Im wyższy poziom urzędu (rozwijany wydatkami państwa), tym niższe progi interwencji. Najpierw jest kara (kilka procent rocznych przychodów), potem nakaz podziału (wydzielenie segmentu: akcjonariusze dostają akcje nowej spółki, więc wartość się nie traci) albo zakaz przejęć. Urząd może też zablokować fuzję, która dałaby zbyt duży udział w rynku.',
@@ -2217,6 +2207,16 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Co oznacza wyższy wskaźnik Giniego?', a: ['większe nierówności', 'wyższe płace', 'niższe podatki'], c: 0 },
             { q: 'Kto zyskuje przy dużych nierównościach?', a: ['partie protestu', 'partia rządząca', 'banki'], c: 0 },
             { q: 'Co przesuwa cel struktury klas w górę?', a: ['realny dochód na mieszkańca', 'inflacja', 'liczba spółek'], c: 0 }
+        ]
+    },
+    lukaCenowa: {
+        title: 'Stop loss, take profit i luka cenowa', get icon() { return academyIcon('faza-bessa'); },
+        text: 'Stop loss to zlecenie sprzedaży, które czeka na spadek kursu do progu, a take profit czeka na wzrost. Próg to nie gwarancja ceny. Gdy po złej wiadomości kurs od razu spada dużo niżej, zlecenie wykona się po tym niższym kursie: to luka cenowa. Zastaw albo wstrzymany handel wstrzymuje zlecenie. Podział akcji dzieli próg tak samo jak kurs.',
+        example: () => { const h = Object.entries(typeof playerPortfolio === 'object' ? playerPortfolio : {}).find(([, x]) => x?.sl || x?.tp); return h ? `Twoje zlecenie: ${h[0]}, ${h[1].sl ? `stop loss ${formatZl(h[1].sl, 2)}` : `take profit ${formatZl(h[1].tp, 2)}`}.` : 'Próg 80 PLN, a kurs po wynikach skacze od razu na 60 PLN: sprzedaż po 60 PLN.'; },
+        quiz: [
+            { q: 'Stop loss 80 PLN, kurs po złych wynikach od razu 60 PLN. Po ile sprzedasz?', a: ['około 60 PLN', 'dokładnie 80 PLN', 'zlecenie przepada'], c: 0 },
+            { q: 'Na co czeka take profit?', a: ['na wzrost kursu do progu', 'na spadek kursu do progu', 'na dywidendę'], c: 0 },
+            { q: 'Split 5:1, próg 100 PLN. Jaki jest próg po splicie?', a: ['20 PLN', '100 PLN', '500 PLN'], c: 0 }
         ]
     },
     zdrowieNauka: {

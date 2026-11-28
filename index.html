@@ -555,16 +555,16 @@
 
     <!-- Moje Aktywa -->
     <div class="portfolio-section-header" id="portfolio-positions-header">Pozycje funduszu</div>
-    <table class="asset-mini-table">
+    <table class="asset-mini-table pos" id="my-stocks-list">
+      <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>
       <thead>
         <tr>
-          <th>Spółka</th>
-          <th>Udział %</th>
-          <th>Cena zakupu</th>
-          <th>Wynik</th>
+          <th scope="col">Spółka</th>
+          <th scope="col">Udział</th>
+          <th scope="col">Cena zakupu</th>
+          <th scope="col">Wartość i wynik</th>
         </tr>
       </thead>
-      <tbody id="my-stocks-list"></tbody>
     </table>
 
     <!-- Donut sektorów -->
@@ -665,6 +665,7 @@
     <div id="bank-content-central" class="bank-tab-content">
         <h3 class="bank-section-title">Bank Centralny</h3>
         <p class="bank-lead">Stopa bazowa: <strong id="bc-base-rate-display">--</strong>% — od niej zależy oprocentowanie kredytów, lokat i wycena obligacji.</p>
+        <div id="bank-meetings" class="mt-3"></div>
         <div class="central-bank-ceo-info text-center mb-3 pb-2 divider-bottom">
             </div>
 
@@ -761,7 +762,6 @@
         <button id="tab-btn-city-municipal" class="bank-tab-btn" onclick="switchCityTab('municipal')">Spółki miejskie</button>
         <button id="tab-btn-city-private" class="bank-tab-btn" onclick="switchCityTab('private')">Firmy prywatne</button>
         <button id="tab-btn-city-ppp" class="bank-tab-btn" onclick="switchCityTab('ppp')">Projekty PPP</button>
-        <button id="tab-btn-city-special" class="bank-tab-btn" onclick="switchCityTab('special')">Projekty specjalne</button>
         <button id="tab-btn-city-airport" class="bank-tab-btn" onclick="switchCityTab('airport')">Lotnisko</button>
         <button id="tab-btn-city-election" class="bank-tab-btn" onclick="switchCityTab('election')" style="display: none;">Wybory</button> </div>
 
@@ -791,7 +791,6 @@
     </div>
 
     <div id="city-content-ppp" class="bank-tab-content" style="display: none;"></div>
-    <div id="city-content-special" class="bank-tab-content" style="display: none;"></div>
     <div id="city-content-airport" class="bank-tab-content" style="display: none;"></div>
 
     <div id="city-content-municipal" class="bank-tab-content" style="display: none;">

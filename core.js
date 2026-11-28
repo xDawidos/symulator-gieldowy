@@ -92,6 +92,7 @@ function getRandomElement(arr) {
 
 // Funkcja pauzy (używana przez UI)
 function togglePauseGame() {
+    if (typeof oldSaveBlocked !== 'undefined' && oldSaveBlocked) return; // 0.19.1c Z10: zapis ze starej wersji, gra nie startuje
     if (typeof isIntroActive === 'function' && isIntroActive()) return; // 0.16.10: zegar stoi do końca scenki startowej
     isGamePaused = !isGamePaused;
     if (!isGamePaused) sessionEverRun = true;
@@ -4354,7 +4355,7 @@ function processWealthTax() {
 
             // --- Finalizacja płatności ---
             if (taxRate > 0) {
-                const taxToPay = netWorth * taxRate;
+                const taxToPay = Math.min(netWorth * taxRate, Math.max(0, entity.id === 'player' ? playerCash : Number(entity.cash) || 0)); // 0.19.1c S3: najwyżej z dostępnej gotówki
                 governmentTreasury += taxToPay; // Środki trafiają do budżetu państwa
 
                 if (entity.id === 'player') {
@@ -5124,7 +5125,7 @@ function publishRateDecision(change, expected, note = '') {
 
 /** Wpis do dziennika zdarzeń bez osobnego maila (mail wysyła gazeta). */
 function addMacroLog(text) {
-    eventLog.unshift({ text, category: 'state' });
+    eventLog.unshift({ text, category: 'state', q: macro?.quarter });
     if (eventLog.length > MAX_LOG_ENTRIES) eventLog.pop();
 }
 
@@ -5945,7 +5946,7 @@ function getClassMobilityShift() {
 /** Wpis do dziennika bez osobnego maila (trafia do kwartalnego raportu kraju). */
 function logSociety(text, category = 'state') {
     if (typeof eventLog !== 'undefined') {
-        eventLog.unshift({ text, category });
+        eventLog.unshift({ text, category, q: macro?.quarter });
         if (typeof MAX_LOG_ENTRIES !== 'undefined' && eventLog.length > MAX_LOG_ENTRIES) eventLog.pop();
     }
     if (society) {
@@ -6353,7 +6354,7 @@ function settleSocialBudget() {
     governmentTreasury += laborTaxes - benefits;
     budget.socialSpending = benefits + extra;
     budget.laborTaxes = laborTaxes;
-    if (!(cit > 0)) return;
+    if (!(cit > 0)) { for (const id of SERVICE_IDS) budget[`${id}Spending`] = 0; return; } // 0.19.1c S2
     const revenue = cit + laborTaxes;
     const baseline = cit + laborTaxesGross;
     if (!(budget.publicServices > 0)) budget.publicServices = baseline * 0.97;

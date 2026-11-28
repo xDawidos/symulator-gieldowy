@@ -127,6 +127,7 @@ const CRISIS_MAX_VICTIMS = 3;
 const CRISIS_LINES = {
     banking: {
         id: 'banking', name: 'Kryzys bankowy', icon: '🏦', svg: 'kryzys-bank', year: 2008, recoveryQ: [6, 10], shape: 'U',
+        down: ['Bankowość', 'Finanse', 'Nieruchomości'], up: ['Żywność', 'Medycyna'], // 0.19.1c Z4: sektory ▼ i ▲ w panelu kryzysu
         spark: { macro: 'housing', news: 'Analitycy ostrzegają: kredyty hipoteczne rosną szybciej niż zarobki, a banki oddają je coraz słabszym klientom.' },
         lose: [
             { sector: 'Bankowość', premium: -0.35, revenue: -0.12 }, { sector: 'Finanse', premium: -0.40, revenue: -0.15 },
@@ -142,6 +143,7 @@ const CRISIS_LINES = {
     },
     dotcom: {
         id: 'dotcom', name: 'Bańka internetowa', icon: '💻', svg: 'kryzys-internet', year: 2000, recoveryQ: [8, 12], shape: 'U',
+        down: ['Technologia', 'Gaming', 'Media'], up: ['Energia', 'Żywność', 'Dobra konsumpcyjne'], // 0.19.1c Z4: sektory ▼ i ▲ w panelu kryzysu
         spark: { macro: 'techboom', news: 'Spółki technologiczne wyceniane są na wielokrotności przychodów, których jeszcze nie mają. Ostrożni analitycy mówią o bańce.' },
         lose: [
             { sector: 'Technologia', premium: -0.45, revenue: -0.10 }, { sector: 'Technologia', subsector: 'Sztuczna inteligencja', premium: -0.10 },
@@ -157,6 +159,7 @@ const CRISIS_LINES = {
     },
     oil: {
         id: 'oil', name: 'Szok naftowy', icon: '🛢️', svg: 'kryzys-ropa', year: 1973, recoveryQ: [4, 8], shape: 'U',
+        down: ['Transport i logistyka', 'Turystyka', 'Chemia'], up: ['Energia'], // 0.19.1c Z4: sektory ▼ i ▲ w panelu kryzysu
         spark: { macro: 'oil', news: 'Napięcie na Bliskim Wschodzie: ropa drożeje, a odbiorcy paliw szykują się na wyższe rachunki.' },
         lose: [
             { sector: 'Transport i logistyka', premium: -0.30, revenue: -0.10 }, { sector: 'Transport i logistyka', subsector: 'Lotnictwo', premium: -0.15, revenue: -0.08 },
@@ -171,6 +174,7 @@ const CRISIS_LINES = {
     },
     black: {
         id: 'black', name: 'Czarny czwartek', icon: '🖤', svg: 'kryzys-czwartek', year: 1929, recoveryQ: [10, 16], shape: 'L',
+        down: ['Cały rynek'], up: ['Gotówka'], // 0.19.1c Z4: sektory ▼ i ▲ w panelu kryzysu
         spark: { macro: null, news: 'Komisja nadzoru ostrzega: dźwignia funduszy i pożyczki na zakup akcji sięgają rekordów, a wyceny odleciały od zysków.' },
         lose: [
             { sector: 'Bankowość', premium: -0.30, revenue: -0.10 }, { sector: 'Finanse', premium: -0.25, revenue: -0.10 }, { sector: 'Przemysł', premium: -0.20, revenue: -0.10 },
@@ -185,6 +189,7 @@ const CRISIS_LINES = {
     },
     pandemic: {
         id: 'pandemic', name: 'Pandemia', icon: '🦠', svg: 'kryzys-pandemia', year: 2020, recoveryQ: [2, 4], shape: 'V',
+        down: ['Turystyka', 'Usługi', 'Lotnictwo'], up: ['Medycyna', 'Technologia', 'Gaming', 'Magazyny'], // 0.19.1c Z4: sektory ▼ i ▲ w panelu kryzysu
         spark: { macro: 'pandemic', news: 'Nowy wirus w wielu krajach naraz: epidemiolodzy ostrzegają przed szybkim rozprzestrzenianiem.' },
         lose: [
             { sector: 'Turystyka', premium: -0.50, revenue: -0.30 }, { sector: 'Usługi', premium: -0.25, revenue: -0.20 },
@@ -204,6 +209,7 @@ const CRISIS_LINES = {
     },
     supply: { // 0.18.1 P4: szósta linia — szok podażowy w łańcuchach (wariant losowany przy starcie; zdolność ogniw: getSupplyShockCapacity)
         id: 'supply', name: 'Szok podażowy', icon: '', svg: 'szok', year: 2021, recoveryQ: [4, 8], shape: 'U',
+        down: ['Motoryzacja', 'Przemysł'], up: ['Magazyny', 'Dostawcy z innych krajów'], // 0.19.1c Z4: sektory ▼ i ▲ w panelu kryzysu
         spark: { macro: null, news: 'Dostawcy ostrzegają: terminy dostaw się wydłużają, a magazyny surowców topnieją.' },
         variants: {
             strait: { name: 'Blokada cieśniny', spark: 'Napięcie na głównym szlaku morskim: armatorzy omijają cieśninę, fracht drożeje.', burst: 'Cieśnina zablokowana: statki z rudą, ropą i półproduktami stoją w kolejce, import gwałtownie spada.', commodity: 'embargo', imports: 0.75 },
@@ -356,7 +362,7 @@ function enterCrisisStage(stage) {
             break;
     }
     crisisHeadline(stage);
-    if (typeof showCrisisBanner === 'function') showCrisisBanner(line, stage); // 0.18.1 P4 (Z10): niemodalny baner przy starcie i każdym etapie
+    if (typeof renderCrisisPanel === 'function') renderCrisisPanel(); // 0.19.1c Z4: panel w rogu przez cały kryzys
 }
 
 function createLineShocks(line, def) {
@@ -641,6 +647,7 @@ function finishCrisisLine() {
     if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry(`kryzys_${def.id}`);
     checkCrisisAchievements(result, line);
     crisisLine = null;
+    if (typeof renderCrisisPanel === 'function') renderCrisisPanel();
 }
 
 function checkCrisisAchievements(result, line) {

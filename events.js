@@ -448,7 +448,7 @@ const MAX_LOG_ENTRIES = 15;
 let activeEventTimeoutId = null;
 
 function logEvent(message, category = 'market') { // Domyślna kategoria to 'market'
-    eventLog.unshift({ text: message, category: category });
+    eventLog.unshift({ text: message, category: category, q: typeof macro === 'object' ? macro?.quarter : undefined });
 
     if (eventLog.length > MAX_LOG_ENTRIES) {
         eventLog.pop();

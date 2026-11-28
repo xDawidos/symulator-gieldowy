@@ -709,6 +709,7 @@ function renderStockDrawer(symbol) {
           </span>
         </div>
         <div class="stock-drawer-impact text-xs" id="dimpact-${symbol}"></div>
+        <div id="dorders-${symbol}">${renderOrderBlock('d', symbol)}</div>
       </div>
     </div>`;
     dr.appendChild(td);
@@ -735,6 +736,9 @@ function updateDrawerImpact(symbol) {
     const e = estimateOrderImpact(stock, quantity);
     box.innerHTML = `Wartość ~${formatZl(e.value, 0)} · prowizja ~${formatZl(e.commission, 2)} · poślizg ~${e.slip >= 0.0005 ? `${formatNumberPl(e.slip * 100)}%` : '0%'} (średnia cena), kurs po zleceniu ~${e.impact >= 0.0005 ? `${formatNumberPl(e.impact * 100)}%` : '0%'} w Twoją niekorzyść`
         + `${e.impact >= 0.01 ? ' <span class="text-warn">— duże zlecenie przy małym obrocie (płynność!)</span>' : ''} · ${formatNumberPl(e.share * 100, 1)}% akcji w obrocie (${formatInt(e.freeFloat)})`;
+    const held = getAccountPortfolio(activeTradingAccount)[symbol];
+    if (held?.shares >= quantity) box.insertAdjacentHTML('beforeend', ` · wynik ${positionResult((stock.price - held.avgPrice) * quantity)}`); // 0.19.1c Z3
+    renderDrawerOrders(symbol);
     if (e.impact >= 0.01 && typeof unlockAcademyEntry === 'function') unlockAcademyEntry('wplyw');
     const w = typeof getEthicalOrderWarning === 'function' && activeTradingAccount !== 'private' ? getEthicalOrderWarning(stock, quantity) : null; // 0.18.9 G6 (makieta 35): bez blokady zakupu
     if (w) box.insertAdjacentHTML('beforeend', `<p class="lim-warn${w.over ? '' : ' ok'}" role="status">${w.over ? uiIcon('alert', 14) : uiIcon('lisc', 14)}<span>Fundusz etyczny: po zakupie spółki ${w.cls === 'B' ? (w.graded ? 'B' : 'bez oceny (liczone jak B)') : w.cls} to <b>${formatNumberPl(w.share * 100, 1)}% NAV</b> przy limicie ${formatNumberPl(w.limit * 100, 0)}%.${w.over ? ` W limicie zmieści się jeszcze ${formatInt(w.room)} akcji.` : ''}</span></p>`);
@@ -2570,92 +2574,192 @@ const skillCategoryDefinitions = {
 
 // Ta funkcja jest z ui.js (baza), zachowujemy ją, ponieważ obsługuje bankowość komercyjną
 /** Pozycje portfela jako wiersze tabeli: fundusz albo konto prywatne (przełącznik kont). */
-function displayPortfolio() {
-    const body = document.getElementById('my-stocks-list');
-    if (!body) return;
-    const isPrivate = typeof activeTradingAccount !== 'undefined' && activeTradingAccount === 'private';
-    const portfolio = isPrivate ? (playerWallet?.portfolio || {}) : playerPortfolio;
-    const fmt = value => formatZl(value, 0);
-    const rows = [];
-    let totalPL = 0, positionsValue = 0;
-
-    const section = title => rows.push(`<tr class="portfolio-group-row"><td colspan="4">${title}</td></tr>`);
-    const row = (name, share, cost, result, cls = '', title = '') =>
-        rows.push(`<tr class="${cls}"${title ? ` title="${escapeHtml(title)}"` : ''}><td>${name}</td><td class="cell-number">${share}</td><td class="cell-number">${cost}</td><td class="cell-number">${result}</td></tr>`);
-
-    // Akcje, ETF-y, indeksy, startupy
-    const equity = Object.entries(portfolio).filter(([, h]) => h && (h.assetType === 'Startup' ? h.investedAmount > 0 : h.shares > 0));
-    if (equity.length) section('Akcje i fundusze');
-    for (const [symbol, holding] of equity) {
+// 0.19.1c Z2 (makieta 61): pozycje w rozwijanych grupach, akcje także według sektorów. Stan rozwinięcia do końca sesji.
+const EQUITY_GROUP = 'Akcje i fundusze';
+const positionsUi = { groups: new Set([EQUITY_GROUP]), sectors: new Set(), order: null, draft: {} }; // order: pozycja z otwartymi polami zleceń, draft: wpisane wartości i jednostki pól
+// 0.19.1c Z3: pola stop loss i take profit (pozycja i szuflada); pre: 'p' albo 'd'
+const getOrderDraft = (account, symbol, kind) => positionsUi.draft[`${account}:${symbol}:${kind}`] || (positionsUi.draft[`${account}:${symbol}:${kind}`] = { unit: 'PLN', text: null, error: '' });
+const orderPct = (price, cost) => `${price < cost ? '−' : '+'}${formatNumberPl(Math.abs(price / cost - 1) * 100, 1)}%`;
+function renderOrderField(pre, symbol, kind, holding, account) {
+    const d = getOrderDraft(account, symbol, kind), id = `${pre}-${kind}-${symbol}`, set = holding[kind], hold = set ? getOrderHold(account, symbol, holding) : '', pctMode = d.unit === '%';
+    const value = d.text ?? (set ? formatNumberPl(pctMode ? (set / holding.avgPrice - 1) * 100 : set, 2) : '');
+    const state = d.error ? `<span class="err">${uiIcon('alert', 12)}${escapeHtml(d.error)}</span>` : !set ? 'brak' : `${hold ? `<span class="pill warn">${uiIcon('blokada', 12)}wstrzymane: ${escapeHtml(hold)}</span>` : 'czeka'} · ${pctMode ? formatZl(set, 2) : orderPct(set, holding.avgPrice)}`;
+    const unit = u => `<button type="button" data-unit="${u}" aria-pressed="${d.unit === u}">${u}</button>`;
+    return `<div class="f" data-kind="${kind}"><label for="${id}">${HOLDING_ORDERS[kind]}</label><input id="${id}" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" aria-describedby="${id}-s"${d.error ? ' aria-invalid="true"' : ''}><span class="seg" role="group" aria-label="${HOLDING_ORDERS[kind]}: jednostka">${unit('PLN')}${unit('%')}</span><button type="button" class="bs" id="${id}-b" data-do="${set && d.text === null ? 'del' : 'set'}">${set && d.text === null ? 'Usuń' : 'Ustaw'}</button><span class="st" id="${id}-s" role="status">${state}</span></div>`;
+}
+function renderOrderBlock(pre, symbol, account = activeTradingAccount) {
+    const holding = getAccountPortfolio(account)[symbol];
+    return canHaveOrders(holding) ? `<div class="sltp" data-symbol="${escapeHtml(symbol)}" data-account="${account}" data-pre="${pre}" onclick="onOrderClick(event)" oninput="onOrderInput(event)" onkeydown="onOrderKey(event)">${renderOrderField(pre, symbol, 'sl', holding, account)}${renderOrderField(pre, symbol, 'tp', holding, account)}</div>` : '';
+}
+function getOrderField(e) { const f = e.target.closest('.sltp .f'), box = f?.closest('.sltp'); return f ? { kind: f.dataset.kind, input: f.querySelector('input'), ...box.dataset } : null; }
+const parseOrderNumber = text => { const s = String(text).replace(/[\s%]/g, '').replace('−', '-').replace(',', '.'); return s === '' ? NaN : Number(s); };
+function onOrderInput(e) {
+    const f = getOrderField(e); if (!f) return;
+    const d = getOrderDraft(f.account, f.symbol, f.kind), btn = document.getElementById(`${f.pre}-${f.kind}-${f.symbol}-b`);
+    d.text = f.input.value; d.error = '';
+    if (btn) { btn.dataset.do = 'set'; btn.textContent = 'Ustaw'; }
+}
+function onOrderKey(e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); submitOrder(getOrderField(e)); } }
+function submitOrder(f, remove = false) {
+    const d = getOrderDraft(f.account, f.symbol, f.kind), holding = getAccountPortfolio(f.account)[f.symbol];
+    if (!holding) return;
+    const n = parseOrderNumber(f.input.value), price = remove ? null : d.unit === '%' ? holding.avgPrice * (1 + n / 100) : n, r = setHoldingOrder(f.account, f.symbol, f.kind, price);
+    d.error = r.ok ? '' : r.reason;
+    if (r.ok) d.text = null;
+    refreshOrderViews(f.symbol);
+}
+function onOrderClick(e) {
+    const f = getOrderField(e), b = e.target.closest('button'); if (!f || !b) return;
+    e.stopPropagation();
+    if (b.dataset.do) { submitOrder(f, b.dataset.do === 'del'); return; }
+    const d = getOrderDraft(f.account, f.symbol, f.kind), holding = getAccountPortfolio(f.account)[f.symbol];
+    if (!b.dataset.unit || b.dataset.unit === d.unit || !holding) return;
+    const n = d.text === null ? NaN : parseOrderNumber(d.text); // zmiana jednostki przelicza wpisaną wartość, próg zostaje
+    if (Number.isFinite(n)) d.text = formatNumberPl(b.dataset.unit === '%' ? (n / holding.avgPrice - 1) * 100 : holding.avgPrice * (1 + n / 100), 2);
+    d.unit = b.dataset.unit;
+    refreshOrderViews(f.symbol, `.f[data-kind="${f.kind}"] [data-unit="${d.unit}"]`, f.pre);
+}
+/** Przerysowuje pola pozycji i szuflady; fokus zostaje. */
+function refreshOrderViews(symbol, focusSelector = null, pre = 'p') {
+    const focusId = document.activeElement?.id;
+    displayPortfolio();
+    renderDrawerOrders(symbol);
+    const el = focusSelector ? document.querySelector(`.sltp[data-pre="${pre}"][data-symbol="${CSS.escape(symbol)}"] ${focusSelector}`) : focusId ? document.getElementById(focusId) : null;
+    el?.focus({ preventScroll: true });
+}
+function renderDrawerOrders(symbol) { const box = document.getElementById(`dorders-${symbol}`); if (box && !box.contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) box.innerHTML = renderOrderBlock('d', symbol); }
+/** Powód, dla którego pozycji nie da się zamknąć z panelu (pusty = można). */
+function getPositionBlock(symbol, holding) {
+    if (holding.assetType === 'Startup') return 'startup: bez notowań';
+    if (holding.lockedShares > 0 && holding.shares - holding.lockedShares < 1) return `zastaw w lombardzie: ${formatInt(holding.lockedShares)} szt.`;
+    if (!holding.assetType || holding.assetType === 'stock') { const s = stocks.find(x => x.symbol === symbol); if (!s || s.isTradeLocked || s.isBeingMerged || s.canBeTraded === false) return 'handel wstrzymany'; }
+    return '';
+}
+/** Pozycje konta w grupach: { name, items, sectors? }; pozycja: name, share, cost, value, pl, sub, note, a dla portfela symbol i holding. */
+function getPositionGroups(isPrivate) {
+    const portfolio = isPrivate ? (playerWallet?.portfolio || {}) : playerPortfolio, groups = [], bySector = {};
+    const put = (sector, icon, item) => (bySector[sector] = bySector[sector] || { name: sector, icon, items: [] }).items.push(item);
+    for (const [symbol, holding] of Object.entries(portfolio)) {
+        if (!holding || !(holding.assetType === 'Startup' ? holding.investedAmount > 0 : holding.shares > 0)) continue;
+        const base = { symbol, holding, block: getPositionBlock(symbol, holding) };
         if (holding.assetType === 'Startup') {
-            const startup = stocks.find(s => s.symbol === symbol);
-            positionsValue += holding.investedAmount;
-            row(`${uiIcon('rakieta', 14)} ${escapeHtml(startup?.name || symbol)}`, 'startup', fmt(holding.investedAmount), holding.isInsured ? `${uiIcon('tarcza', 14)} ubezp.` : '—');
+            put('Startupy', 'rakieta', { ...base, name: stocks.find(s => s.symbol === symbol)?.name || symbol, share: 'startup', cost: formatZl(holding.investedAmount, 0), value: holding.investedAmount, pl: 0, note: holding.isInsured ? `${uiIcon('tarcza', 12)} ubezpieczony` : '' });
             continue;
         }
-        let market, price = 0, name = symbol, pct = '';
-        if (holding.assetType === 'etf') { market = etfs.find(e => e.symbol === symbol); price = market?.price || 0; name = market?.name || symbol; }
-        else if (holding.assetType === 'index') { market = marketIndexes.find(i => i.id === symbol); price = market?.value || 0; name = market?.name || symbol; }
-        else {
-            market = stocks.find(s => s.symbol === symbol);
-            price = market?.price || 0; name = market?.name || symbol;
-            if (market?.totalShares > 0) pct = `${formatNumberPl((holding.shares / market.totalShares * 100), 2)}%`;
-        }
+        const etf = holding.assetType === 'etf', index = holding.assetType === 'index';
+        const market = etf ? etfs.find(e => e.symbol === symbol) : index ? marketIndexes.find(i => i.id === symbol) : stocks.find(s => s.symbol === symbol);
         if (!market) continue;
-        const value = price * holding.shares;
-        const pl = value - holding.avgPrice * holding.shares;
-        positionsValue += value;
-        totalPL += pl;
-        const locked = holding.lockedShares > 0 ? ` ${uiIcon('klodka', 12)}${holding.lockedShares}` : '';
-        row(`${escapeHtml(name)} <span class="text-xs text-muted">${escapeHtml(symbol)} · ${formatInt(holding.shares)} szt.${locked}</span>`,
-            pct || '—', formatNumberPl(holding.avgPrice, 2),
-            `<span class="${pl > 0 ? 'profit' : pl < 0 ? 'loss' : ''}">${pl >= 0 ? '+' : ''}${fmt(pl)}</span><span class="text-xs text-muted d-block">${fmt(value)}</span>`,
-            holding.lockedShares > 0 ? 'dimmed' : '', holding.lockedShares > 0 ? `${holding.lockedShares} akcji zablokowanych (zastaw)` : '');
+        const value = ((index ? market.value : market.price) || 0) * holding.shares, sector = etf || index ? 'ETF i indeksy' : getMainSector(market) || 'Inne';
+        put(sector, etf || index ? 'wykres' : sector, { ...base, name: market.name || symbol, shares: holding.shares, share: !etf && !index && market.totalShares > 0 ? `${formatNumberPl(holding.shares / market.totalShares * 100, 2)}%` : '—', cost: formatNumberPl(holding.avgPrice, 2), value, pl: value - holding.avgPrice * holding.shares });
     }
+    const last = ['ETF i indeksy', 'Startupy'], sectors = Object.values(bySector).sort((x, y) => last.indexOf(x.name) - last.indexOf(y.name) || x.name.localeCompare(y.name, 'pl'));
+    if (sectors.length) groups.push({ name: EQUITY_GROUP, sectors, items: sectors.flatMap(s => s.items) });
+    if (isPrivate) return groups;
 
-    if (!isPrivate) {
-        // Lokaty, PPP, obligacje projektowe, pożyczki pomostowe
-        const deposits = typeof getFundDeposits === 'function' ? getFundDeposits() : [];
-        const ppp = playerFund?.ppp || [];
-        const projectBonds = typeof getProjectBonds === 'function' && typeof specialProjects === 'object' && specialProjects ? getProjectBonds() : [];
-        if (deposits.length || ppp.length || projectBonds.length) section('Lokaty i finansowanie projektów');
-        for (const d of deposits) row(`${uiIcon('bank', 14)} Lokata · ${escapeHtml(d.bankName)}`, `${formatNumberPl((d.rate * 100), 1)}%/r`, fmt(d.principal), `<span class="profit">+${fmt(d.accrued)}</span><span class="text-xs text-muted d-block">${d.weeksLeft} tyg.</span>`);
-        for (const st of ppp) row(`${st.icon || '🏙️'} PPP · ${escapeHtml(st.name)}`, `${formatNumberPl((st.rate * 100), 1)}%/r`, fmt(st.principal), `${st.unpaid > 0 ? '<span class="loss">zaległe odsetki</span>' : '—'}<span class="text-xs text-muted d-block">${st.weeksLeft} tyg.</span>`);
-        for (const b of projectBonds) row(`${uiIcon('raport', 14)} Obligacje projektu · ${escapeHtml(b.name)}`, `${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}%/r`, fmt(b.principal), `<span class="profit">+${fmt(b.interestPaid || 0)}</span>`);
-        positionsValue += deposits.reduce((sum, d) => sum + d.principal + d.accrued, 0) + ppp.reduce((sum, st) => sum + st.principal, 0) + projectBonds.reduce((sum, b) => sum + b.principal, 0);
-
-        // Obligacje i bony
-        const bonds = allBonds.filter(b => b.ownerId === 'player' && !b.isTBill);
-        if (bonds.length) {
-            section('Obligacje');
-            const groups = {};
-            for (const bond of bonds) {
-                const key = `${bond.issuerName}_${bond.type}`;
-                const g = groups[key] || (groups[key] = { name: bond.issuerName, type: bond.type, rate: bond.interestRate, count: 0, value: 0, cost: 0, defaulted: 0, next: Infinity });
-                g.count++; g.value += getBondValue(bond); g.cost += bond.purchasePrice || bond.faceValue || 0;
-                g.next = Math.min(g.next, Number(bond.remainingGameMs) || 0);
-                if (bond.defaulted) g.defaulted++;
-            }
-            for (const g of Object.values(groups)) {
-                positionsValue += g.value;
-                row(`${uiIcon('raport', 14)} ${escapeHtml(g.name)} <span class="text-xs text-muted">${escapeHtml(g.type)} · ${g.count} szt.</span>`, `${formatNumberPl((g.rate * 100), 1)}%/r`, fmt(g.cost),
-                    `${g.defaulted ? `<span class="loss">${uiIcon('alert', 14)} niewypłacalny</span>` : fmt(g.value)}<span class="text-xs text-muted d-block">zapada za ~${Math.ceil(g.next / 60000)} min gry</span>`);
-            }
-        }
-        const tBills = allBonds.filter(b => b.ownerId === 'player' && b.isTBill);
-        if (tBills.length) { section('Bony skarbowe'); row(`${uiIcon('raport', 14)} Bony skarbowe · ${tBills.length} szt.`, '—', '—', '—'); }
-        // 0.14.1 R4: dwie pozycje puli, zgodne z NAV (niezainwestowane nominalnie, wkłady w żyjące startupy po koszcie)
-        const poolFree = Number(investmentPool?.contributors?.player) || 0;
-        const poolInvested = getPoolInvestedInStartups('player');
-        if (poolFree + poolInvested > 0) {
-            section('Pula inwestycyjna');
-            if (poolFree > 0) row(`${uiIcon('pula', 14)} Pula — niezainwestowane`, '—', fmt(poolFree), `${fmt(poolFree)}<span class="text-xs text-muted d-block">do wycofania (opłata 2%)</span>`);
-            if (poolInvested > 0) row(`${uiIcon('pula', 14)} Pula — w startupach`, '—', fmt(poolInvested), `${fmt(poolInvested)}<span class="text-xs text-muted d-block">po koszcie, do debiutu lub końca startupu</span>`);
-            positionsValue += poolFree + poolInvested;
-        }
+    const add = (name, items) => { if (items.length) groups.push({ name, items }); };
+    const deposits = typeof getFundDeposits === 'function' ? getFundDeposits() : [];
+    const projectBonds = typeof getProjectBonds === 'function' && typeof specialProjects === 'object' && specialProjects ? getProjectBonds() : [];
+    add('Lokaty i finansowanie projektów', [
+        ...deposits.map(d => ({ icon: 'bank', name: `Lokata · ${d.bankName}`, share: `${formatNumberPl(d.rate * 100, 1)}%/r`, cost: formatZl(d.principal, 0), value: d.principal + d.accrued, pl: d.accrued, sub: `${d.weeksLeft} tyg.` })),
+        ...(playerFund?.ppp || []).map(st => ({ icon: 'umowa', name: `PPP · ${st.name}`, share: `${formatNumberPl(st.rate * 100, 1)}%/r`, cost: formatZl(st.principal, 0), value: st.principal, pl: 0, sub: `${st.weeksLeft} tyg.`, note: st.unpaid > 0 ? '<span class="loss">zaległe odsetki</span>' : '' })),
+        ...projectBonds.map(b => ({ icon: 'raport', name: `Obligacje projektu · ${b.name}`, share: `${formatNumberPl(PROJECT_BOND_RATE * 100, 0)}%/r`, cost: formatZl(b.principal, 0), value: b.principal, pl: 0, sub: `odsetki ${formatZl(b.interestPaid || 0, 0)}` }))
+    ]);
+    const kinds = {};
+    for (const bond of allBonds.filter(b => b.ownerId === 'player' && !b.isTBill)) {
+        const key = `${bond.issuerName}_${bond.type}`, g = kinds[key] || (kinds[key] = { icon: 'raport', name: bond.issuerName, type: bond.type, rate: bond.interestRate, count: 0, value: 0, paid: 0, bad: 0, next: Infinity });
+        g.count++; g.value += getBondValue(bond); g.paid += bond.purchasePrice || bond.faceValue || 0; g.next = Math.min(g.next, Number(bond.remainingGameMs) || 0);
+        if (bond.defaulted) g.bad++;
     }
+    add('Obligacje', Object.values(kinds).map(g => ({ ...g, share: `${formatNumberPl(g.rate * 100, 1)}%/r`, cost: formatZl(g.paid, 0), pl: g.value - g.paid, sub: `${g.type} · ${g.count} szt. · zapada za ~${Math.ceil(g.next / 60000)} min gry`, note: g.bad ? `<span class="loss">${uiIcon('alert', 12)} niewypłacalny</span>` : '' })));
+    const tBills = allBonds.filter(b => b.ownerId === 'player' && b.isTBill), bills = sumPositions(tBills.map(b => ({ v: getBondValue(b) })), 'v'), billsCost = sumPositions(tBills.map(b => ({ v: b.purchasePrice || b.faceValue || 0 })), 'v');
+    add('Bony skarbowe', tBills.length ? [{ icon: 'raport', name: `Bony skarbowe · ${tBills.length} szt.`, share: '—', cost: formatZl(billsCost, 0), value: bills, pl: bills - billsCost }] : []);
+    // 0.14.1 R4: dwie pozycje puli, zgodne z NAV (niezainwestowane nominalnie, wkłady w żyjące startupy po koszcie)
+    const free = Number(investmentPool?.contributors?.player) || 0, invested = getPoolInvestedInStartups('player');
+    add('Pula inwestycyjna', [
+        free > 0 && { icon: 'pula', name: 'Niezainwestowane', share: '—', cost: formatZl(free, 0), value: free, pl: 0, sub: 'do wycofania (opłata 2%)' },
+        invested > 0 && { icon: 'pula', name: 'W startupach', share: '—', cost: formatZl(invested, 0), value: invested, pl: 0, sub: 'po koszcie, do debiutu lub końca startupu' }
+    ].filter(Boolean));
+    return groups;
+}
+function sumPositions(items, key) { return items.reduce((t, i) => t + (Number(i[key]) || 0), 0); }
+function positionResult(pl) { const r = Math.round(pl); return `<span class="${r > 0 ? 'profit' : r < 0 ? 'loss' : ''}">${r > 0 ? '▲ +' : r < 0 ? '▼ ' : '■ '}${formatZl(r, 0)}</span>`; }
+function renderPositionRow(p) {
+    const name = escapeHtml(p.name), sub = [p.symbol, p.shares ? `${formatInt(p.shares)} szt.` : '', p.sub].filter(Boolean).join(' · ');
+    const why = p.block || (p.holding?.lockedShares > 0 ? `zablokowane: ${formatInt(p.holding.lockedShares)} szt.` : '');
+    const orders = canHaveOrders(p.holding), open = orders && positionsUi.order === p.symbol, pill = (kind, icon) => p.holding?.[kind] && orders ? `<span class="pill">${uiIcon(icon, 12)}${HOLDING_ORDERS[kind]} ${formatNumberPl(p.holding[kind], 2)}: ${getOrderHold(activeTradingAccount, p.symbol, p.holding) ? 'wstrzymane' : 'czeka'}</span>` : '';
+    const pills = pill('sl', 'faza-bessa') + pill('tp', 'faza-hossa');
+    const acts = p.holding ? `<span class="pa">${orders ? `<button type="button" class="bs" data-o="${escapeHtml(p.symbol)}" aria-expanded="${open}" aria-controls="o-${escapeHtml(p.symbol)}" aria-label="Zlecenia: ${name}">Zlecenia</button>` : ''}<button type="button" class="bs" data-close="${escapeHtml(p.symbol)}" aria-label="Zamknij pozycję: ${name}"${p.block ? ' disabled' : ''}>Zamknij</button></span>` : '';
+    return `<tr class="${p.holding ? 'p1' : 'p0'}"><td>${p.icon ? `${uiIcon(p.icon, 14)} ` : ''}${name}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}${p.note ? `<small>${p.note}</small>` : ''}${pills ? `<span class="ord">${pills}</span>` : ''}${why ? `<span class="why">${uiIcon('klodka', 12)} ${escapeHtml(why)}</span>` : ''}</td>`
+        + `<td class="n">${p.share}</td><td class="n">${p.cost}</td><td><span class="n">${formatZl(p.value, 0)}</span><small class="n">${positionResult(p.pl)}</small>${acts}</td></tr>`
+        + (orders ? `<tr id="o-${escapeHtml(p.symbol)}"${open ? '' : ' hidden'}><td colspan="4">${open ? renderOrderBlock('p', p.symbol) : ''}</td></tr>` : '');
+}
+function renderPositionGroups(groups) {
+    const key = s => s.toLowerCase().replace(/[^a-ząćęłńóśźż]+/g, '-');
+    const head = (cls, kind, g, open, controls, icon = '') => `<tr class="${cls}"><td colspan="3"><button type="button" class="gb" data-${kind}="${escapeHtml(g.name)}" aria-expanded="${open}" aria-controls="${controls}">${uiIcon('chevron-right', 14, 'chev')}${icon}${escapeHtml(g.name)} <span class="cnt">${g.items.length}</span></button></td><td><span class="n">${formatZl(sumPositions(g.items, 'value'), 0)}</span><small class="n">${positionResult(sumPositions(g.items, 'pl'))}</small></td></tr>`;
+    return groups.map(g => {
+        const open = positionsUi.groups.has(g.name), id = `pos-${key(g.name)}`;
+        if (!g.sectors) return `<tbody>${head('g1', 'g', g, open, id)}</tbody><tbody id="${id}"${open ? '' : ' hidden'}>${g.items.map(renderPositionRow).join('')}</tbody>`;
+        return `<tbody>${head('g1', 'g', g, open, g.sectors.map(s => `pos-h-${key(s.name)}`).join(' '))}</tbody>` + g.sectors.map(s => {
+            const sOpen = positionsUi.sectors.has(s.name), sid = `pos-s-${key(s.name)}`;
+            return `<tbody id="pos-h-${key(s.name)}"${open ? '' : ' hidden'}>${head('g2', 's', s, sOpen, sid, SECTOR_ICON_PATHS[s.icon] ? sectorIcon(s.icon) : uiIcon(UI_ICON_PATHS[s.icon] ? s.icon : 'firma', 14))}</tbody><tbody id="${sid}"${open && sOpen ? '' : ' hidden'}>${s.items.map(renderPositionRow).join('')}</tbody>`;
+        }).join('');
+    }).join('');
+}
+/** Klik w pozycjach: rozwinięcie grupy albo sektora, „Zamknij”. */
+function onPositionsClick(e) {
+    const b = e.target.closest('[data-g],[data-s],[data-close],[data-o]');
+    if (!b || b.disabled) return;
+    const { g, s, close, o } = b.dataset, flip = (set, k) => set.has(k) ? set.delete(k) : set.add(k);
+    if (close !== undefined) { closePositionInDrawer(close); return; }
+    if (o !== undefined) positionsUi.order = positionsUi.order === o ? null : o;
+    else if (g !== undefined) flip(positionsUi.groups, g); else flip(positionsUi.sectors, s);
+    displayPortfolio();
+}
+/** „Zamknij”: szuflada zlecenia z całą wolną pozycją (bez sprzedaży). */
+function closePositionInDrawer(symbol) {
+    const portfolio = activeTradingAccount === 'private' ? (playerWallet?.portfolio || {}) : playerPortfolio, holding = portfolio[symbol];
+    if (!holding || getPositionBlock(symbol, holding)) return false;
+    const isStock = !holding.assetType || holding.assetType === 'stock';
+    if (isStock) {
+        showStockRow(symbol);
+        if (openStockDrawerSymbol !== symbol || !document.getElementById('drawer-' + symbol)) { closeOpenStockDrawer(); openStockDrawerSymbol = symbol; renderStockDrawer(symbol); }
+    }
+    const input = document.getElementById(isStock ? `dqty-${symbol}` : holding.assetType === 'etf' ? `quantity-${symbol}` : `quantity-index-${symbol}`);
+    if (!input) return false;
+    input.value = holding.shares - (holding.lockedShares || 0);
+    if (isStock) updateDrawerImpact(symbol);
+    input.scrollIntoView?.({ block: 'center' });
+    input.focus({ preventScroll: true });
+    return true;
+}
+/** Pokazuje wiersz spółki na liście: jej rynek, a gdy filtry ją chowają, to także bez filtrów. */
+function showStockRow(symbol) {
+    const row = () => document.querySelector(`#stock-table-body tr[data-symbol="${symbol}"]`), stock = stocks.find(s => s.symbol === symbol);
+    const draw = () => displayStocks(typeof getCurrentInputValues === 'function' ? getCurrentInputValues() : {});
+    if (row() || !stock) return row();
+    selectedMarketOperator = getStockMarket(stock) || 'GPW';
+    draw();
+    if (row()) return row();
+    ownedOnlyFilter = favoritesOnlyFilter = false;
+    currentMarketLevel = 'ALL';
+    document.querySelectorAll('.market-level-tab').forEach(t => { const all = t.dataset.level === 'ALL'; t.classList.toggle('active', all); if (all) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current'); });
+    setSectorFilter({ sector: 'all', type: 'all' });
+    return row();
+}
 
-    body.innerHTML = rows.length ? rows.join('') : renderEmptyState({ icon: 'teczka', colspan: 4, title: `Nie masz jeszcze pozycji${isPrivate ? ' na koncie prywatnym' : ''}.`, text: `Wybierz spółkę z listy i kliknij przycisk handlu.${isPrivate ? '' : ' Zaufanie klientów spada, gdy cały fundusz leży w gotówce.'}`, action: { label: 'Pokaż rynek', onclick: "window.scrollTo({ top: 0, behavior: 'smooth' })" } }); // 0.18.6 O2
+function displayPortfolio() {
+    const table = document.getElementById('my-stocks-list');
+    if (!table) return;
+    const isPrivate = typeof activeTradingAccount !== 'undefined' && activeTradingAccount === 'private';
+    const portfolio = isPrivate ? (playerWallet?.portfolio || {}) : playerPortfolio;
+    const groups = getPositionGroups(isPrivate), positionsValue = sumPositions(groups.flatMap(g => g.items), 'value');
+    const totalPL = sumPositions(groups.find(g => g.name === EQUITY_GROUP)?.items || [], 'pl');
+    const focus = table.contains(document.activeElement) ? document.activeElement : null, attr = focus && ['id', 'data-g', 'data-s', 'data-close', 'data-o'].find(a => focus.hasAttribute(a)), key = attr && focus.getAttribute(attr), caret = focus?.tagName === 'INPUT' ? [focus.selectionStart, focus.selectionEnd] : null; // fokus zostaje po przerysowaniu
+    table.querySelectorAll('tbody').forEach(b => b.remove());
+    table.insertAdjacentHTML('beforeend', groups.length ? renderPositionGroups(groups) : `<tbody>${renderEmptyState({ icon: 'teczka', colspan: 4, title: `Nie masz jeszcze pozycji${isPrivate ? ' na koncie prywatnym' : ''}.`, text: `Wybierz spółkę z listy i kliknij przycisk handlu.${isPrivate ? '' : ' Zaufanie klientów spada, gdy cały fundusz leży w gotówce.'}`, action: { label: 'Pokaż rynek', onclick: "window.scrollTo({ top: 0, behavior: 'smooth' })" } })}</tbody>`); // 0.18.6 O2
+    if (!table.dataset.bound) { table.dataset.bound = '1'; table.addEventListener('click', onPositionsClick); }
+    if (attr) { const el = table.querySelector(`[${attr}="${CSS.escape(key)}"]`); el?.focus({ preventScroll: true }); if (caret && el?.setSelectionRange) el.setSelectionRange(...caret); }
+    for (const k of Object.keys(positionsUi.draft)) { const [account, symbol] = k.split(':'); if (!getAccountPortfolio(account)[symbol]) delete positionsUi.draft[k]; } // pozycja zamknięta: bez wpisanych wartości
 
     // Pasywa
     const liabilities = document.getElementById('my-liabilities-list');
@@ -3049,6 +3153,7 @@ function displayEtfs() {
 
     etfSection.style.display = 'block';
 
+    const typed = Object.fromEntries([...etfTableBody.querySelectorAll('input[id]')].map(i => [i.id, i.value])); // wpisana liczba zostaje po odświeżeniu
     etfTableBody.innerHTML = '';
 
     etfs.forEach(etf => {
@@ -3066,7 +3171,7 @@ function displayEtfs() {
         const quantityInput = document.createElement('input');
         quantityInput.type = 'number';
         quantityInput.min = '1';
-        quantityInput.value = '1';
+        quantityInput.value = typed[`quantity-${etf.symbol}`] || '1';
         quantityInput.classList.add('w-xs');
         quantityInput.id = `quantity-${etf.symbol}`;
         actionsCell.appendChild(quantityInput);
@@ -3101,6 +3206,7 @@ function displayMarketIndexes() {
     }
 
     indexesPanel.style.display = 'block';
+    const typed = Object.fromEntries([...indexesContainer.querySelectorAll('input[id]')].map(i => [i.id, i.value]));
     indexesContainer.innerHTML = '';
 
     const canTradeIndexes = getSkillLevel('indexAnalystLvl1') >= 2;
@@ -3128,7 +3234,7 @@ function displayMarketIndexes() {
             const actionsDiv = document.createElement('div');
             actionsDiv.className = 'index-actions';
             actionsDiv.innerHTML = `
-                <input type="number" min="1" value="1" id="quantity-index-${index.id}">
+                <input type="number" min="1" value="${escapeHtml(typed[`quantity-index-${index.id}`] || '1')}" id="quantity-index-${index.id}" aria-label="Liczba jednostek ${escapeHtml(index.name)}">
                 <button onclick="buyIndex('${index.id}', document.getElementById('quantity-index-${index.id}').valueAsNumber)">Kup</button>
                 <button onclick="sellIndex('${index.id}', document.getElementById('quantity-index-${index.id}').valueAsNumber)">Sprzedaj</button>
             `;
@@ -4638,6 +4744,10 @@ function renderCompanyCardFinance(stock, f) {
     const shownFair = typeof getDisplayedFairValue === 'function' ? getDisplayedFairValue(stock) : f.fairValue;
     const fair = getSkillLevel('financialAnalyst') >= 1 && shownFair > 0
         ? row('Wycena analityczna', `${perShare(shownFair)} (${formatNumberPl(((shownFair / stock.price - 1) * 100), 1)}% vs kurs)${f.fairValue > 0 ? '' : stock.assetType === 'Holding' ? ' · NAV portfela' : ' · z majątku'}`, 'Wartość godziwa z zysków i majątku; holdingi i REIT-y — z wartości aktywów netto (szkolenie Analityk Finansowy).') : '';
+    if (getCeoDisclosure(stock).hidden) { // 0.19.1c Z9: tylko przychód i zysk
+        return `<div class="cc-grid"><section><h4>Wyniki (4 ostatnie kwartały)</h4><table class="asset-mini-table w-full"><tbody>${row('Przychody', f.revenueTtm > 0 ? money(f.revenueTtm) : '—', 'Sprzedaż spółki z ostatniego roku.')}${row('Zysk netto', money(f.netIncomeTtm), 'Zysk po wszystkich kosztach i podatku.')}</tbody></table>
+            <p class="text-sm text-muted">${uiIcon('blokada', 14)} Prezes oszczędny w słowach: reszty raportu spółka nie publikuje.</p></section></div>`;
+    }
     const metrics = typeof getCompanyMetrics === 'function' ? getCompanyMetrics(stock) : null;
     const pct = v => v === null || v === undefined || !Number.isFinite(v) ? '—' : `${formatNumberPl((v * 100), 1)}%`;
     const extra = metrics ? row('Marża netto', pct(metrics.margin), 'Zysk netto / przychody.') + row('ROE', pct(metrics.roe), 'Zysk netto / kapitał własny.')
@@ -4712,7 +4822,7 @@ function renderValuationSection(stock, f) {
         ] : [])
     ];
     const consensus = level >= 3 ? `
-        <p class="text-sm">${uiIcon('wykres', 14)} Konsensus na najbliższy raport: zysk na akcję ≈ <strong>${formatZl(f.expectedEps)}</strong> za kwartał.
+        <p class="text-sm">${uiIcon('wykres', 14)} Konsensus na najbliższy raport: zysk na akcję ≈ <strong>${formatZl(f.expectedEps * (getCeoDisclosure(stock).forecast || 1))}</strong> (± ${formatNumberPl((getCeoDisclosure(stock).spread || 0.10) * 100, 0)}%) za kwartał.
         ${Number.isFinite(stock.lastSurprise) ? `Ostatni raport: <span class="${stock.lastSurprise > 0 ? 'text-up' : stock.lastSurprise < 0 ? 'text-down' : ''}">${stock.lastSurprise >= 0 ? '+' : ''}${formatNumberPl((stock.lastSurprise * 100), 0)}% vs konsensus</span> — kurs reaguje na niespodziankę, nie na sam wynik.` : ''}</p>` : '';
     return `<h4 class="mt-3">Wycena (kurs ${formatZl(stock.price)})</h4>
         <table class="asset-mini-table w-full"><tbody>${rows.map(([label, value]) => `<tr><td>${label}</td><td class="cell-number">${value}</td></tr>`).join('')}</tbody></table>
@@ -4727,7 +4837,7 @@ const getEsgPenaltyRecent = stock => (stock?.esgPenalty && macro.quarter - stock
 /** Znaczek ESG w wierszu listy: ocena publiczna (pierwszeństwo), inaczej Twoje badanie; bez oceny pusto. */
 function renderEsgRowBadge(stock) {
     if (!stock || stock.assetType || stock.foreignSource || typeof getEsgRating !== 'function') return '';
-    const pub = getEsgRating(stock), study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
+    const pub = getCeoDisclosure(stock).hidden ? null : getEsgRating(stock), study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
     const grade = pub || study?.esg?.grade; if (!grade && !pen) return '';
     const mine = !pub && Boolean(study?.esg);
     const badge = grade ? (mine ? `<span class="esg g-${grade} mine"><span class="k" aria-hidden="true">ESG</span>${grade}<span class="esg-mine-w" aria-hidden="true">Twoje</span><span class="sr-only">: ocena ESG ${grade}, ${ESG_WORD[grade]}, Twoje badanie</span></span>` : esgBadge(grade)) : '';
@@ -4744,7 +4854,7 @@ function esgClaimText(stock) { return stock.ethicsClaim ? `<span class="esg-clai
 /** Skrót w Przeglądzie (prawa kolumna pod Prezesem): tylko przy ocenie publicznej albo Twoim badaniu. */
 function renderEsgShortcut(stock) {
     if (!stock || stock.foreignSource || typeof getEsgView !== 'function') return '';
-    const v = getEsgView(stock); if (!v) return '';
+    const v = getEsgView(stock); if (!v || getCeoDisclosure(stock).hidden && !v.mine) return ''; // 0.19.1c Z9
     const weakest = ['e', 's', 'g'].sort((a, b) => v[a] - v[b])[0], aud = v.mine ? 'Twoje badanie' : escapeHtml(AUDITORS.find(a => a.id === v.auditor)?.name || 'audytor');
     const until = v.mine ? getPlayerEsgStudy(stock)?.until : stock.esgRating?.until;
     return `<section class="esg-short" aria-labelledby="esg-s-${stock.symbol}"><h4 id="esg-s-${stock.symbol}">Etyka i ESG</h4>
@@ -4756,9 +4866,12 @@ function renderEsgShortcut(stock) {
 function renderEsgBlock(stock) {
     if (!stock || typeof getEsgRating !== 'function') return '';
     if (stock.foreignSource) return `<section class="esg-block" aria-label="Etyka i ESG"><h4>Etyka i ESG</h4><p class="m-0">${esgBadge(null)} <span class="text-sm text-muted">Oceny ESG są na razie krajowe.</span></p></section>`;
-    const pub = getEsgRating(stock) ? stock.esgRating : null, study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
+    const hidden = Boolean(getCeoDisclosure(stock).hidden), own = getCeoDisclosureId(stock) === 'jawny' ? getEsgTrue(stock) : null; // 0.19.1c Z9: prezes ukrywa albo sam publikuje ocenę
+    const pub = !hidden && getEsgRating(stock) ? stock.esgRating : null, study = typeof getPlayerEsgStudy === 'function' ? getPlayerEsgStudy(stock) : null, pen = getEsgPenaltyRecent(stock);
     const aud = id => escapeHtml(AUDITORS.find(a => a.id === id)?.name || id);
     const main = pen && pen.official && !pub ? '' : pub ? `<div class="esg-main">${esgBadge(pub.grade, { big: true })}<div><b>${ESG_WORD[pub.grade]}</b>, wynik ${Math.round(getEsgScoreOf(pub))} pkt<br><span class="text-xs text-muted">${pen?.official ? 'ocena urzędu (UEiE)' : aud(pub.auditor)}, ${escapeHtml(formatQuarterDate(pub.q))}, ważna do ${escapeHtml(formatQuarterDate(pub.until))}</span></div><span class="esg-claim-w">${esgClaimText(stock)}</span></div>${Number.isFinite(pub.e) ? renderEsgPillarList(pub) : ''}`
+        : hidden ? `<div class="esg-main">${esgBadge(null)}<div>${uiIcon('blokada', 14)} Prezes oszczędny w słowach: spółka nie publikuje oceny ESG.</div></div>`
+        : own ? `<div class="esg-main">${esgBadge(own.grade, { big: true })}<div><b>${ESG_WORD[own.grade]}</b>, wynik ${Math.round(own.score)} pkt<br><span class="text-xs text-muted">ocena własna spółki (jawny prezes)</span></div><span class="esg-claim-w">${esgClaimText(stock)}</span></div>${renderEsgPillarList(own)}`
         : `<div class="esg-main">${esgBadge(null)}<div>${esgClaimText(stock)}<br><span class="text-xs text-muted">Oceniane są spółki z Platynowej i elitarnych, ze Złotej co rok, a niższe, gdy same zamówią ocenę albo ogłoszą etykę.</span></div></div><p class="text-sm m-0"><a href="#" onclick="event.preventDefault(); rateuView.tab = 'order'; rateuView.symbol = '${stock.symbol}'; openInternetPage('rateu')">Zamów badanie w RateU</a></p>`;
     let mine = '';
     if (study?.esg) {
@@ -8307,6 +8420,8 @@ function getBankTypeClass(type) {
 
 /** Pasek wskaźników na górze okna banku. */
 function renderBankTicker() {
+    const meetings = document.getElementById('bank-meetings'); // 0.19.1c Z6
+    if (meetings) meetings.innerHTML = renderCentralBankMeetings();
     const ticker = document.getElementById('bank-ticker');
     if (!ticker) return;
     const pct = value => `${formatNumberPl((value * 100), 2)}%`;
@@ -8602,9 +8717,9 @@ function renderTicker(elementId, items) {
 let stateTab = 'overview';
 // 0.18.3 U19 (makieta 19): zakładki Państwa w bocznej szynie z grupami; grupa z jedną zakładką jest od razu zakładką.
 const STATE_TAB_GROUPS = [
-    { name: 'Gospodarka', icon: 'wykres', tabs: [['overview', 'Przegląd'], ['macro', 'Makro'], ['energy', 'Energia'], ['chains', 'Łańcuchy']] },
+    { name: 'Gospodarka', icon: 'wykres', tabs: [['overview', 'Przegląd'], ['energy', 'Energia'], ['chains', 'Łańcuchy']] },
     { name: 'Prawo', icon: 'waga', tabs: [['country', 'Kraj'], ['laws', 'Ustawy'], ['taxes', 'Podatki'], ['oversight', 'Nadzór']] },
-    { name: 'Programy', icon: 'panstwo', tabs: [['pension', 'Program emerytalny'], ['interventions', 'Działania państwa']] },
+    { name: 'Programy', icon: 'panstwo', tabs: [['pension', 'Program emerytalny'], ['projects', 'Projekty specjalne'], ['interventions', 'Historia działań']] },
     { name: 'Rynki', icon: 'rynek', tabs: [['markets', 'Rynki']] }
 ];
 let stateRailOpen = false;
@@ -8641,14 +8756,12 @@ function getBankHeadline() {
 }
 
 function getStateHeadline() {
-    const rate = (Number(centralBank?.baseInterestRate) || 0) * 100, inf = (Number(macro?.inflation) || 0) * 100, target = 2.5;
-    const infWord = inf > target + 0.5 ? 'powyżej celu' : inf < target - 1 ? 'poniżej celu' : 'blisko celu';
     const checks = typeof oversight === 'object' && oversight?.records?.player?.inspections ? ` Nadzór prowadzi kontrolę Twojego funduszu.` : '';
-    return `Stopa bazowa ${formatNumberPl(rate, 2)}%, inflacja ${formatNumberPl(inf, 1)}% (${infWord}). Rządzi: ${getRulingParty().name}.${checks}`;
+    return `Rządzi: ${getRulingParty().name}. ${macro.election.campaign ? 'Trwa kampania wyborcza.' : `Wybory za ${macro.election.quartersLeft} kw.`}${checks}`; // 0.19.1c Z6: bez stopy i inflacji
 }
 
 function switchStateTab(tab) {
-    stateTab = tab;
+    stateTab = tab === 'macro' ? 'country' : tab; // 0.19.1c Z6: zakładka Makro zniknęła
     stateRailOpen = false;
     renderStateRail();
     const main = document.getElementById('state-body');
@@ -8666,8 +8779,6 @@ function updateStateModalContent(auto = false) {
     renderTicker('state-ticker', [
         ['Skarb Państwa', formatZl(governmentTreasury, 0)],
         ['Faza koniunktury', escapeHtml(phase.name || '—')],
-        ['Stopa bazowa BC', `${formatNumberPl(((centralBank.baseInterestRate || 0) * 100), 2)}%`],
-        ['Inflacja', `${formatNumberPl((macro.inflation * 100), 1)}%`],
         ['Rząd', escapeHtml(getRulingParty().name)],
         ['Korupcja', `${formatNumberPl((oversight?.corruption || 0), 0)}/100`],
         ['Spółki państwowe', stocks.filter(s => s.isStateOwned && !s.isBankrupt).length]
@@ -8689,14 +8800,12 @@ function updateStateModalContent(auto = false) {
                     <p class="text-sm text-muted">Karze monopolistów i może zablokować skup akcji przez spółkę z Giełdy Diamentowej. Państwo samo inwestuje w rozwój urzędu.</p>${typeof renderAntitrustInterventions === 'function' ? renderAntitrustInterventions() : ''}</article>
                 <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('wykres', 20)}</span><div><h4>Koniunktura</h4><span class="bank-card-type">${escapeHtml(phase.name || '')}</span></div></header>
                     <p class="text-sm">${escapeHtml(phase.description || 'Faza cyklu gospodarczego wpływa na wyniki spółek, sektory wrażliwe na cykl i stopy procentowe.')}</p>
-                    <p class="text-sm text-muted">Wskaźnik koniunktury: ${formatNumberPl(Number(economyCycle.index || 0), 0)}/100 · zmiana PKB w kwartale: ${formatNumberPl(((economyCycle.gdpGrowth || 0) * 100), 2)}%.</p></article>
+                    <p class="text-sm text-muted">Wskaźnik koniunktury: ${formatNumberPl(Number(economyCycle.index || 0), 0)}/100.</p></article>
                 <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('fabryka', 20)}</span><div><h4>Spółki Skarbu Państwa</h4><span class="bank-card-type">nacjonalizacje i prywatyzacje · ${stocks.filter(s => s.isStateOwned && !s.isBankrupt).length}</span></div></header>
                     <ul class="list-plain text-sm" id="state-ssp-list">${stocks.filter(s => s.isStateOwned && !s.isBankrupt).sort((a, b) => (b.stateOwnershipPct || 0) - (a.stateOwnershipPct || 0) || a.name.localeCompare(b.name, 'pl')).map(s => `<li>${escapeHtml(s.name)} — ${formatNumberPl(((s.stateOwnershipPct || 0) * 100), 0)}%</li>`).join('') || '<li class="text-muted">Brak.</li>'}</ul>${renderCarousel()}</article>
             </div>
-            <div class="mt-3 p19-stack">${renderMinistryCards()}</div>`;
+            <div class="mt-3 p19-stack">${renderMinistryCards()}</div>${renderSectorCycles()}`;
         if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('ministerstwa');
-    } else if (stateTab === 'macro') {
-        body.innerHTML = renderMacroPanel();
     } else if (stateTab === 'country') {
         body.innerHTML = renderCountryPanel();
         if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('partieProgram');
@@ -8730,10 +8839,12 @@ function updateStateModalContent(auto = false) {
             </table>
             <h4>Ostatni przydział</h4>
             <p class="text-sm">${last ? last.grants.map(g => `${escapeHtml(g.name)}: ${formatZl(g.amount, 0)}`).join(' · ') : 'Jeszcze nie było przydziału.'}</p>`;
+    } else if (stateTab === 'projects') {
+        if (!document.getElementById('state-projects')) body.innerHTML = '<div id="state-projects"></div>';
+        renderCitySpecialProjects();
     } else {
         const entries = eventLog.filter(entry => entry.category === 'state').slice(0, 15);
-        body.innerHTML = `<p class="bank-lead">Rzeczywiste działania państwa w tej grze (z dziennika zdarzeń).</p>
-            <ul class="ju-tape list-plain">${entries.map(entry => `<li>${iconText(entry.text)}</li>`).join('') || '<li class="text-muted">Brak działań państwa.</li>'}</ul>`;
+        body.innerHTML = `<ul class="state-history list-plain">${entries.map(entry => `<li>${uiIcon('panstwo', 16)}<span>${escapeHtml(stripEmoji(entry.text))}</span><span class="text-xs text-muted">${Number.isFinite(entry.q) ? formatQuarterDate(entry.q) : ''}</span></li>`).join('') || '<li class="text-muted">Brak działań państwa.</li>'}</ul>`;
     }
 }
 
@@ -9396,7 +9507,7 @@ function renderGovernanceDetail(stock) {
         ${history ? `<h4>Historia uchwał</h4>${history}` : ''}`;
 }
 
-// ---------- Państwo: panel Makro (0.10.2) ----------
+// ---------- Państwo i Bank: dane makro (0.10.2; od 0.19.1c bez osobnej zakładki) ----------
 function renderSparkline(values, { width = 160, height = 36 } = {}) {
     if (values.length < 2) return '<span class="text-xs text-muted">za mało danych</span>';
     const min = Math.min(...values), max = Math.max(...values);
@@ -9405,39 +9516,46 @@ function renderSparkline(values, { width = 160, height = 36 } = {}) {
     return `<svg class="macro-spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/></svg>`;
 }
 
-function renderMacroPanel() {
-    const pct = (value, digits = 1) => `${formatNumberPl((value * 100), digits)}%`;
-    const series = key => macro.history.map(entry => entry[key]);
-    const card = (icon, title, value, sub, key) => `
-        <article class="bank-card macro-card"><header class="bank-card-head"><span class="bank-card-icon">${dataIcon(icon, 20)}</span><div><h4>${title}</h4><span class="bank-card-type">${sub}</span></div></header>
-            <div class="macro-value">${value}</div>${renderSparkline(series(key))}</article>`;
+/** Posiedzenia Banku Centralnego (Bank → Bank Centralny). */
+function renderCentralBankMeetings() {
     const decision = macro.lastDecision;
-    const election = macro.election;
-    const sectors = Object.entries(macro.sectorCycles).sort(([a], [b]) => a.localeCompare(b, 'pl'));
-    return `
-        <div class="bank-grid">
-            ${card('🔥', 'Inflacja', pct(macro.inflation), `cel BC ${pct(INFLATION_TARGET)}`, 'inflation')}
-            ${card('👷', 'Bezrobocie', pct(macro.unemployment), `naturalne ${pct(NATURAL_UNEMPLOYMENT)}`, 'unemployment')}
-            ${card('🏭', 'PKB r/r', pct(macro.gdpAnnual), escapeHtml(getEconomyPhaseInfo().name), 'gdp')}
-            ${card('🏛️', 'Stopa referencyjna', pct(centralBank.baseInterestRate, 2), `kredyty ${pct(LOAN_INTEREST_RATE, 2)} · lokaty ${pct(DEPOSIT_INTEREST_RATE, 2)}`, 'rate')}
-        </div>
-        <div class="bank-grid mt-3">
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('news', 20)}</span><div><h4>Posiedzenia Banku Centralnego</h4><span class="bank-card-type">co kwartał · prezes ${escapeHtml(centralBank.ceo?.name || '—')}</span></div></header>
-                <p class="text-sm">Ostatnia decyzja: <strong>${decision ? describeRateChange(decision.change) : '—'}</strong>${decision && Math.abs(decision.surprise) >= 0.001 ? ' <span class="text-warn">(niespodzianka)</span>' : ''}</p>
-                <p class="text-sm">Oczekiwania analityków na następne posiedzenie: <strong>${escapeHtml(macro.expectation?.label || '—')}</strong></p>
-                <p class="text-xs text-muted">Cechy prezesa: ${(centralBank.ceo?.traits || []).map(t => escapeHtml(t.name)).join(', ') || 'brak'}. Rynek reaguje mocniej na niespodziankę niż na decyzję zgodną z oczekiwaniami.</p></article>
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('glosowanie', 20)}</span><div><h4>Polityka</h4><span class="bank-card-type">${escapeHtml(getRulingParty().name)}</span></div></header>
-                <p class="text-sm">${election.campaign ? '<strong class="text-warn">Trwa kampania wyborcza.</strong>' : `Wybory za ${election.quartersLeft} kw.`}</p>
-                <p class="text-xs text-muted">Prywatyzacje ×${getRulingParty().privatization} · nacjonalizacje ×${getRulingParty().nationalization} · dotacje ×${getRulingParty().subsidies}</p>
-                ${getPoliticalFavor() ? `<p class="text-sm ${getPoliticalFavor() > 0 ? 'text-up' : 'text-down'}">${getPoliticalFavor() > 0 ? `${uiIcon('umowa', 14)} Władza jest przychylna funduszowi` : `${uiIcon('alert', 14)} Władza jest nieprzychylna funduszowi`} (${election.favor.quartersLeft} kw.)</p>` : ''}
-                <p class="text-sm"><button type="button" class="btn-ghost btn-sm" onclick="switchStateTab('country')">Prawo → Kraj: scena polityczna</button></p></article>
-        </div>
-        <h4>Cykle sektorów</h4>
-        ${getSkillLevel('financialAnalyst') < 1 ? '<p class="text-sm text-muted">Cykle sektorów (faza i czas do zmiany) odblokowuje umiejętność Analityk Finansowy (poziom 1).</p>' : ''}
-        <div class="macro-sectors">${getSkillLevel('financialAnalyst') < 1 ? '' : sectors.map(([sector, cycle]) => {
-            const phase = SECTOR_CYCLE_PHASES[cycle.phase];
-            return `<div class="macro-sector is-${cycle.phase}"><span>${dataIcon(phase.icon)} ${escapeHtml(sector)}</span><strong>${phase.name}</strong><span class="text-xs text-muted">${cycle.quartersLeft} kw.</span></div>`;
-        }).join('')}</div>`;
+    return `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('news', 20)}</span><div><h4>Posiedzenia Banku Centralnego</h4><span class="bank-card-type">co kwartał · prezes ${escapeHtml(centralBank.ceo?.name || '—')}</span></div></header>
+        <p class="text-sm">Ostatnia decyzja: <strong>${decision ? describeRateChange(decision.change) : '—'}</strong>${decision && Math.abs(decision.surprise) >= 0.001 ? ' <span class="text-warn">(niespodzianka)</span>' : ''}</p>
+        <p class="text-sm">Oczekiwania analityków na następne posiedzenie: <strong>${escapeHtml(macro.expectation?.label || '—')}</strong></p>
+        <p class="text-sm">Stopa referencyjna ${formatNumberPl(centralBank.baseInterestRate * 100, 2)}% · kredyty ${formatNumberPl(LOAN_INTEREST_RATE * 100, 2)}% · lokaty ${formatNumberPl(DEPOSIT_INTEREST_RATE * 100, 2)}%</p>
+        <p class="text-xs text-muted">Cechy prezesa: ${(centralBank.ceo?.traits || []).map(t => escapeHtml(t.name)).join(', ') || 'brak'}.</p></article>`;
+}
+/** Cykle sektorów (Państwo → Przegląd). */
+function renderSectorCycles() {
+    const locked = getSkillLevel('financialAnalyst') < 1, sectors = Object.entries(macro.sectorCycles).sort(([a], [b]) => a.localeCompare(b, 'pl'));
+    return `<h4>Cykle sektorów</h4>${locked ? '<p class="text-sm text-muted">Cykle sektorów (faza i czas do zmiany) odblokowuje umiejętność Analityk Finansowy (poziom 1).</p>' : `<div class="macro-sectors">${sectors.map(([sector, cycle]) => {
+        const phase = SECTOR_CYCLE_PHASES[cycle.phase];
+        return `<div class="macro-sector is-${cycle.phase}"><span>${dataIcon(phase.icon)} ${escapeHtml(sector)}</span><strong>${phase.name}</strong><span class="text-xs text-muted">${cycle.quartersLeft} kw.</span></div>`;
+    }).join('')}</div>`}`;
+}
+// 0.19.1c Z6 (Q1): wskaźniki schowane w Kraju, każdy z jednym zdaniem o skutku
+let countryInfoOpen = false;
+function getCountryInfoRows() {
+    const pct = (v, d = 1) => `${formatNumberPl(v * 100, d)}%`, growth = Number(society.lastGrowth) || 0, moved = Math.round(society.migration.lastPeople || 0);
+    return [
+        ['Populacja', `${formatPopulation(society.population)}, ${growth > 0 ? '▲ +' : growth < 0 ? '▼ ' : '■ '}${pct(growth, 2)} w kw.`, 'Więcej ludzi to większy popyt na towary i usługi.'],
+        ['Migracja', `${moved >= 0 ? '+' : ''}${formatInt(moved)} w kw.`, 'Napływ ludzi zwiększa populację i liczbę pracowników.'],
+        ['Edukacja', `${formatNumberPl(society.education, 0)}/100`, 'Wyższa daje więcej specjalistów.'],
+        ['Niedobór specjalistów', formatNumberPl(society.shortage, 2), 'Powyżej 1 podnosi płace specjalistów.'],
+        ['Indeks popytu', formatNumberPl(society.demandIndex, 3), 'Przyspiesza albo hamuje przychody sektorów.'],
+        ['Inflacja', pct(macro.inflation), 'Od 4% obniża marże spółek.'],
+        ['Bezrobocie', pct(macro.unemployment), 'Wysokie hamuje płace i wzmacnia opozycję.'],
+        ['PKB r/r', `${macro.gdpAnnual >= 0 ? '+' : ''}${pct(macro.gdpAnnual)}`, 'Spadek pogarsza przychody spółek i notowania rządu.'],
+        ['Stopa referencyjna', pct(centralBank.baseInterestRate, 2), 'Od niej zależą kredyty i lokaty.']
+    ];
+}
+function renderCountryInfo() {
+    return `<section class="more mt-3"><button type="button" id="country-info-btn" aria-expanded="${countryInfoOpen}" aria-controls="country-info" onclick="toggleCountryInfo()">${uiIcon('info', 16)}Więcej informacji${uiIcon('chevron-down', 16, 'chev')}</button><table class="mt" id="country-info"${countryInfoOpen ? '' : ' hidden'}><thead><tr><th scope="col">Wskaźnik</th><th scope="col">Teraz</th><th scope="col">Na co wpływa</th></tr></thead><tbody>${getCountryInfoRows().map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('')}</tbody></table></section>`;
+}
+function toggleCountryInfo() {
+    countryInfoOpen = !countryInfoOpen;
+    document.getElementById('country-info-btn')?.setAttribute('aria-expanded', String(countryInfoOpen));
+    const t = document.getElementById('country-info'); if (t) t.hidden = !countryInfoOpen;
 }
 
 // =================================================================================
@@ -9531,34 +9649,16 @@ function openCountryPanel() {
 function renderCountryPanel() {
     ensureSocietyState();
     const pct = (v, d = 1) => `${formatNumberPl((v * 100), d)}%`;
-    const series = key => society.history.map(entry => entry[key]);
-    const card = (icon, title, value, sub, key) => `
-        <article class="bank-card macro-card"><header class="bank-card-head"><span class="bank-card-icon">${dataIcon(icon, 20)}</span><div><h4>${title}</h4><span class="bank-card-type">${sub}</span></div></header>
-            <div class="macro-value">${value}</div>${key && typeof renderSparkline === 'function' ? renderSparkline(series(key)) : ''}</article>`;
-    const m = society.migration;
     const budget = society.budget;
     const wf = getWorkforceCompanies();
     const unions = wf.filter(s => s.workforce.union).length;
     const striking = wf.filter(s => s.workforce.strike);
     const sectorUnions = Object.keys(society.sectorUnions || {});
-    const lastGrowth = Number(society.lastGrowth) || 0;
     const wages = WORKFORCE_GROUPS.map(g => `<tr><td>${escapeHtml(g.name)}</td><td class="cell-number ${society.wages[g.id] > 1.005 ? 'text-down' : society.wages[g.id] < 0.995 ? 'text-up' : ''}">${formatNumberPl(society.wages[g.id], 3)}</td></tr>`).join('');
     return `
-        <p class="bank-lead">Kraj to ludzie: od struktury klas zależy popyt (sektory luksusowe kontra podstawowe), od płac i zadowolenia — koszt pracy w spółkach, od ustaw — budżet państwa i bezrobocie. Liczby płac to indeksy realne (1,00 = poziom startowy, bez inflacji).</p>
-        <div class="bank-grid">
-            ${card('👥', 'Populacja', formatPopulation(society.population), `${lastGrowth >= 0 ? '+' : ''}${formatNumberPl((lastGrowth * 100), 2)}% w kwartale`, 'population')}
-            ${card('🛒', 'Indeks popytu', formatNumberPl(society.demandIndex, 3), 'start = 1,000 · Σ udział × waga', 'demand')}
-            ${card('✈️', 'Migracja', `${(m.lastPeople || 0) >= 0 ? '+' : ''}${formatInt(Math.round(m.lastPeople || 0))}`, `atrakcyjność kraju ${formatNumberPl(Number(m.attractiveness || 0), 0)}/100${m.lowQuarters ? ` · ${uiIcon('alert', 14)} ${m.lowQuarters} kw. poniżej 40` : ''}`, 'migration')}
-            ${card('🧠', 'Niedobór specjalistów', formatNumberPl(society.shortage, 2), society.shortage > 1 ? 'popyt > podaż: płace specjalistów rosną' : 'podaż wystarcza', 'shortage')}
-        </div>
-        <div class="mt-3">${renderPartyScene()}</div>
+        <div>${renderPartyScene()}</div>
+        ${getPoliticalFavor() ? `<p class="text-sm ${getPoliticalFavor() > 0 ? 'text-up' : 'text-down'}">${uiIcon(getPoliticalFavor() > 0 ? 'umowa' : 'alert', 14)} Władza jest ${getPoliticalFavor() > 0 ? 'przychylna' : 'nieprzychylna'} funduszowi (${macro.election.favor.quartersLeft} kw.)</p>` : ''}
         ${renderSocietyCards()}
-        <div class="bank-grid mt-3">
-            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('teczka', 20)}</span><div><h4>Rynek pracy</h4><span class="bank-card-type">bezrobocie ${pct(macro.unemployment)} · indeksy płac realnych</span></div></header>
-                <table class="asset-mini-table w-full"><tbody>${wages}</tbody></table>
-                <p class="text-xs text-muted">Krzywa Phillipsa: niskie bezrobocie podnosi płace, wysokie je hamuje. Niedobór specjalistów zależy od edukacji i drenażu mózgów.</p>
-                <p class="text-sm">${uiIcon('piesc', 14)} Związki zakładowe: <strong>${unions}</strong>/${wf.length} spółek · sektorowe: <strong>${sectorUnions.length ? escapeHtml(sectorUnions.join(', ')) : 'brak'}</strong> · strajki teraz: <strong>${striking.length}</strong>${striking.length ? ` (${striking.slice(0, 4).map(s => escapeHtml(s.name)).join(', ')})` : ''}</p></article>
-        </div>
         <div class="bank-grid mt-3">
             <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('raport', 20)}</span><div><h4>Ustawy</h4></div></header>${renderLawsShort()}</article>
             <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('bank', 20)}</span><div><h4>Budżet państwa</h4><span class="bank-card-type">Skarb Państwa ${formatZl(governmentTreasury, 0)}</span></div></header>
@@ -9576,8 +9676,13 @@ function renderCountryPanel() {
                 <p class="p19 small"><button type="button" class="lk" onclick="switchStateTab('overview')">Gospodarka → Przegląd: karty ministerstw</button></p>
                 <p class="text-xs text-muted">Deficyt przez 4 kwartały podnosi rentowność obligacji skarbowych o 0,25 pp${budget.bondPremium ? ` (teraz: ${uiIcon('ok', 14)} premia naliczana)` : ''}. Przez 8 kwartałów — rząd podnosi CIT albo tnie ustawy (zależnie od partii).</p></article>
         </div>
+        <div class="bank-grid mt-3">
+            <article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${uiIcon('teczka', 20)}</span><div><h4>Rynek pracy</h4><span class="bank-card-type">indeksy płac realnych</span></div></header>
+                <table class="asset-mini-table w-full"><tbody>${wages}</tbody></table>
+                <p class="text-sm">${uiIcon('piesc', 14)} Związki zakładowe: <strong>${unions}</strong>/${wf.length} spółek · sektorowe: <strong>${sectorUnions.length ? escapeHtml(sectorUnions.join(', ')) : 'brak'}</strong> · strajki teraz: <strong>${striking.length}</strong>${striking.length ? ` (${striking.slice(0, 4).map(s => escapeHtml(s.name)).join(', ')})` : ''}</p></article>
+        </div>
         ${typeof renderEnergyCountryFacts === 'function' && hasEnergyState() ? `<dl class="country-facts mt-3">${renderEnergyCountryFacts()}</dl>` : ''}
-        `;
+        ${renderCountryInfo()}`;
 }
 
 // ---------- Karta spółki: Zatrudnienie ----------
@@ -9832,28 +9937,36 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 // 0.18.1 P4 (Z10): BANER KRYZYSU — niemodalny, u góry ekranu, przy starcie linii i każdym etapie (wszystkie 6 linii).
 // Animacja spadającego wykresu tylko bez prefers-reduced-motion (CSS). Czeka na zgodność z makietą (ekran 22 listy designu).
 // =================================================================================
-const CRISIS_BANNER_HINTS = {
-    banking: 'Banki, finanse i nieruchomości tanieją, a kredyt drożeje. Bronią się Żywność i Medycyna.',
-    dotcom: 'Technologia, Gaming i Media tracą najmocniej. Energia, Żywność i dobra konsumpcyjne trzymają się lepiej.',
-    oil: 'Drogie paliwo uderza w transport, turystykę i chemię. Zyskuje Energia, rośnie inflacja.',
-    black: 'Cały rynek gwałtownie spada i długo się podnosi. Gotówka daje czas na zakupy po dnie.',
-    pandemic: 'Turystyka, usługi i lotnictwo stoją. Zyskują Medycyna, Technologia, Gaming i magazyny.',
-    supply: 'Fabryki zależne od dostaw tracą (motoryzacja, przemysł), drożeją półprodukty. Zyskują magazyny i dostawcy z innych krajów.'
-};
-function showCrisisBanner(line, stage) {
-    if (typeof document === 'undefined' || !line || !CRISIS_LINES[line.id]) return null;
+// 0.19.1c Z4 (makieta 63): mały panel kryzysu w lewym dolnym rogu, zwijany do plakietki; wybór gracza zostaje w ustawieniach przeglądarki.
+const CRISIS_PANEL_KEY = 'gra_inwestycyjna_crisis_collapsed';
+function isCrisisPanelCollapsed() { try { return localStorage.getItem(CRISIS_PANEL_KEY) === '1'; } catch (e) { return false; } }
+function toggleCrisisPanel() {
+    try { localStorage.setItem(CRISIS_PANEL_KEY, isCrisisPanelCollapsed() ? '0' : '1'); } catch (e) { /* brak localStorage */ }
+    renderCrisisPanel();
+    document.querySelector('#crisis-panel button')?.focus();
+}
+/** Rysuje panel albo plakietkę bieżącego kryzysu; bez kryzysu znika. Przerysowuje tylko po zmianie. */
+function renderCrisisPanel() {
+    if (typeof document === 'undefined') return null;
+    let el = document.getElementById('crisis-panel');
+    const line = typeof crisisLine === 'object' ? crisisLine : null, def = line && CRISIS_LINES[line.id];
+    if (!def) { el?.remove(); document.getElementById('crisis-live')?.remove(); return null; }
     if (line.id === 'supply' && typeof unlockAcademyEntry === 'function') unlockAcademyEntry('efektByka');
-    const def = CRISIS_LINES[line.id], variant = def.variants?.[line.variant];
-    let el = document.getElementById('crisis-banner');
-    if (!el) { el = document.createElement('div'); el.id = 'crisis-banner'; el.className = 'crisis-banner'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
-    const idx = CRISIS_STAGES.indexOf(stage);
-    el.dataset.line = line.id; el.dataset.stage = stage; el.hidden = false;
-    el.innerHTML = `<svg class="crisis-banner-chart" viewBox="0 0 64 32" aria-hidden="true"><polyline points="2,6 14,9 22,7 32,16 40,14 50,25 62,28"/></svg>
-        <div class="crisis-banner-text"><strong>${uiIcon(def.svg || 'alert', 16)} ${escapeHtml(def.name)}${variant ? `: ${escapeHtml(variant.name.toLowerCase())}` : ''}</strong>
-        <span class="crisis-banner-stage">Etap ${idx + 1} z ${CRISIS_STAGES.length}: ${escapeHtml(CRISIS_STAGE_NAMES[stage] || stage)}</span>
-        <span class="crisis-banner-hint">Co to znaczy dla Ciebie: ${escapeHtml(CRISIS_BANNER_HINTS[line.id] || '')}</span></div>
-        <button type="button" class="btn-ghost-icon crisis-banner-close" aria-label="Zamknij baner kryzysu" onclick="closeCrisisBanner()">${uiIcon('zamknij', 16)}</button>`;
-    el.classList.remove('is-anim'); void el.offsetWidth; el.classList.add('is-anim'); // animacja od nowa przy każdym etapie
+    const collapsed = isCrisisPanelCollapsed(), idx = Math.max(0, CRISIS_STAGES.indexOf(line.stage)), total = CRISIS_STAGES.length, stage = CRISIS_STAGE_NAMES[line.stage] || line.stage, variant = def.variants?.[line.variant];
+    const name = `${def.name}${variant ? `: ${variant.name.toLowerCase()}` : ''}`, sig = [name, line.stage, collapsed].join('|');
+    if (el?.dataset.sig === sig) return el;
+    const isNew = !el, stageChanged = el?.dataset.stage !== line.stage;
+    if (!el) { el = document.createElement('div'); el.id = 'crisis-panel'; document.body.appendChild(el); }
+    let live = document.getElementById('crisis-live');
+    if (!live) { live = document.createElement('div'); live.id = 'crisis-live'; live.className = 'sr-only'; live.setAttribute('aria-live', 'polite'); document.body.appendChild(live); }
+    if (stageChanged) live.textContent = `${name}: ${stage}, etap ${idx + 1} z ${total}`;
+    Object.assign(el.dataset, { sig, stage: line.stage, line: line.id });
+    el.className = `crisis-panel${isNew ? ' is-new' : ''}`;
+    el.innerHTML = collapsed
+        ? `<button type="button" class="crb" aria-expanded="false" aria-label="Pokaż panel kryzysu: ${escapeHtml(name)}, ${stage}, etap ${idx + 1} z ${total}" onclick="toggleCrisisPanel()">${uiIcon(def.svg || 'alert', 16)}${escapeHtml(def.name)} <span class="n">${idx + 1} z ${total}</span></button>`
+        : `<aside class="cr" role="region" aria-label="Kryzys: ${escapeHtml(name)}"><header>${uiIcon(def.svg || 'alert', 20)}<h3>${escapeHtml(name)}</h3><button type="button" class="x" aria-expanded="true" aria-controls="crisis-body" aria-label="Zwiń panel kryzysu" onclick="toggleCrisisPanel()">${uiIcon('chevron-down', 16)}</button></header>
+        <div id="crisis-body"><div class="stg"><b>${stage}</b><span class="n">etap ${idx + 1} z ${total}</span></div><div class="steps" role="img" aria-label="Etap ${idx + 1} z ${total}: ${stage}">${CRISIS_STAGES.map((_, i) => `<i class="${i === idx ? 'now' : i < idx ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="chips">${def.down.map(s => `<span class="pill down">▼ ${escapeHtml(s)}</span>`).join('')}${def.up.map(s => `<span class="pill up">▲ ${escapeHtml(s)}</span>`).join('')}</div></div></aside>`;
     return el;
 }
 /** 0.18.8 D5 (makieta 29): baner „Czarny łabędź” — osobny wariant `.swan` (role=alert raz), fakty, chipy sektorów, plakietka w pasku do końca łabędzia. */
@@ -9903,7 +10016,6 @@ function updateSwanChip(show = !document.getElementById('swan-banner') || docume
     chip.innerHTML = `${uiIcon(SWAN_ICONS[swan.id] || 'kryzys-bank', 14)}${escapeHtml(swan.name)} · ${now} z ${of} kw.`;
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('swan-banner') && !document.getElementById('swan-banner').hidden) closeSwanBanner(); });
-function closeCrisisBanner() { const el = document.getElementById('crisis-banner'); if (el) el.hidden = true; }
 
 
 // =================================================================================

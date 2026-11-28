@@ -4548,9 +4548,6 @@ body { padding-top: 26px; }
 .notif-close { background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 6px; }
 .nav-badge-alert { position: absolute; top: 4px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-md); background: var(--color-down); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 
-/* U1: grupy w tabeli pozycji portfela */
-.portfolio-group-row td { font-size: 0.72rem; letter-spacing: 0.04em; color: var(--text-muted, #8b949e); padding-top: 10px; border-bottom: 1px solid var(--border-color, #30363d); }
-
 /* U2: NewHorizons — zwijanie i bez wewnętrznego przewijania (nie „wisi” nad listą spółek) */
 body.dark-mode #startup-incubator-panel.panel, #startup-incubator-panel.panel { max-height: none; overflow: visible; }
 #startup-incubator-panel.collapsed .startup-panel-content { display: none !important; }
@@ -5698,23 +5695,18 @@ body.dark-mode #stock-table tr.sector-subheader td, #stock-table tr.sector-subhe
   #internet-modal .net-body { overflow: auto; }
 }
 
-/* 0.18.1 P4 (Z10): baner kryzysu — niemodalny, u góry ekranu; animacja tylko bez prefers-reduced-motion */
-.crisis-banner { position: fixed; top: var(--space-3); left: 50%; transform: translateX(-50%); z-index: 900; width: min(640px, calc(100vw - 32px));
-  display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border-radius: var(--radius-md);
-  background: var(--color-bg-raised); border: 1px solid var(--color-border-warn); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); color: var(--color-text-primary); font-size: var(--text-body-sm-size); }
-.crisis-banner[hidden] { display: none; }
-.crisis-banner-chart { flex: 0 0 64px; height: 32px; }
-.crisis-banner-chart polyline { fill: none; stroke: var(--color-text-down); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.crisis-banner-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.crisis-banner-text strong { color: var(--color-text-warn); display: inline-flex; gap: 6px; align-items: center; }
-.crisis-banner-stage { color: var(--color-text-secondary); }
-.crisis-banner-close { flex: 0 0 auto; }
-@media (prefers-reduced-motion: no-preference) {
-  .crisis-banner.is-anim { animation: crisis-banner-in 0.35s ease-out; }
-  .crisis-banner.is-anim .crisis-banner-chart polyline { stroke-dasharray: 120; stroke-dashoffset: 120; animation: crisis-banner-fall 1.2s ease-in forwards; }
-}
-@keyframes crisis-banner-in { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
-@keyframes crisis-banner-fall { to { stroke-dashoffset: 0; } }
+/* 0.19.1c Z4 (makieta 63): panel kryzysu w lewym dolnym rogu, nie modalny, poniżej okien */
+.crisis-panel { position: fixed; left: 16px; bottom: 16px; z-index: 900; }
+.crisis-panel .cr { width: 300px; box-sizing: border-box; border: 1px solid var(--ink-600); border-left: 5px solid var(--color-text-down); border-radius: 6px; background: var(--color-bg-raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); padding: 10px 12px; }
+.crisis-panel .cr header { display: grid; grid-template-columns: 22px minmax(0, 1fr) 28px; gap: 8px; align-items: center; } .crisis-panel .cr header svg { color: var(--color-text-down); } .crisis-panel .cr h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.crisis-panel .x { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; } .crisis-panel .cr header .x svg { color: var(--color-text-secondary); }
+.crisis-panel .stg { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; } .crisis-panel .n { color: var(--color-text-muted); font-family: var(--font-family-mono); }
+.crisis-panel .steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 5px 0 8px; } .crisis-panel .steps i { height: 6px; border-radius: 2px; background: var(--ink-700); } .crisis-panel .steps i.on { background: var(--color-text-secondary); } .crisis-panel .steps i.now { background: var(--color-text-primary); }
+.crisis-panel .chips { display: flex; flex-wrap: wrap; gap: 4px; } .crisis-panel .pill { padding: 1px 7px; border: 1px solid var(--ink-600); border-radius: 999px; font-size: 12px; } .crisis-panel .pill.down { color: var(--color-text-down); } .crisis-panel .pill.up { color: var(--color-text-up); }
+.crisis-panel .crb { display: inline-flex; gap: 8px; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--ink-600); border-left: 5px solid var(--color-text-down); border-radius: 999px; background: var(--color-bg-raised); color: var(--color-text-primary); font: 600 12px var(--font-family-sans); cursor: pointer; } .crisis-panel .crb svg { color: var(--color-text-down); }
+@media (max-width: 640px) { .crisis-panel { left: 10px; right: 10px; bottom: 70px; } .crisis-panel .cr { width: 100%; } }
+@media (prefers-reduced-motion: no-preference) { .crisis-panel.is-new { animation: crisis-panel-in 0.35s ease-out; } }
+@keyframes crisis-panel-in { from { transform: translateY(12px); opacity: 0; } }
 
 /* ===== 0.18 (z plany/design/makiety/018.css, wklejone w P5 0.18.1) ===== */
 /* 0.18: Łańcuchy, bilans dóbr, IPO, szlaki i miasta (projekt: plany/design/13–16_*.md).
@@ -6882,3 +6874,74 @@ fieldset.sector-chips { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
     .wallet { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--color-text-secondary); } .wallet .n { font-weight: 600; color: var(--color-text-primary); }
 }
 .p19-stack { display: grid; gap: 12px; }
+
+/* 0.19.1c Z2 (makieta 61): pozycje funduszu w grupach */
+.pos { table-layout: fixed; }
+.pos th, .pos td { padding: 7px 6px; text-align: right; font-weight: 400; vertical-align: top; overflow-wrap: anywhere; }
+.pos th:first-child, .pos td:first-child { text-align: left; }
+.pos col.c1 { width: 40%; } .pos col.c2 { width: 13%; } .pos col.c3 { width: 19%; } .pos col.c4 { width: 28%; }
+.pos .n { font-family: var(--font-family-mono); }
+.pos small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.pos .g1 > td { background: var(--color-bg-sunken); border-top: 1px solid var(--ink-700); } .pos .g2 > td { background: var(--color-bg-surface); }
+.pos .gb { display: inline-flex; gap: 6px; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: 600 13px var(--font-family-sans); cursor: pointer; text-align: left; }
+.pos .g2 .gb { font-weight: 400; padding-left: 16px; }
+.pos .gb .chev { transition: transform .15s; color: var(--color-text-muted); } .pos .gb[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.pos .gb .cnt { color: var(--color-text-muted); font-weight: 400; font-size: 12px; }
+.pos .p1 > td:first-child { padding-left: 38px; } .pos .p0 > td:first-child { padding-left: 24px; }
+.pos .pa { display: inline-flex; gap: 6px; justify-content: flex-end; margin-top: 4px; flex-wrap: wrap; }
+.pos .bs, .sltp .bs { height: 24px; padding: 0 8px; border: 1px solid var(--ink-600); border-radius: 4px; background: var(--color-bg-surface); color: var(--color-text-primary); font: 600 12px var(--font-family-sans); cursor: pointer; }
+.pos .bs:disabled { color: var(--color-text-disabled); border-color: var(--ink-700); cursor: not-allowed; }
+.pos .why { display: block; margin-top: 4px; font-size: 12px; color: var(--color-text-muted); }
+@media (max-width: 560px) { .pos th, .pos td { padding: 7px 3px; } .pos col.c1 { width: 38%; } .pos col.c4 { width: 30%; } .pos .p1 > td:first-child { padding-left: 22px; } .pos .g2 .gb { padding-left: 8px; } }
+@media (prefers-reduced-motion: reduce) { .pos .gb .chev { transition: none; } }
+
+/* 0.19.1c Z3: stop loss i take profit (pozycja i szuflada) */
+.pos .ord { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ord .pill, .sltp .pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--ink-600); border-radius: 999px; font-size: 12px; color: var(--color-text-secondary); }
+.sltp .pill.warn { border-color: var(--color-border-warn); color: var(--color-text-warn); }
+.sltp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); text-align: left; }
+.sltp .f { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 6px; align-items: center; }
+.sltp label { grid-column: 1 / -1; font-size: 12px; font-weight: 600; }
+.sltp input { min-width: 0; width: 100%; height: 28px; margin: 0; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--color-border-strong); border-radius: 4px; background: var(--color-bg-surface); color: var(--color-text-primary); font: 13px var(--font-family-mono); text-align: right; }
+.sltp input[aria-invalid="true"] { border-color: var(--color-text-down); }
+.sltp .st { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--color-text-secondary); }
+.sltp .bs { height: 28px; }
+.sltp .seg { display: inline-flex; gap: 0; margin: 0; padding: 0; border: 0; background: none; } .sltp .seg button { height: 28px; padding: 0 8px; border: 1px solid var(--color-border-strong); background: var(--color-bg-surface); color: var(--color-text-primary); font: 12px var(--font-family-sans); cursor: pointer; margin: 0 0 0 -1px; border-radius: 0 4px 4px 0; } .sltp .seg button:first-child { border-radius: 4px 0 0 4px; margin: 0; }
+.sltp .seg button[aria-pressed="true"] { border-color: var(--color-border-accent); background: var(--color-bg-accent-soft); color: var(--color-text-accent); position: relative; }
+.sltp .err { color: var(--color-text-down); display: inline-flex; gap: 4px; align-items: center; }
+.pos .sltp { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+@media (max-width: 560px) { .sltp { grid-template-columns: minmax(0, 1fr); } }
+
+/* 0.19.1c Z5, Z7 (makieta 62): zjednoczona giełda, połączone rynki, kropka aktywności */
+.ux { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); margin-bottom: 12px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); overflow: hidden; }
+.ux .art, .ux-art { background: var(--ink-950); min-height: 220px; display: grid; place-items: center; } .ux .art { border-right: 1px solid var(--ink-700); }
+.ux .art svg, .ux-art svg { width: 100%; height: auto; max-height: 300px; display: block; fill: none; stroke-linecap: round; }
+.ux .tx { padding: 14px 16px; display: grid; gap: 10px; align-content: start; }
+.ux h3 { margin: 0; font-family: 'IBM Plex Sans Condensed', var(--font-family-sans); font-size: 19px; font-weight: 600; } .ux h3 small { color: var(--color-text-muted); font: 12px var(--font-family-mono); }
+.ux .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; } .ux .kv dt { color: var(--color-text-muted); } .ux .kv dd { margin: 0; text-align: right; font-family: var(--font-family-mono); }
+.ux .ln, .ux-art .ln { stroke: var(--ink-500); stroke-width: 1.4; } .ux .ln.hub, .ux-art .ln.hub { stroke: var(--color-text-info); stroke-width: 2; }
+.ux .bd, .ux-art .bd { fill: var(--ink-750); stroke: var(--ink-400); stroke-width: 1.4; } .ux .bd.hub, .ux-art .bd.hub { fill: var(--ink-700); stroke: var(--color-text-primary); }
+.ux .wi, .ux-art .wi { stroke: var(--ink-500); stroke-width: 1.2; } .ux .dot, .ux-art .dot { fill: var(--color-text-info); stroke: none; }
+.ux svg text, .ux-art svg text { fill: var(--color-text-primary); stroke: none; font: 600 12px var(--font-family-sans); text-anchor: middle; } .ux svg text.sub, .ux-art svg text.sub { fill: var(--color-text-muted); font: 11px var(--font-family-mono); }
+.lk { width: 100%; border-collapse: collapse; } .lk th, .lk td { padding: 8px 6px; text-align: left; border-bottom: 1px solid var(--ink-800); font-weight: 400; } .lk thead th { font-size: 12px; color: var(--color-text-muted); } .lk td:last-child, .lk th:last-child { text-align: right; } .lk td:last-child { font-family: var(--font-family-mono); } .lk tbody th { font-weight: 600; } .lk svg { vertical-align: -3px; color: var(--color-text-muted); }
+.links-card { margin-bottom: 12px; }
+.live { display: inline-flex; gap: 7px; align-items: center; font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+.live i { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--color-text-up); flex: none; }
+.live.off i { background: none; border: 1.5px solid var(--ink-400); box-sizing: border-box; }
+@media (prefers-reduced-motion: no-preference) { .live:not(.off) i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--color-text-up); animation: live-pulse 1.8s ease-out infinite; } }
+@keyframes live-pulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(2.6); opacity: 0; } }
+@media (max-width: 860px) { .ux { grid-template-columns: minmax(0, 1fr); } .ux .art { border-right: 0; border-bottom: 1px solid var(--ink-700); } }
+
+/* 0.19.1c Z6 (makieta 63): Więcej informacji i Historia działań */
+.more { border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); }
+.more > button { display: flex; gap: 8px; align-items: center; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: 600 14px var(--font-family-sans); cursor: pointer; text-align: left; }
+.more .chev { margin-left: auto; color: var(--color-text-muted); transition: transform .15s; } .more > button[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.mt { width: 100%; border-collapse: collapse; } .mt[hidden] { display: none; } .mt th, .mt td { padding: 7px 14px; text-align: left; border-top: 1px solid var(--ink-800); font-weight: 400; vertical-align: top; } .mt thead th { font-size: 12px; color: var(--color-text-muted); } .mt td:nth-child(2) { font-family: var(--font-family-mono); white-space: nowrap; } .mt td:nth-child(3) { color: var(--color-text-secondary); }
+.state-history li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--ink-800); } .state-history svg { margin-top: 2px; color: var(--color-text-muted); }
+@media (max-width: 560px) { .mt thead { display: none; } .mt tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .mt td:nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-top: 0; } }
+@media (prefers-reduced-motion: reduce) { .more .chev { transition: none; } }
+
+/* 0.19.1c Z10: zapis ze starej wersji gry */
+.old-save-notice { position: fixed; top: 150px; left: 50%; transform: translateX(-50%); z-index: 950; width: min(640px, calc(100vw - 32px)); }
+.old-save-notice .alert { display: flex; gap: 12px; align-items: center; margin: 0; padding: 14px 16px; background: var(--color-bg-raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); }
+.old-save-notice .alert > span { flex: 1; }
