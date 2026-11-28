@@ -38,14 +38,16 @@ const CITY_UNLOCK_DONATION = 1000; // odblokowanie obligacji komunalnych i festy
 // =================================================================================
 
 /** Uzupełnia obiekt miasta o pola etapu E1 (nowa gra i stare zapisy). */
-function ensureCityModel() {
-    if (!city.mayor) city.mayor = {};
-    const mayor = city.mayor;
+function ensureCityModel(c = city) {
+    if (!c.mayor) c.mayor = {};
+    const mayor = c.mayor;
     if (!MAYOR_POLICIES[mayor.policy]) mayor.policy = 'infrastructure';
     if (!mayor.name || mayor.name === 'Prezydent Startowy') mayor.name = getRandomElement(MAYOR_NAMES);
     if (!Number.isFinite(mayor.support)) mayor.support = 55;
     if (!Number.isFinite(mayor.electionYear)) mayor.electionYear = 4;
+    if (!Array.isArray(mayor.policies) || mayor.policies[0] !== mayor.policy) mayor.policies = [mayor.policy, ...(mayor.policies || []).filter(p => p !== mayor.policy && MAYOR_POLICIES[p])].slice(0, 2); // 0.19.2a: polityka główna = pierwsza z 2
     mayor.taxModifier = MAYOR_POLICIES[mayor.policy].taxModifier;
+    if (c !== city) return;
     if (!Array.isArray(city.availableAttractions)) city.availableAttractions = CITY_ATTRACTIONS.map(item => ({ ...item }));
     if (city.election === undefined) city.election = null;
     if (!Number.isFinite(city.playerDonatedAmount)) city.playerDonatedAmount = 0;
@@ -54,6 +56,7 @@ function ensureCityModel() {
 /** Nowa gra: model miasta i pierwszy festyn po pół roku gry. */
 function initCityModel() {
     ensureCityModel();
+    if (typeof initCities === 'function') initCities(); // 0.19.2a C1: Stolica + 18 miast
     if (!festival) nextFestivalCountdown = BASE_DELAYS.quarterly * 2;
 }
 
@@ -105,54 +108,58 @@ function aiDonateToCity(ai, amount) {
 // GOSPODARKA MIASTA I POLITYKI (co rok gry)
 // =================================================================================
 
-function runCityEconomy() {
-    ensureCityModel();
-    const expenses = city.baseExpenses + city.infrastructureLevel * 10000;
-    const citizenTax = city.population * 25;
+/** Roczna gospodarka miasta (0.19.2a: każde otwarte miasto; dotacja państwa i dziennik tylko w Stolicy). */
+function runCityEconomy(c = city) {
+    ensureCityModel(c);
+    const capital = c === city, scale = (c.baseExpenses || CITY_BASE_EXPENSES) / CITY_BASE_EXPENSES;
+    const expenses = c.baseExpenses + c.infrastructureLevel * 10000 * scale;
+    const citizenTax = c.population * 25;
     let stateGrant = 0;
-    if (governmentTreasury > 10000000) {
+    if (capital && governmentTreasury > 10000000) {
         stateGrant = governmentTreasury * 0.01;
         governmentTreasury -= stateGrant;
         logEvent(`🏛️ Rząd przekazał ${formatZl(stateGrant, 0)} dotacji dla miasta ${city.name}.`, 'state');
     }
-    city.budget += citizenTax + stateGrant - expenses;
+    c.budget += citizenTax + stateGrant - expenses;
 
-    runMayorPolicy();
+    runMayorPolicy(c);
 
-    const growth = getRandomInRange(0.01, 0.02) + (city.infrastructureLevel - 1) * 0.01;
-    city.population += Math.floor(city.population * growth);
+    const growth = getRandomInRange(0.01, 0.02) + (c.infrastructureLevel - 1) * 0.01;
+    c.population += Math.floor(c.population * growth);
 
     // Poparcie: budżet na plusie i rozwój pomagają, dziura budżetowa szkodzi; powolny powrót do 50.
-    const mayor = city.mayor;
-    mayor.support += (city.budget > 0 ? 3 : -8) + (city.infrastructureLevel - 1) * 5 + (50 - mayor.support) * 0.1;
+    const mayor = c.mayor;
+    mayor.support += (c.budget > 0 ? 3 : -8) + (c.infrastructureLevel - 1) * 5 + (50 - mayor.support) * 0.1;
     mayor.support = Math.max(5, Math.min(95, mayor.support));
 
-    logEvent(`🏙️ Roczne rozliczenie miasta ${city.name}: budżet ${formatZl(city.budget, 0)}, mieszkańców ${formatInt(city.population)}, poparcie burmistrza ${formatNumberPl(mayor.support, 0)}%.`, 'city');
+    if (capital) logEvent(`🏙️ Roczne rozliczenie miasta ${city.name}: budżet ${formatZl(city.budget, 0)}, mieszkańców ${formatInt(city.population)}, poparcie burmistrza ${formatNumberPl(mayor.support, 0)}%.`, 'city');
 }
 
-function runMayorPolicy() {
-    const policy = city.mayor.policy;
-    city.mayor.taxModifier = MAYOR_POLICIES[policy].taxModifier;
+let cityOtherTendersLeft = 0; // 0.19.2a: przetargi miast spoza Stolicy w bieżącym roku
+function runMayorPolicy(c = city) {
+    const policy = c.mayor.policy;
+    c.mayor.taxModifier = MAYOR_POLICIES[policy].taxModifier;
 
     if (policy === 'infrastructure') {
-        city.infrastructureLevel += 0.05;
-        commissionCityTender();
+        c.infrastructureLevel += 0.05;
+        if (c === city) commissionCityTender();
+        else if (cityOtherTendersLeft > 0 && commissionCityTender(c)) cityOtherTendersLeft--;
     } else if (policy === 'business') {
         // Program wsparcia lokalnego biznesu: kilka spółek dostaje dotację i lepszy sentyment.
         const candidates = stocks.filter(s => !s.assetType && !s.isBankrupt && !s.isStateOwned);
         for (let i = 0; i < 3 && candidates.length; i++) {
             const stock = candidates.splice(Math.floor(Math.random() * candidates.length), 1)[0];
-            const grant = Math.min(20000, Math.max(0, city.budget * 0.02));
+            const grant = Math.min(20000, Math.max(0, c.budget * 0.02));
             if (grant > 0) {
-                city.budget -= grant;
+                c.budget -= grant;
                 adjustCompanyCash(stock, grant);
                 adjustBalanceSheet(stock, { assets: grant, retainedEarnings: grant });
                 recordPayment('external:miasto', stock, grant, 'Program wsparcia biznesu');
             }
             applyPriceEffect(stock.symbol, 0.02, 'positive', 'company');
-            logEvent(`🏙️ Program wsparcia biznesu: ${stock.name} otrzymuje ${formatZl(grant, 0)} dotacji od miasta.`, 'city');
+            if (c === city) logEvent(`🏙️ Program wsparcia biznesu: ${stock.name} otrzymuje ${formatZl(grant, 0)} dotacji od miasta.`, 'city');
         }
-    } else if (policy === 'municipal') {
+    } else if (policy === 'municipal' && c === city) { // spółki miejskie należą do Stolicy (H7)
         municipalCompanies.forEach(company => { company.budget += 10000; });
         if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
     }
@@ -162,7 +169,7 @@ function runMayorPolicy() {
  * Miasto zleca inwestycję budowlaną: dotacja dla spółki (najchętniej państwowej lub z sektora usług
  * publicznych), która ogłasza przetarg istniejącą ścieżką startCompanyInvestment.
  */
-function commissionCityTender() {
+function commissionCityTender(c = city) {
     const eligibleOptions = stock => getInvestmentCatalogForCompany(stock)
         .filter(item => CONSTRUCTION_KINDS.includes(item.kind) && (Number(stock.departments?.development?.level) || 0) >= item.minDevLevel);
     const candidates = stocks
@@ -176,21 +183,21 @@ function commissionCityTender() {
         const investment = getRandomElement(options);
         const spec = getConstructionSpec(investment.id);
         const grant = Math.round(spec.cost * 1.3);
-        if (city.budget < grant) return null;
+        if (c.budget < grant) return null;
 
-        city.budget -= grant;
+        c.budget -= grant;
         adjustCompanyCash(stock, grant);
         adjustBalanceSheet(stock, { assets: grant, retainedEarnings: grant });
         const result = startCompanyInvestment(stock, investment.id, 'owner');
         if (result.ok) {
             recordPayment('external:miasto', stock, grant, `Dotacja miejska: ${spec.name}`);
-            logEvent(`🏙️ Burmistrz ${city.mayor.name} zleca przez ${stock.name} inwestycję „${spec.name}” (dotacja ${formatZl(grant, 0)}) — przetarg dla firm budowlanych.`, 'city');
+            if (c === city) logEvent(`🏙️ Burmistrz ${city.mayor.name} zleca przez ${stock.name} inwestycję „${spec.name}” (dotacja ${formatZl(grant, 0)}) — przetarg dla firm budowlanych.`, 'city');
             return stock.symbol;
         }
         // Nie udało się ogłosić przetargu — dotacja wraca do miasta.
         adjustCompanyCash(stock, -grant);
         adjustBalanceSheet(stock, { assets: -grant, retainedEarnings: -grant });
-        city.budget += grant;
+        c.budget += grant;
     }
     return null;
 }
@@ -201,7 +208,9 @@ function commissionCityTender() {
 
 function processCityYearly() {
     ensureCityModel();
+    cityOtherTendersLeft = CITY_OTHER_TENDERS_PER_YEAR;
     runCityEconomy();
+    if (typeof getOpenCities === 'function') for (const c of getOpenCities()) if (c !== city) runCityEconomy(c); // 0.19.2a C1
     if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic();
 
     city.mayor.electionYear--;

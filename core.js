@@ -6009,7 +6009,8 @@ function drawEducationPriority() {
 /** Miasto rośnie razem z krajem (tempo krajowe co kwartał; składnik lokalny bez zmian). */
 function growCityWithCountry(growthRate) {
     if (typeof city !== 'object' || !city || !Number.isFinite(city.population)) return;
-    city.population = Math.max(1000, Math.round(city.population * (1 + growthRate)));
+    for (const c of typeof getOpenCities === 'function' ? getOpenCities() : [city]) if (Number.isFinite(c.population)) c.population = Math.max(1000, Math.round(c.population * (1 + growthRate)));
+    if (typeof updateCityResidents === 'function') updateCityResidents(); // 0.19.2a C1: mieszkańcy z udziałów
 }
 
 /** Co kwartał (z advanceMacroQuarter): demografia, klasy, popyt, rynek pracy, ustawy i budżet. */

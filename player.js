@@ -24,7 +24,7 @@ let playerHasTBillAccess = false;
 let city = {
     name: "Miasto",
     population: getRandomIntInRange(25000, 45000), // Startowa populacja
-    budget: 1000000, // Startowy budżet miasta
+    budget: 1050000, // Startowy budżet Stolicy (0.19.2a H5: 35% z 3 mln dla 11 miast)
     infrastructureLevel: 1.0, // Mnożnik (1.0 = 100%)
     baseExpenses: 50000, // Stałe wydatki (policja, szkoły) na rok
     mayor: {

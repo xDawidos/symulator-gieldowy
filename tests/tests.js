@@ -6198,7 +6198,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 30, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -14535,7 +14535,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 30, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15033,7 +15033,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 29); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 30); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -19192,7 +19192,7 @@ group('0.19.1c Z6 Zakładki Państwa', () => {
 
 group('0.19.1c Z8 Bez Włoskiej Giełdy (zapis v29)', () => {
     test('rynek, wymogi i hasło zniknęły; operator EURONEXT ma zmyśloną nazwę', () => {
-        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assertEq(SUPPORTED_SAVE_VERSIONS.join(), '29');
+        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assertEq(SUPPORTED_SAVE_VERSIONS.join(), String(SAVE_FORMAT_VERSION)); // 0.19.2a: v30
     });
     test('migracja v28: spółka PRV z wymogami NH przechodzi na NH, słaba wychodzi z giełdy, fundusz i bot dostają kurs, bez duchów', () => {
         const [good, weak] = world156(3, 1_000_000); for (const s of [good, weak]) { s.quarterlyEarnings = 20_000; s.market = 'PRV'; s.marketSinceQ = 3; } weak.price = 1; weak.cash = 1e6; weak.sharesHeld = 300; governmentTreasury = 1e6;
@@ -19225,10 +19225,57 @@ group('0.19.1c Z10 Nowa aktualizacja, nowy zapis', () => {
         try {
             assertEq(snap.version, SAVE_FORMAT_VERSION); assertEq(SUPPORTED_SAVE_VERSIONS.join(), String(SAVE_FORMAT_VERSION));
             preloadedSaveCandidates = [{ source: 'test', snapshot: snap }]; assertEq(restoreSavedGame(), true, 'v29'); assert(!oldSaveBlocked);
-            const old = { ...JSON.parse(JSON.stringify(snap)), version: 28 }; old.stocks[0].price = 1; preloadedSaveCandidates = [{ source: 'test', snapshot: old }];
-            assertEq(restoreSavedGame(), 'old', 'v28'); assert(oldSaveBlocked && saveDisabledUntilReload, 'blokada'); assertEq(JSON.stringify(stocks.map(s => [s.symbol, s.price])), stocksBefore, 'stan bez zmian'); assertEq(saveGameState(), false, 'bez zapisu'); assertEq(JSON.stringify({ ...localStorage }), ls, 'localStorage bez zmian');
-            isGamePaused = true; togglePauseGame(); assert(isGamePaused, 'gra nie startuje'); assert(/Niezgodna wersja zapisu \(28\)/.test(applySaveSnapshot(old).errors.join()), 'import v28 odrzucony');
+            const old = { ...JSON.parse(JSON.stringify(snap)), version: SAVE_FORMAT_VERSION - 1 }; /* 0.19.2a: poprzednia wersja (v29) */ old.stocks[0].price = 1; preloadedSaveCandidates = [{ source: 'test', snapshot: old }];
+            assertEq(restoreSavedGame(), 'old', 'starsza wersja'); assert(oldSaveBlocked && saveDisabledUntilReload, 'blokada'); assertEq(JSON.stringify(stocks.map(s => [s.symbol, s.price])), stocksBefore, 'stan bez zmian'); assertEq(saveGameState(), false, 'bez zapisu'); assertEq(JSON.stringify({ ...localStorage }), ls, 'localStorage bez zmian');
+            isGamePaused = true; togglePauseGame(); assert(isGamePaused, 'gra nie startuje'); assert(applySaveSnapshot(old).errors.join().includes(`Niezgodna wersja zapisu (${SAVE_FORMAT_VERSION - 1})`) && !!(1), 'import starszej wersji odrzucony');
             const el = showOldSaveNotice(); assertEq(el.querySelector('strong').textContent, 'Uwaga! grasz na starej wersji, zrestartuj grę aby kontynuować'); assert(el.querySelector('svg') && !/\p{Extended_Pictographic}/u.test(el.textContent) && !el.querySelector('[role=dialog]') && /Nowa gra/.test(el.querySelector('button').textContent)); el.remove();
         } finally { [preloadedSaveCandidates, oldSaveBlocked, saveDisabledUntilReload, isGamePaused] = keep; }
+    });
+});
+
+group('0.19.2a C1 Miasta i szczeble', () => {
+    const fresh = () => { resetWorld([makeCompany('CTA'), makeCompany('CTB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; city.budget = 1_050_000; cities = {}; initCityModel(); governmentTreasury = 0; };
+    test('dane: 4 kraje × 19 miast (1 + 6 + 12, po 2 powiatowe), na start 1 + 4 + 6; udziały 39% i 55%; tagi 1–3 według szczebla; Port nad morzem, Centrum finansowe w Stolicy, Frankfurcie i Nowym Jorku', () => {
+        for (const k of ['PL', 'DE', 'US', 'CZ']) {
+            const d = getCityDefs(k), by = t => d.filter(c => c.tier === t), open = d.filter(c => c.start);
+            assertEq(d.length, 19, k); assertEq([1, 2, 3].map(t => by(t).length).join(), '1,6,12', k); for (const v of by(2)) assertEq(by(3).filter(c => c.region === v.id).length, 2, k + ' ' + v.id);
+            assertEq([1, 2, 3].map(t => open.filter(c => c.tier === t).length).join(), '1,4,6', k); assertEq(new Set(d.map(c => c.id)).size, 19);
+            assertNear(open.reduce((t, c) => t + c.share, 0), 0.39, k + ' otwarte', 0.01); assertNear(d.reduce((t, c) => t + c.share, 0), 0.552, k + ' wszystkie', 0.005);
+            for (const c of d) { assert(c.tags.length >= 1 && c.tags.length <= CITY_TIER_MAX_TAGS[c.tier] && c.tags.every(t => CITY_TAGS[t]), c.id); if (c.tags.includes('port')) assert(c.coast, c.id + ' port'); if (c.tags.includes('fin')) assert(c.tier === 1 || ['fra', 'nyc'].includes(c.id), c.id + ' fin'); }
+        }
+    });
+    test('mapa: punkty 19 miast w viewBox, podpisy miast otwartych na start się nie nakładają (H26)', () => {
+        const R = [0, 15, 10.5, 7], FS = [0, 15, 13, 12], [vx, vy, vw, vh] = CITY_MAP_VIEWBOX.split(' ').map(Number);
+        const box = c => { const r = R[c.tier], fs = FS[c.tier], w = c.name.length * fs * 0.56, A = { r: [r + 6, 4, 's'], l: [-r - 6, 4, 'e'], t: [0, -r - 22, 'm'], b: [0, r + 15, 'm'] }[c.lab], x0 = c.x + A[0], x = A[2] === 's' ? x0 : A[2] === 'e' ? x0 - w : x0 - w / 2, y = c.y + A[1]; return [x, y - fs * 0.8, x + w, y + fs * 0.2]; };
+        const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        for (const k of Object.keys(CITY_MAPS)) {
+            const d = getCityDefs(k), open = d.filter(c => c.start); assert(CITY_MAPS[k].out.startsWith('M'), k);
+            for (const c of d) assert(c.x >= vx && c.x <= vx + vw && c.y >= vy && c.y <= vy + vh, k + ' ' + c.id);
+            for (const a of open) for (const b of open) if (a !== b) { assert(!hit(box(a), box(b)) || a.id > b.id && !hit(box(b), box(a)), `${k} ${a.id}/${b.id}`); assert(!hit(box(a), [b.x - R[b.tier], b.y - R[b.tier], b.x + R[b.tier], b.y + R[b.tier]]), `${k} ${a.id} na ${b.id}`); }
+        }
+    });
+    test('nowa gra PL: Stolica w city (Warszawa), 11 otwartych z 19; mieszkańcy miast + prowincja = kraj; budżety 11 miast = 3 mln, Stolica 35%', () => {
+        fresh();
+        assertEq(getCapitalId(), 'waw'); assertEq(city.name, 'Warszawa'); assert(getCityById('waw') === city && getAllCities().length === 19, 'H10'); assertEq(getOpenCities().length, 11);
+        society.population = 38_000_000; updateCityResidents();
+        assertEq(getOpenCities().reduce((t, c) => t + c.residents, 0) + getProvinceResidents(), society.population, 'suma'); assertNear(city.residents / society.population, 0.12, 'Stolica 12%', 1e-6); assertEq(cities.wro.residents, 0, 'zamknięte w prowincji');
+        assertNear(getOpenCities().reduce((t, c) => t + c.budget, 0), 3_000_000, 'H5', 2); assertNear(city.budget, 1_050_000, 'Stolica', 1e-6);
+        assert(getOpenCities().every(c => c.mayor?.name && MAYOR_POLICIES[c.mayor.policy] && c.mayor.policies[0] === c.mayor.policy), 'burmistrzowie'); assertEq(getCityInfra(city), 70); assert(cities.ryb.population < city.population / 5, 'ludność ekonomiczna proporcjonalna');
+        assert(!initCities(), 'drugi raz bez zmian');
+    });
+    test('rok miasta: dotacja państwa tylko dla Stolicy, przetarg spoza Stolicy najwyżej 1 na rok, wydatki proporcjonalne', () => {
+        fresh(); governmentTreasury = 1e9; for (const c of getOpenCities()) { c.mayor.policy = 'infrastructure'; c.budget = 1e9; } city.budget = 1e9;
+        const treasury = governmentTreasury, cands = [];
+        const orig = commissionCityTender; commissionCityTender = c => { cands.push(c?.id || 'waw'); return 'X'; };
+        try { processCityYearly(); } finally { commissionCityTender = orig; }
+        assertNear(treasury - governmentTreasury, treasury * 0.01, 'tylko 1% dla Stolicy', treasury * 0.0001); // poza dotacją miasta skarb rusza się o podatek obywateli
+        assertEq(cands.filter(id => id !== 'waw').length, CITY_OTHER_TENDERS_PER_YEAR, 'limit przetargów');
+        assert(cities.zak.baseExpenses < CITY_BASE_EXPENSES / 5, 'wydatki powiatowego');
+    });
+    test('zapis v30: miasta wracają po wczytaniu, Stolica dalej w city', () => {
+        fresh(); cities.krk.budget = 123_456; cities.wro.open = true; const snap = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })));
+        assertEq(snap.version, 30); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
+        cities = {}; const report = applySaveSnapshot(snap); assert(report.ok, (report.errors || []).join());
+        assertEq(cities.krk.budget, 123_456); assert(cities.wro.open && getCityById('waw') === city && city.name === 'Warszawa');
     });
 });
