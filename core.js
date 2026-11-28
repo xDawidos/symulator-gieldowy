@@ -6144,7 +6144,7 @@ function getCountryAttractiveness() {
 }
 
 function advanceMigration() {
-    const m = society.migration;
+    const m = society.migration, pop0 = society.population; // 0.19.2a C5: zmiana ludności kraju rozkłada się na miasta
     const attractiveness = getCountryAttractiveness();
     m.attractiveness = attractiveness;
     const net = Math.round((attractiveness - 50) * 0.00004 * society.population);
@@ -6162,6 +6162,7 @@ function advanceMigration() {
         logSociety('✈️ Fala emigracji: kraj od roku traci atrakcyjność, wyjeżdżają głównie specjaliści. Niedobór talentów rośnie.');
         if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('drenaz');
     }
+    if (typeof distributeCountryMigration === 'function') distributeCountryMigration(pop0, society.population);
 }
 
 function advanceLaborMarket() {

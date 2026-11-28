@@ -380,3 +380,52 @@ function getCountryLife() { return Number(society?.energy?.life) || 60; }
 function getCityPollution(c) { return clampValue(getCountryPollution() + getCityTagPollution(c) + (Number(c?.pollutionAdj) || 0), 0, 100); }
 function getCitySecurity(c) { return clampValue(typeof getHomeSecurityLevel === 'function' ? Number(getHomeSecurityLevel()) || 50 : 50, 0, 100); }
 function getCityLife(c) { return getCountryLife(); }
+
+// ---------------------------------------------------------------------------------
+// C5: migracja wewnętrzna i rozkład migracji kraju
+// ---------------------------------------------------------------------------------
+const CITY_MIGRATION_RULES = { maxShare: 0.01, perPoint: 0.0008, provinceAttr: 50, tierWage: [0, 0.15, 0.05, -0.05], tagWage: { fin: 0.05, tec: 0.05 }, housing: 20, logMin: 1000 };
+let cityMigration = { q: null, flows: [] };
+
+/** Atrakcyjność miasta 0–100: 0,3 × płace (indeks kraju × szczebel i tag) + 0,25 × poziom życia + 0,2 × (100 − zanieczyszczenie) + 0,15 × mieszkania + 0,1 × bezpieczeństwo. */
+function getCityAttractiveness(c) {
+    const R = CITY_MIGRATION_RULES, wageIdx = typeof getAverageWageIndex === 'function' ? Number(getAverageWageIndex()) || 1 : 1;
+    const wage = clampValue(50 * wageIdx * (1 + R.tierWage[c.tier] + (c.tags || []).reduce((t, x) => t + (R.tagWage[x] || 0), 0)), 0, 100);
+    const housing = 50 + (hasCityPolicy(c, 'housing') ? R.housing : 0);
+    return clampValue(0.3 * wage + 0.25 * getCityLife(c) + 0.2 * (100 - getCityPollution(c)) + 0.15 * housing + 0.1 * getCitySecurity(c), 0, 100);
+}
+
+/** Migracja kraju (advanceMigration) na miasta i prowincję: imigranci według atrakcyjności, odpływ najpierw z najmniej atrakcyjnych. Suma przydziałów = zmiana kraju. */
+function distributeCountryMigration(pop0, pop1) {
+    const d = pop1 - pop0, open = getOpenCities();
+    if (!d || !(pop0 > 0) || !(pop1 > 0) || !open.length) return null;
+    const res = open.map(c => (c.share || 0) * pop0), prov = Math.max(0, pop0 - res.reduce((t, v) => t + v, 0));
+    const attr = open.map(getCityAttractiveness), pa = CITY_MIGRATION_RULES.provinceAttr;
+    const w = attr.map((a, i) => res[i] * (d > 0 ? a * a : (100 - a) ** 2)), wp = prov * (d > 0 ? pa * pa : (100 - pa) ** 2), tot = w.reduce((t, v) => t + v, 0) + wp || 1;
+    const parts = {};
+    open.forEach((c, i) => { const x = d * w[i] / tot; parts[c.id] = x; c.share = Math.max(0, (res[i] + x) / pop1); c.migIn = Math.round(x); });
+    parts.province = d * wp / tot;
+    return parts;
+}
+
+/** Raz na kwartał: z miast poniżej średniej atrakcyjności (ważonej mieszkańcami) do miast powyżej; ≤ 1% mieszkańców miasta. */
+function processInternalMigration() {
+    const R = CITY_MIGRATION_RULES, open = getOpenCities(), pop = Number(society?.population) || 0;
+    if (open.length < 2 || !(pop > 0)) return [];
+    const res = open.map(c => (c.share || 0) * pop), attr = open.map(getCityAttractiveness), totRes = res.reduce((t, v) => t + v, 0) || 1;
+    const mean = open.reduce((t, c, i) => t + attr[i] * res[i], 0) / totRes;
+    const out = open.map((c, i) => res[i] * Math.min(R.maxShare, R.perPoint * Math.max(0, mean - attr[i])));
+    const pull = open.map((c, i) => Math.max(0, attr[i] - mean) * res[i]), pullSum = pull.reduce((t, v) => t + v, 0), outSum = out.reduce((t, v) => t + v, 0);
+    if (!(pullSum > 0) || !(outSum > 0)) { cityMigration = { q: macro.quarter, flows: [] }; return []; }
+    const flows = [];
+    open.forEach((from, i) => { if (out[i] > 0) open.forEach((to, j) => { if (pull[j] > 0) flows.push([from.id, to.id, out[i] * pull[j] / pullSum]); }); });
+    const delta = Object.fromEntries(open.map(c => [c.id, 0]));
+    for (const [a, b, n] of flows) { delta[a] -= n; delta[b] += n; }
+    for (const c of open) c.share = Math.max(0, c.share + delta[c.id] / pop);
+    flows.sort((x, y) => y[2] - x[2]);
+    cityMigration = { q: macro.quarter, flows: flows.slice(0, 3).map(([a, b, n]) => [a, b, Math.round(n)]) };
+    updateCityResidents();
+    const top = cityMigration.flows.filter(f => f[2] >= R.logMin);
+    if (top.length && macro.quarter % 4 === 0 && typeof addMacroLog === 'function') addMacroLog(`Migracja w kraju: ${top.map(([a, b, n]) => `${getCityById(a).name} → ${getCityById(b).name} ${formatInt(n)}`).join(', ')}.`);
+    return flows;
+}

@@ -19400,3 +19400,24 @@ group('0.19.2a C4 Polityki i wybory samorządowe', () => {
         assertEq(new Set(getAllCities().map(c => c.mayor.name)).size, 19, 'urzędujący');
     });
 });
+
+group('0.19.2a C5 Migracja', () => {
+    const fresh = () => { resetWorld([makeCompany('MGA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('migracja wewnętrzna: najwyżej 1% mieszkańców miasta na kwartał, suma zero, 3 największe przepływy; z mniej atrakcyjnych do bardziej', () => {
+        fresh(); cities.ryb.pollutionAdj = 60; const before = Object.fromEntries(getOpenCities().map(c => [c.id, c.share * society.population]));
+        const flows = processInternalMigration(); assert(flows.length > 0, 'są przepływy');
+        for (const c of getOpenCities()) { const out = flows.filter(f => f[0] === c.id).reduce((t, f) => t + f[2], 0); assert(out <= before[c.id] * 0.01 + 1e-6, `${c.id} ${out}`); }
+        assertNear(getOpenCities().reduce((t, c) => t + c.share * society.population, 0), Object.values(before).reduce((t, v) => t + v, 0), 'suma zero', 1e-3);
+        assert(cityMigration.flows.length <= 3 && cityMigration.flows[0][0] === 'ryb' || flows.some(f => f[0] === 'ryb'), 'Rybnik traci');
+        assert(getCityAttractiveness(cities.ryb) < getCityAttractiveness(city), 'Stolica atrakcyjniejsza');
+        assertEq(getOpenCities().reduce((t, c) => t + c.residents, 0) + getProvinceResidents(), society.population, 'miasta + prowincja = kraj');
+    });
+    test('migracja kraju: przydziały miast i prowincji sumują się do zmiany kraju; odpływ najpierw z najmniej atrakcyjnych', () => {
+        fresh(); const p0 = society.population, p1 = p0 + 100_000, s0 = Object.fromEntries(getOpenCities().map(c => [c.id, c.share]));
+        let parts = distributeCountryMigration(p0, p1); society.population = p1; updateCityResidents();
+        assertNear(Object.values(parts).reduce((t, v) => t + v, 0), 100_000, 'suma = kraj', 1e-6);
+        assertNear(getOpenCities().reduce((t, c) => t + c.share * p1, 0) + parts.province, s0.waw * p0 + Object.entries(s0).filter(([k]) => k !== 'waw').reduce((t, [, v]) => t + v * p0, 0) + 100_000 - (p0 - Object.values(s0).reduce((t, v) => t + v * p0, 0)) + (p0 - Object.values(s0).reduce((t, v) => t + v * p0, 0)), 'bilans', 1);
+        cities.ryb.pollutionAdj = 60; parts = distributeCountryMigration(p1, p1 - 50_000);
+        assert(parts.ryb / (cities.ryb.share * p1) < parts.waw / (city.share * p1), 'Rybnik traci względnie więcej niż Stolica'); assertNear(Object.values(parts).reduce((t, v) => t + v, 0), -50_000, 'suma', 1e-6);
+    });
+});
