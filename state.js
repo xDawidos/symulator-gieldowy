@@ -134,7 +134,8 @@ function runCityEconomy(c = city) {
 
     // Poparcie: budżet na plusie i rozwój pomagają, dziura budżetowa szkodzi; powolny powrót do 50.
     const mayor = c.mayor;
-    mayor.support += (c.budget > 0 ? 3 : -8) + (c.infrastructureLevel - 1) * 5 + (50 - mayor.support) * 0.1;
+    const satDev = typeof getCitySatisfaction === 'function' && typeof society === 'object' && society ? (getCitySatisfaction(c) - getOpenCitiesSatisfactionMean()) * 0.1 : (c.infrastructureLevel - 1) * 5; // 0.19.2a H23
+    mayor.support += (c.budget > 0 ? 3 : -8) + satDev + (50 - mayor.support) * 0.1;
     mayor.support = Math.max(5, Math.min(95, mayor.support));
 
     if (capital) logEvent(`🏙️ Roczne rozliczenie miasta ${city.name}: budżet ${formatZl(city.budget, 0)}, mieszkańców ${formatInt(city.population)}, poparcie burmistrza ${formatNumberPl(mayor.support, 0)}%.`, 'city');
@@ -323,7 +324,7 @@ function changeReputationWithMayor(amount) {
 /** Co kwartał: start festynu, gdy minęło odliczanie (raz w roku). */
 function processCityQuarterly() {
     ensureCityModel();
-    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); } // 0.19.2a C2, C4, C5, C6
+    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6
     if (!festival && nextFestivalCountdown <= 0) updateCity();
     if (ensurePpp().offers.filter(o => o.payer !== 'state').length < 2) generatePppOffer(); // nowy projekt PPP co kwartał
 }

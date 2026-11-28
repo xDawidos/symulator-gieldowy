@@ -19442,3 +19442,24 @@ group('0.19.2a C6 Zdarzenia lokalne', () => {
         const b = cities.krk.budget; applyCityEvent(cities.krk, 'flood'); assert(cities.krk.budget < b && cities.krk.eventAdj.v < 0, 'powódź');
     });
 });
+
+group('0.19.2a C7 Infrastruktura, policja, poziom życia miasta', () => {
+    const fresh = () => { resetWorld([makeCompany('SCA'), makeCompany('SCB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); cityStateCache.key = null; };
+    test('średnia ważona poziomu życia miast i prowincji = kraj ± 0,1; 5 czynników na miasto; zadowolenie 0–100 (Stolica wyżej niż Rybnik)', () => {
+        fresh(); setCityPolicies(cities.ryb, ['clean_air', 'security']); cities.kon.pollutionAdj = 20;
+        const pop = society.population, avg = (getOpenCities().reduce((t, c) => t + getCityLife(c) * getCityResidents(c), 0) + getCityLife(null) * getProvinceResidents()) / pop;
+        assertNear(avg, getCityLifeTable().country.life, 'życie', 0.1);
+        const polAvg = (getOpenCities().reduce((t, c) => t + getCityPollution(c) * getCityResidents(c), 0) + getCityPollution(null) * getProvinceResidents()) / pop; assertNear(polAvg, getCountryPollution(), 'zanieczyszczenie', 0.5);
+        assertEq(Object.keys(getCityLifeFactors(city)).join(), LIFE_FACTOR_IDS.join()); for (const c of getOpenCities()) { const s = getCitySatisfaction(c); assert(s >= 0 && s <= 100, c.id); }
+        assert(getCitySatisfaction(city) > getCitySatisfaction(cities.kon), 'Stolica > Konin');
+        assert(getCitySecurity(cities.ryb) > getCitySecurity(cities.zak) - 1 && getCityPoliceLevel(cities.ryb) === getCityPoliceLevel(cities.zak) + 1, 'polityka bezpieczeństwa');
+    });
+    test('budżety MI i MOiB bez zmiany sumy: 30% utrzymania MI i budżet policji dzielone na miasta i prowincję', () => {
+        fresh(); society.infra = society.infra || initInfraState(); society.infra.lastUpkeep = 2_000_000; oversight.police.budget = 1_000_000;
+        const inf0 = getCityInfra(cities.ryb), alloc = processCityStateQuarterly();
+        assertNear(Object.values(alloc).reduce((t, v) => t + v, 0), 600_000, 'MI 30%', 1e-6);
+        assertNear(getOpenCities().reduce((t, c) => t + getCityPoliceBudget(c), 0) + getCityPoliceBudget(null), 1_000_000, 'policja', 1e-6);
+        assert(alloc.ryb / cities.ryb.residents > alloc.waw / city.residents, 'potrzeby: słabsza infrastruktura dostaje więcej na mieszkańca'); assert(Number.isFinite(getCityInfra(cities.ryb)) && Math.abs(getCityInfra(cities.ryb) - inf0) < 5, 'zmiana w punktach');
+        assert(getOpenCities().every(c => Number.isFinite(c.satisfaction)), 'zadowolenie zapisane');
+    });
+});

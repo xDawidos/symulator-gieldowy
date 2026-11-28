@@ -46,7 +46,7 @@ function drawStartMayorParty() {
 function initCities() {
     const defs = getCityDefs(getStartCountry()), cap = defs[0];
     if (city.id === cap.id && Object.keys(cities).length === defs.length - 1) return false;
-    Object.assign(city, { id: cap.id, name: cap.name, tier: 1, region: null, share: cap.share, tags: [...cap.tags], open: true, openedQ: 0, infraStart: cap.infra, events: [], residents: 0 });
+    Object.assign(city, { infrastructureLevel: 1, id: cap.id, name: cap.name, tier: 1, region: null, share: cap.share, tags: [...cap.tags], open: true, openedQ: 0, infraStart: cap.infra, events: [], residents: 0 });
     if (!Number.isFinite(city.baseExpenses)) city.baseExpenses = CITY_BASE_EXPENSES;
     if (city.mayor && !city.mayor.party) city.mayor.party = macro?.election?.ruling || drawStartMayorParty();
     const others = defs.slice(1), openShare = others.filter(d => d.start).reduce((t, d) => t + d.share, 0);
@@ -245,6 +245,7 @@ function hasCityPolicy(c, id) { return (c?.mayor?.policies || [c?.mayor?.policy]
 function setCityPolicies(c, list) {
     const ok = [...new Set(list.filter(p => MAYOR_POLICIES[p]))].slice(0, 2);
     c.mayor.policies = ok; c.mayor.policy = ok[0]; c.mayor.taxModifier = MAYOR_POLICIES[ok[0]].taxModifier;
+    if (typeof cityStateCache === 'object') cityStateCache.key = null;
 }
 /** Druga polityka według stanu miasta: zanieczyszczenie > 60 → czyste powietrze, słabe bezpieczeństwo → bezpieczeństwo, słaba infrastruktura → infrastruktura, Kurort → turystyka. */
 function pickCityStatePolicy(c, first) {
@@ -374,12 +375,6 @@ function getCityFavorBidFactor(bid, tender) {
     return b && (b.isPlayer || (typeof getFundStakePct === 'function' && getFundStakePct(b) > 0.5)) ? LOCAL_ELECTION_RULES.favorBid : 1;
 }
 
-// Stan miasta (C7 liczy go w pełni): zanieczyszczenie, bezpieczeństwo, poziom życia.
-function getCountryPollution() { return Number(society?.energy?.pollution) || 40; }
-function getCountryLife() { return Number(society?.energy?.life) || 60; }
-function getCityPollution(c) { return clampValue(getCountryPollution() + getCityTagPollution(c) + (Number(c?.pollutionAdj) || 0), 0, 100); }
-function getCitySecurity(c) { return clampValue(typeof getHomeSecurityLevel === 'function' ? Number(getHomeSecurityLevel()) || 50 : 50, 0, 100); }
-function getCityLife(c) { return getCountryLife(); }
 
 // ---------------------------------------------------------------------------------
 // C5: migracja wewnętrzna i rozkład migracji kraju
@@ -457,7 +452,7 @@ function canCityHaveEvent(c, id) {
 function applyCityEvent(c, id) {
     const e = CITY_EVENTS[id];
     if (!e || !canCityHaveEvent(c, id)) return false;
-    c.lastEventQ = macro.quarter;
+    c.lastEventQ = macro.quarter; cityStateCache.key = null;
     if (e.budget && c.open) c.budget += Math.abs(Number(c.budget) || 0) * e.budget;
     if (e.sat) c.eventAdj = { v: e.sat, untilQ: macro.quarter + CITY_EVENT_RULES.satQ };
     if (e.residents) c.share = Math.max(0, c.share * (1 + e.residents));
@@ -484,4 +479,89 @@ function processCityEventsQuarterly() {
         if (applyCityEvent(c, id)) n++;
     }
     return n;
+}
+
+// ---------------------------------------------------------------------------------
+// C7: infrastruktura 0–100 (budżet MI na miasta), policja, bezpieczeństwo, zadowolenie i poziom życia miasta
+// ---------------------------------------------------------------------------------
+const CITY_STATE_RULES = { miShare: 0.3, pointCost: 150_000, wearPoints: 40, securityPolicy: 8, cleanAir: -5, tierSecurity: [0, -3, 0, 2], uniEdu: 6 };
+const LIFE_FACTOR_IDS = ['consumption', 'health', 'safety', 'education', 'information'];
+let cityStateCache = { key: null, map: null };
+
+/** Odchylenie zanieczyszczenia miasta: tagi (M12) + polityka i zdarzenia, po odjęciu średniej ważonej (kraj bez przesunięcia). */
+function getCityPollution(c) {
+    if (!c) return getCountryPollution();
+    const own = x => (hasCityPolicy(x, 'clean_air') ? CITY_STATE_RULES.cleanAir : 0) + (Number(x.pollutionAdj) || 0);
+    const pop = Number(society?.population) || 1, mean = getOpenCities().reduce((t, x) => t + own(x) * getCityResidents(x), 0) / pop;
+    return clampValue(getCountryPollution() + getCityTagPollution(c) + own(c) - mean, 0, 100);
+}
+/** Bezpieczeństwo miasta = kraj ± polityka „Bezpieczeństwo” (policja +1 poziom) ± szczebel. */
+function getCitySecurity(c) {
+    const base = typeof getHomeSecurityLevel === 'function' ? Number(getHomeSecurityLevel()) || 50 : 50;
+    return c ? clampValue(base + (hasCityPolicy(c, 'security') ? CITY_STATE_RULES.securityPolicy : 0) + CITY_STATE_RULES.tierSecurity[c.tier], 0, 100) : base;
+}
+function getCityPoliceLevel(c) { return (Number(oversight?.police?.level) || 0) + (hasCityPolicy(c, 'security') ? 1 : 0); }
+/** Budżet policji MOiB dzielony według mieszkańców i korupcji lokalnej (w 0.19.2a równa); prowincja dostaje resztę, suma = budżet policji (H8). */
+function getCityPoliceBudget(c) {
+    const total = Number(oversight?.police?.budget) || 0, pop = Number(society?.population) || 1;
+    const w = x => getCityResidents(x) * (hasCityPolicy(x, 'security') ? 1.2 : 1), sum = getOpenCities().reduce((t, x) => t + w(x), 0) + getProvinceResidents();
+    return c ? total * w(c) / (sum || pop) : total * getProvinceResidents() / (sum || pop);
+}
+
+/** Pięć czynników poziomu życia miasta (jak kraj, getLifeFactors) jako odchylenie od kraju; średnia ważona miast i prowincji = kraj (C7). */
+function getCityLifeTable() {
+    const key = `${macro?.quarter}|${getOpenCities().length}`;
+    if (cityStateCache.key === key && cityStateCache.map) return cityStateCache.map;
+    const base = typeof getLifeFactors === 'function' && society?.energy ? getLifeFactors() : Object.fromEntries(LIFE_FACTOR_IDS.map(k => [k, 60]));
+    const open = getOpenCities(), pop = Number(society?.population) || 1, P = getCountryPollution(), S = getCitySecurity(null), wage = typeof getAverageWageIndex === 'function' ? Number(getAverageWageIndex()) || 1 : 1;
+    const resSum = open.reduce((t, c) => t + getCityResidents(c), 0) || 1, infraMean = open.reduce((t, c) => t + getCityInfra(c) * getCityResidents(c), 0) / resSum;
+    const R = CITY_MIGRATION_RULES, dev = c => ({
+        consumption: 20 * wage * (R.tierWage[c.tier] + (c.tags || []).reduce((t, x) => t + (R.tagWage[x] || 0), 0)),
+        health: -0.2 * (getCityPollution(c) - P),
+        safety: 0.8 * (getCitySecurity(c) - S),
+        education: (c.tags || []).includes('uni') ? CITY_STATE_RULES.uniEdu : 0,
+        information: 0.1 * (getCityInfra(c) - infraMean)
+    });
+    const devs = Object.fromEntries(open.map(c => [c.id, dev(c)])), D = {};
+    for (const k of LIFE_FACTOR_IDS) D[k] = open.reduce((t, c) => t + devs[c.id][k] * getCityResidents(c), 0) / pop;
+    const neglect = typeof getInfraNeglectPenalty === 'function' && society?.ministries ? getInfraNeglectPenalty() : 0;
+    const row = d => { const f = Object.fromEntries(LIFE_FACTOR_IDS.map(k => [k, (Number(base[k]) || 0) + (d ? d[k] : 0) - D[k]])); return { f, life: LIFE_FACTOR_IDS.reduce((t, k) => t + f[k], 0) / LIFE_FACTOR_IDS.length - neglect }; };
+    const map = Object.fromEntries(open.map(c => [c.id, row(devs[c.id])]));
+    map.province = row(null);
+    map.country = { f: { ...base }, life: LIFE_FACTOR_IDS.reduce((t, k) => t + (Number(base[k]) || 0), 0) / LIFE_FACTOR_IDS.length - neglect }; // kraj w tym samym kwartale (getLifeQuality)
+    cityStateCache = { key, map };
+    return map;
+}
+function getCityLifeFactors(c) { return getCityLifeTable()[c ? c.id : 'province']?.f || null; }
+function getCityLife(c) { const r = getCityLifeTable()[c ? c.id : 'province']; return r ? r.life : getCountryLife(); }
+function getCountryLife() { return Number(society?.energy?.life) || 60; }
+function getCountryPollution() { return Number(society?.energy?.pollution) || 40; }
+
+/** Zadowolenie 0–100 (H23): 0,4 × poziom życia + 0,3 × (100 − zanieczyszczenie) + 0,15 × infrastruktura + 0,15 × bezpieczeństwo + skutki zdarzeń. */
+function getCitySatisfaction(c) {
+    const ev = c?.eventAdj && c.eventAdj.untilQ > macro.quarter ? Number(c.eventAdj.v) || 0 : 0;
+    return clampValue(0.4 * getCityLife(c) + 0.3 * (100 - getCityPollution(c)) + 0.15 * getCityInfra(c) + 0.15 * getCitySecurity(c) + ev, 0, 100);
+}
+function getOpenCitiesSatisfactionMean() {
+    const open = getOpenCities(), w = open.map(getCityResidents), s = w.reduce((t, v) => t + v, 0) || 1;
+    return open.reduce((t, c, i) => t + getCitySatisfaction(c) * w[i], 0) / s;
+}
+
+/** Co kwartał: 30% utrzymania MI na infrastrukturę miast według mieszkańców i potrzeb (H8), zużycie jak przepustowość kraju; zapis zadowolenia. */
+function processCityStateQuarterly() {
+    const R = CITY_STATE_RULES, open = getOpenCities(), upkeep = Math.max(0, Number(society?.infra?.lastUpkeep) || 0), price = Number(society?.priceLevel) || 1;
+    const wear = R.wearPoints * (typeof getInfraLevel === 'function' ? Number(getInfraLevel().wear) || 0.02 : 0.02) / 4;
+    const w = open.map(c => getCityResidents(c) * clampValue(1 + (60 - getCityInfra(c)) / 50, 0.2, 2)), prov = getProvinceResidents(), sum = w.reduce((t, v) => t + v, 0) + prov || 1;
+    const alloc = {};
+    open.forEach((c, i) => {
+        const money = upkeep * R.miShare * w[i] / sum, res = Math.max(1, getCityResidents(c));
+        alloc[c.id] = money;
+        const points = money / (R.pointCost * res / 1e6 * price) - wear;
+        c.infrastructureLevel = Math.max(0.2, (Number(c.infrastructureLevel) || 1) + points / 20);
+        if (getCityInfra(c) >= 100) c.infrastructureLevel = 1 + (100 - (c.infraStart ?? 70)) / 20;
+    });
+    alloc.province = upkeep * R.miShare * prov / sum;
+    cityStateCache.key = null;
+    for (const c of open) c.satisfaction = Math.round(getCitySatisfaction(c));
+    return alloc;
 }
