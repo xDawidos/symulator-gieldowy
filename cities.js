@@ -54,7 +54,10 @@ function initCities() {
     const used = new Set([city.mayor?.name].filter(Boolean));
     cities = Object.fromEntries(others.map(d => [d.id, makeCityState(d, pool * d.share / openShare, used)]));
     updateCityResidents();
-    if (typeof society === 'object' && society) initCityLinks();
+    if (typeof society === 'object' && society) {
+        initCityLinks();
+        for (const c of getAllCities()) if ((c.mayor.policies || []).length < 2) setCityPolicies(c, [c.mayor.policy, pickCityStatePolicy(c, c.mayor.policy)]); // M5: 2 polityki od startu
+    }
     if (typeof macro === 'object' && macro?.election) initLocalElection();
     return true;
 }

@@ -9593,6 +9593,7 @@ function updateNotificationOverflow() {
         bar.classList.remove('expanded');
     }
     document.body.style.setProperty('--notif-h', (items.length ? bar.offsetHeight : 0) + 'px'); // 0.19.2a C0a: panel kryzysu w wąskim układzie stoi nad paskiem
+    if (!bar.cqObserver && typeof ResizeObserver === 'function') { bar.cqObserver = new ResizeObserver(() => document.body.style.setProperty('--notif-h', (bar.querySelector('.notif-item') ? bar.offsetHeight : 0) + 'px')); bar.cqObserver.observe(bar); } // wysokość po animacji wejścia
 }
 
 function openNotification(id) {
