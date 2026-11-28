@@ -429,3 +429,59 @@ function processInternalMigration() {
     if (top.length && macro.quarter % 4 === 0 && typeof addMacroLog === 'function') addMacroLog(`Migracja w kraju: ${top.map(([a, b, n]) => `${getCityById(a).name} → ${getCityById(b).name} ${formatInt(n)}`).join(', ')}.`);
     return flows;
 }
+
+// ---------------------------------------------------------------------------------
+// C6: zdarzenia lokalne (≤ 1 na miasto na rok, ≤ 2 na kwartał w kraju)
+// ---------------------------------------------------------------------------------
+/** Zdarzenia: ikona, nazwa, budżet (część budżetu), zadowolenie (na 2 kw.), mieszkańcy, infrastruktura, kurs spółek sektorów miasta (±). */
+const CITY_EVENTS = {
+    grid:       { icon: 'prad', name: 'Awaria sieci przesyłowej', budget: -0.02, sat: -5, price: -0.01 },
+    discovery:  { icon: 'kopalnia', name: 'Odkrycie złoża', budget: 0.02, sat: 2, price: 0.01, tag: 'ore' },
+    fair:       { icon: 'umowa', name: 'Targi branżowe', budget: 0.01, sat: 2, price: 0.01 },
+    flood:      { icon: 'alert', name: 'Powódź', budget: -0.05, sat: -5, infra: -0.05, price: -0.01 },
+    investment: { icon: 'kraj', name: 'Nowa inwestycja zagraniczna', budget: 0.03, sat: 3, price: 0.01 },
+    epidemic:   { icon: 'serce', name: 'Epidemia lokalna', budget: -0.01, sat: -4, residents: -0.002, price: -0.01 },
+    strike:     { icon: 'piesc', name: 'Strajk w zakładzie miejskim', budget: -0.01, sat: -3, price: -0.01 },
+    festival:   { icon: 'gwiazdka', name: 'Festiwal', budget: -0.01, sat: 3, price: 0.01 }
+};
+const CITY_EVENT_RULES = { chance: 0.03, perQuarter: 2, cityGapQ: 4, satQ: 2, stocks: 2 };
+const CITY_TAG_SECTORS = { ore: ['Przemysł'], ind: ['Przemysł', 'Chemia'], rail: ['Transport i logistyka'], port: ['Transport i logistyka'], uni: ['Badania'], spa: ['Turystyka'], fin: ['Finanse'], agr: ['Żywność'], tec: ['Technologia'], en: ['Energia'] };
+
+function canCityHaveEvent(c, id) {
+    if (Number.isFinite(c.lastEventQ) && macro.quarter - c.lastEventQ < CITY_EVENT_RULES.cityGapQ) return false;
+    if (id === 'discovery') return !c.tags.includes('ore') && (c.open ? canAddCityTag(c, 'ore') : true);
+    return c.open;
+}
+
+/** Skutek zdarzenia w mieście (i dla sektorów miasta według tagów); mail tylko, gdy gracz darował miastu pieniądze. */
+function applyCityEvent(c, id) {
+    const e = CITY_EVENTS[id];
+    if (!e || !canCityHaveEvent(c, id)) return false;
+    c.lastEventQ = macro.quarter;
+    if (e.budget && c.open) c.budget += Math.abs(Number(c.budget) || 0) * e.budget;
+    if (e.sat) c.eventAdj = { v: e.sat, untilQ: macro.quarter + CITY_EVENT_RULES.satQ };
+    if (e.residents) c.share = Math.max(0, c.share * (1 + e.residents));
+    if (e.infra) c.infrastructureLevel = Math.max(0.2, (Number(c.infrastructureLevel) || 1) + e.infra);
+    if (e.tag) { if (c.open) addCityTag(c, e.tag); else { c.discovery = true; c.tags = c.tags.includes(e.tag) ? c.tags : [...c.tags.slice(0, CITY_TIER_MAX_TAGS[c.tier] - 1), e.tag]; } }
+    if (e.price && c.open) {
+        const sectors = new Set(c.tags.flatMap(t => CITY_TAG_SECTORS[t] || []));
+        const pool = stocks.filter(s => !s.assetType && !s.isBankrupt && (s.sector || []).some(x => sectors.has(x)));
+        for (let i = 0; i < CITY_EVENT_RULES.stocks && pool.length; i++) { const s = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; applyPriceEffect(s.symbol, e.price, e.price > 0 ? 'positive' : 'negative', 'company'); }
+    }
+    c.events = [...(c.events || []), { q: macro.quarter, id }].slice(-8);
+    const text = `${c.name}: ${e.name.toLowerCase()}.`;
+    if (typeof addMacroLog === 'function') addMacroLog(text);
+    if ((Number(c.playerDonatedAmount) || 0) > 0 && typeof politicalMail === 'function') politicalMail({ sender: 'OBSER', subject: `${c.name}: ${e.name.toLowerCase()}`, body: text, importance: 1 });
+    return true;
+}
+
+function processCityEventsQuarterly() {
+    let n = 0;
+    for (const c of getAllCities().sort(() => Math.random() - 0.5)) {
+        if (n >= CITY_EVENT_RULES.perQuarter) break;
+        if (Math.random() >= CITY_EVENT_RULES.chance * (c.open ? 1 : 0.25)) continue;
+        const ids = Object.keys(CITY_EVENTS).filter(id => c.open || id === 'discovery'), id = getRandomElement(ids);
+        if (applyCityEvent(c, id)) n++;
+    }
+    return n;
+}

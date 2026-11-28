@@ -19421,3 +19421,24 @@ group('0.19.2a C5 Migracja', () => {
         assert(parts.ryb / (cities.ryb.share * p1) < parts.waw / (city.share * p1), 'Rybnik traci względnie więcej niż Stolica'); assertNear(Object.values(parts).reduce((t, v) => t + v, 0), -50_000, 'suma', 1e-6);
     });
 });
+
+group('0.19.2a C6 Zdarzenia lokalne', () => {
+    const fresh = () => { resetWorld([makeCompany('EVA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('8 typów; najwyżej 1 na miasto na rok i 2 na kwartał w kraju; ikony bez emoji', () => {
+        fresh(); assertEq(Object.keys(CITY_EVENTS).length, 8); for (const e of Object.values(CITY_EVENTS)) assert(uiIcon(e.icon, 14) && !/\p{Extended_Pictographic}/u.test(e.name), e.name);
+        const keep = Math.random, q0 = macro.quarter; let total = 0;
+        try {
+            Math.random = () => 0.001; // każde miasto losuje zdarzenie
+            for (let q = 0; q < 8; q++) { macro.quarter = q0 + q; const n = processCityEventsQuarterly(); assert(n <= 2, `kwartał ${q}: ${n}`); total += n; }
+        } finally { Math.random = keep; macro.quarter = q0; }
+        assert(total > 0, 'zdarzenia są');
+        for (const c of getAllCities()) { const qs = (c.events || []).map(e => e.q).sort((a, b) => a - b); for (let i = 1; i < qs.length; i++) assert(qs[i] - qs[i - 1] >= 4, c.id); }
+    });
+    test('odkrycie złoża dodaje tag i otwiera zamknięte miasto z połączeniem', () => {
+        fresh(); cityMeta.nextLinkQ = cityMeta.nextRailQ = 1e9; society.population = cityMeta.startPop; findCityLink('poz', 'wro').road = true;
+        assert(applyCityEvent(cities.wro, 'discovery'), 'zdarzenie'); assert(cities.wro.discovery && cities.wro.tags.includes('ore'), 'tag');
+        processCityLinksQuarterly(); assert(cities.wro.open, 'otwarte');
+        assert(applyCityEvent(cities.kon, 'discovery') && cities.kon.tags.includes('ore'), 'otwarte miasto: nowy tag');
+        const b = cities.krk.budget; applyCityEvent(cities.krk, 'flood'); assert(cities.krk.budget < b && cities.krk.eventAdj.v < 0, 'powódź');
+    });
+});
