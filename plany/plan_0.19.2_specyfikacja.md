@@ -214,6 +214,12 @@ Startuje po kontroli 0.19.2a i scaleniu jej do `zmiany-AI`.
 | **G7** | Prąd miast, lokalny blackout, łącza `broadband` | testy: suma popytu miast + prowincji + przemysłu = popyt kraju; blackout lokalny tylko przy warunku; łącza podnoszą informację miasta |
 | **G8** | UI (makiety 51–53), Akademia, zapis v31, kontrola `raporty/kontrola_0.19.2b.md`, wiersz w mapie | bramki: GIG 20 lat 10–13% i ±0,3 pp od G0; marże 0 ± 0,3 pp; czas kroku 6,5 roku ≤ 900 ms/kw. i wzrost ≤ 20 ms; zapis + ≤ 5%; 0 błędów |
 
+**Dopisek dla 0.19.2b po zmianach z 2026-11-29 (kod 0.19.2a skończony na 2971a96, niezmieniany):** w części 0.19.2a tej specyfikacji zmieniono tylko opis zapisu na zasadę „nowa wersja = nowy zapis” (już tak zbudowane). Nowe wymagania (G1a, graf w G3/G4, BD1/BD3/BD5) zaczynają się od 0.19.2b.
+
+**Poprawki makiet 51–52 (do zrobienia przed akceptacją):**
+- **51:** (1) stan **konsolidacji biur** po fuzji w tym samym mieście: miasto, kwartały do końca, utrzymanie 120%, w Zarządzaniu wybór „większe biuro” albo „redukcja etatów” z kosztem; (2) **oddziały ponad limit po przejęciu** („7 z 6”): ten sam komunikat i wyłączone „Otwórz” co przy spadku poziomu, z powodem „po przejęciu”; (3) siedziba córki i oddział matki w tym samym mieście: w karcie matki wiersz oddziału z dopiskiem „także siedziba córki: nazwa”; (4) inwestycja „Dodatkowe biuro” w oddziale zostaje do 0.19.2b, a w 0.19.2d zamienia się na podniesienie poziomu biura (BD1, makieta 60).
+- **52:** (1) Handel: liczba „▼ 11%” pochodzi z grafu jako spadek popytu na dobra codzienne w mieście („popytu”, nie „sprzedaży”); (2) Nauka i zdrowie: „Zaawansowana produkcja: niedostępna” oznacza, że zdolność kat. 4 z tego miasta nie wchodzi do grafu (próg 50 zostaje zero-jedynkowy na miasto); (3) Komunalne: źródło to spółki miejskie, bez nazwy OTC (BD5).
+
 **Pliki:** `cities.js` (pojemność, kategorie, pokrycie), `companies.js` (siedziby, oddziały, decyzje botów), `chains.js` i `goods.js` (dystrybucja przez powierzchnię handlową, popyt kat. 4), `reits.js` (najem), `energy.js` (prąd miast), `infrastructure.js` i `ministries.js` (`broadband`), `state.js` (przetargi miasta: galerie), `ui.js`, `style.css`, `learning.js`, `main.js` (v31), `tests/`.
 
 **Zapis v31:** `stock.hq`, `stock.branches[]`, `cities[id].capacity`, `coverage`, `retailArea`, `broadband`.
