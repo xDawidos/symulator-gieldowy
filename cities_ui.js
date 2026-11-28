@@ -188,7 +188,7 @@ function renderLocalElectionTab(el) {
             return `<details class="sec el-row"><summary><b>${escapeHtml(c.name)}</b> <span class="muted">${CITY_TIER_NAMES[c.tier]}</span> ${order.slice(0, 2).map(([x, v]) => `${cityPartyChip(x.party)} ${formatNumberPl(v, 0)}%`).join(' ')}${mine ? ` <span class="pill cq-mine">${uiIcon('serce', 12)}${formatZl(mine, 0)}</span>` : ''}</summary>
                 ${order.map(([x, v]) => `<article class="cq-cand"><b>${escapeHtml(x.name)}</b>${cityPartyChip(x.party)}${x.incumbent ? '<span class="pill">urzędujący</span>' : ''}<span class="meter" role="img" aria-label="Poparcie ${formatNumberPl(v, 0)}%" style="--v:${v}%"><i></i></span><span class="n">${formatNumberPl(v, 0)}%</span>
                     <span class="muted">${x.policies.map(p => escapeHtml(MAYOR_POLICIES[p]?.label || p)).join(' · ')}</span><span class="cq-mine">${formatZl(x.playerDonations, 0)}</span>
-                    <span class="bank-card-form"><input type="text" inputmode="numeric" id="cq-el-${x.id}" value="${Math.min(1000, room)}" aria-label="Wsparcie dla: ${escapeHtml(x.name)}, konto prywatne"${blocked ? ' disabled aria-describedby="cq-el-limit"' : ''}><button type="button" onclick="donateToLocalCandidate('${c.id}', '${x.id}', parseFloat(document.getElementById('cq-el-${x.id}').value)); renderLocalElectionTab(document.getElementById('city-content-election'));"${blocked ? ' disabled aria-describedby="cq-el-limit"' : ''}>Wesprzyj</button></span></article>`).join('')}</details>`;
+                    <span class="bank-card-form"><input type="text" inputmode="numeric" id="cq-el-${x.id}" value="${Math.min(1000, room)}" aria-label="Wsparcie dla: ${escapeHtml(x.name)}, konto prywatne"${blocked ? ' disabled aria-describedby="cq-el-limit"' : ''}><button type="button" onclick="donateToLocalCandidate('${c.id}', '${x.id}', parseFloat(document.getElementById('cq-el-${x.id}').value)); document.getElementById('city-content-election').dataset.sig = ''; renderLocalElectionTab(document.getElementById('city-content-election'));"${blocked ? ' disabled aria-describedby="cq-el-limit"' : ''}>Wesprzyj</button></span></article>`).join('')}</details>`;
         }).join('');
         el.innerHTML = `<div class="sec camp"><dl class="kv"><dt>Głosowanie</dt><dd>${formatQuarterDate(k.electQ)}</dd><dt>Twoje wsparcie, konto prywatne</dt><dd>${formatZl(k.spent, 0)} z ${formatZl(k.limit, 0)}</dd></dl><span class="meter cq-amber" role="img" aria-label="Wykorzystany limit ${formatNumberPl(used, 0)}%" style="--v:${clampValue(used, 0, 100)}%"><i></i></span>${blocked ? '<p class="note warn" id="cq-el-limit">' + uiIcon('alert', 14) + 'Limit wyczerpany</p>' : ''}</div>${rows}`;
         return;
@@ -207,8 +207,9 @@ function renderCitiesWindow() {
     bindCityWindow(main); bindCityWindow(card);
     if (btn) btn.style.display = isLocalElectionTabVisible() ? '' : 'none';
     if (main && main.style.display !== 'none') renderCityMapTab(main);
-    if (card && card.style.display !== 'none' && !card.contains(document.activeElement)) renderCityCard(card, getCityById(cityUi.sel) || city);
-    if (elect && elect.style.display !== 'none' && !elect.contains(document.activeElement)) renderLocalElectionTab(elect);
+    const c = getCityById(cityUi.sel) || city, sigC = [macro.quarter, c.id, c.open, Math.round(c.budget), c.playerDonatedAmount, c.lastEventQ].join('|'), sigE = [macro.quarter, localElection?.campaign?.spent, localElection?.last?.q].join('|');
+    if (card && card.style.display !== 'none' && !card.contains(document.activeElement) && card.dataset.sig !== sigC) { card.dataset.sig = sigC; renderCityCard(card, c); } // przerysowanie tylko po zmianie
+    if (elect && elect.style.display !== 'none' && !elect.contains(document.activeElement) && elect.dataset.sig !== sigE) { elect.dataset.sig = sigE; renderLocalElectionTab(elect); }
 }
 
 // --- Mapa szlaków (16 → 53): tabela miast kraju startowego ---
