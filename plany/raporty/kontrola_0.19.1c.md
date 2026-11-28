@@ -92,3 +92,12 @@ Słabe spółki NH wychodzą teraz zawsze jako firmy prywatne (dawniej 40%, resz
 - Zrzuty przy 800 px: pozycje i zlecenia, szuflada, panel kryzysu, okno giełdy wspólnej, Rynki, Nadzór, „Więcej informacji”. Nieobejrzane: Bank, Przegląd, Projekty specjalne, Historia działań, karta spółki z cechami Z9, telefon (tylko testy DOM albo CSS).
 - Wybory i udziały partii po zmianach skarbu. Przyczyna marż 20 lat −0,80 pp.
 - Dwa testy wydzieleń (T4, T6) nie przeszły raz na 4 uruchomienia kodu startowego (losowość sprzed wersji); później nie wróciły.
+
+## Z10: nowa aktualizacja, nowy zapis (decyzja użytkownika 2026-11-26)
+
+- Gra wczytuje tylko zapis v29 (`SUPPORTED_SAVE_VERSIONS = [SAVE_FORMAT_VERSION]`). Przy zapisie z innej wersji `restoreSavedGame` zwraca `'old'` przed jakimkolwiek wczytaniem: stan gry jest nowy, zapis wyłączony do przeładowania, start gry zablokowany (`togglePauseGame`). Zamiast scenki startowej pojawia się komunikat „Uwaga! grasz na starej wersji, zrestartuj grę aby kontynuować” z ikoną ostrzeżenia, bez okna modalnego. Przycisk „Nowa gra” usuwa stary zapis (`resetSavedGame`) dopiero po kliknięciu i przeładowuje stronę. Import pliku v28 odrzuca dotychczasowa walidacja.
+- Kod migracji v4–v28 (w tym migracja PRV z Z8) został, ale w grze się nie uruchamia; niczego nie usuwałem.
+- Sprawdzone przy 800 px na stronie z zapisem v28: komunikat widoczny, „Rozpocznij grę” nie startuje (kwartał 0, pauza), zapis w localStorage dalej v28.
+- Test nowy: v29 się wczytuje; v28 daje komunikat, nie zmienia stanu ani localStorage, nie zapisuje i nie startuje gry.
+- Testy zmienione: 17 testów migracji starych zapisów uruchamia się z dawną listą wersji 4–28 (lista `LEGACY_SAVE_TESTS` w `tests.js`), bo kod migracji dalej istnieje; test Z8 sprawdza listę wersji `29`.
+- Testy: **1280/1280**.

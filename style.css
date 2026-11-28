@@ -6940,3 +6940,8 @@ fieldset.sector-chips { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 .state-history li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--ink-800); } .state-history svg { margin-top: 2px; color: var(--color-text-muted); }
 @media (max-width: 560px) { .mt thead { display: none; } .mt tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .mt td:nth-child(3) { grid-column: 1 / -1; padding-top: 0; border-top: 0; } }
 @media (prefers-reduced-motion: reduce) { .more .chev { transition: none; } }
+
+/* 0.19.1c Z10: zapis ze starej wersji gry */
+.old-save-notice { position: fixed; top: 150px; left: 50%; transform: translateX(-50%); z-index: 950; width: min(640px, calc(100vw - 32px)); }
+.old-save-notice .alert { display: flex; gap: 12px; align-items: center; margin: 0; padding: 14px 16px; background: var(--color-bg-raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); }
+.old-save-notice .alert > span { flex: 1; }

@@ -14,8 +14,18 @@ function group(name, fn) {
     fn();
 }
 
+// 0.19.1c Z10: gra wczytuje tylko bieżącą wersję zapisu. Kod migracji starszych wersji został (nie uruchamia się w grze),
+// więc te testy sprawdzają go z dawną listą wersji 4–28.
+const LEGACY_SAVE_TESTS = ['zapis v5 zachowuje korporację; zapis v4 migruje', 'zapis v6 zachowuje skrzynkę i kampanię; v5 migruje', 'zapis v13 i migracja starego zapisu (v12)',
+    'zapis v14: segmenty zwięźle', 'zapis: wersja 23, stara wersja dalej obsługiwana', 'H6.7: Zapis gry v15', 'G2c: zapis i wczytanie zachowują kursy', '0.18.0 R2: zapis v24',
+    'I5: migracja zapisu v16', 'F1: zapis — bilans', '0.16.11 K2: waluta bazowa', 'Zapis v20: kurs nabycia', 'stary zapis: prezesi dostają różne id', 'zapis: plany, wiceprezesi',
+    'migracja v24 → v25', 'zapis v26 z każdą z 5 dawnych partii', 'migracja v28: spółka PRV'];
 function test(name, fn, seed = 12345) {
-    currentGroup.tests.push({ name, fn, seed });
+    const legacy = LEGACY_SAVE_TESTS.some(prefix => name.startsWith(prefix));
+    currentGroup.tests.push({ name, seed, fn: !legacy ? fn : function () {
+        const keep = [...SUPPORTED_SAVE_VERSIONS]; SUPPORTED_SAVE_VERSIONS.splice(0, keep.length, ...Array.from({ length: SAVE_FORMAT_VERSION - 3 }, (_, i) => i + 4));
+        try { return fn.apply(this, arguments); } finally { SUPPORTED_SAVE_VERSIONS.splice(0, SUPPORTED_SAVE_VERSIONS.length, ...keep); }
+    } });
 }
 
 function addTable(title, headers, rows) {
@@ -19182,7 +19192,7 @@ group('0.19.1c Z6 Zakładki Państwa', () => {
 
 group('0.19.1c Z8 Bez Włoskiej Giełdy (zapis v29)', () => {
     test('rynek, wymogi i hasło zniknęły; operator EURONEXT ma zmyśloną nazwę', () => {
-        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assert(SUPPORTED_SAVE_VERSIONS.includes(28) && SUPPORTED_SAVE_VERSIONS.includes(29));
+        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assertEq(SUPPORTED_SAVE_VERSIONS.join(), '29');
     });
     test('migracja v28: spółka PRV z wymogami NH przechodzi na NH, słaba wychodzi z giełdy, fundusz i bot dostają kurs, bez duchów', () => {
         const [good, weak] = world156(3, 1_000_000); for (const s of [good, weak]) { s.quarterlyEarnings = 20_000; s.market = 'PRV'; s.marketSinceQ = 3; } weak.price = 1; weak.cash = 1e6; weak.sharesHeld = 300; governmentTreasury = 1e6;
@@ -19206,4 +19216,19 @@ group('0.19.1c Z9 Przejrzystość prezesów', () => {
         a.esgRating = null; set('jawny'); html = renderEsgBlock(a); assert(/ocena własna spółki/.test(html), 'jawny'); a.ceo.traits = []; assert(!/ocena własna|nie publikuje oceny/.test(renderEsgBlock(a)), 'bez cechy');
         skills.financialAnalyst.unlockedLevel = 3; const line = id => { if (id) set(id); else a.ceo.traits = []; return renderValuationSection(a, f); }; assert(line(null).includes(formatZl(10)) && /± 10%/.test(line(null))); assert(line('propagandysta').includes(formatZl(11.5))); assert(/± 5%/.test(line('jawny'))); for (const t of [renderEsgBlock(a), line('jawny')]) assert(!/\p{Extended_Pictographic}/u.test(t));
     }));
+});
+
+group('0.19.1c Z10 Nowa aktualizacja, nowy zapis', () => {
+    test('v29 się wczytuje; v28 pokazuje komunikat, nie zmienia stanu ani localStorage, blokuje zapis i start gry', () => {
+        resetWorld([makeCompany('NSA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' });
+        const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())), keep = [preloadedSaveCandidates, oldSaveBlocked, saveDisabledUntilReload, isGamePaused], ls = JSON.stringify({ ...localStorage }), stocksBefore = JSON.stringify(stocks.map(s => [s.symbol, s.price]));
+        try {
+            assertEq(snap.version, SAVE_FORMAT_VERSION); assertEq(SUPPORTED_SAVE_VERSIONS.join(), String(SAVE_FORMAT_VERSION));
+            preloadedSaveCandidates = [{ source: 'test', snapshot: snap }]; assertEq(restoreSavedGame(), true, 'v29'); assert(!oldSaveBlocked);
+            const old = { ...JSON.parse(JSON.stringify(snap)), version: 28 }; old.stocks[0].price = 1; preloadedSaveCandidates = [{ source: 'test', snapshot: old }];
+            assertEq(restoreSavedGame(), 'old', 'v28'); assert(oldSaveBlocked && saveDisabledUntilReload, 'blokada'); assertEq(JSON.stringify(stocks.map(s => [s.symbol, s.price])), stocksBefore, 'stan bez zmian'); assertEq(saveGameState(), false, 'bez zapisu'); assertEq(JSON.stringify({ ...localStorage }), ls, 'localStorage bez zmian');
+            isGamePaused = true; togglePauseGame(); assert(isGamePaused, 'gra nie startuje'); assert(/Niezgodna wersja zapisu \(28\)/.test(applySaveSnapshot(old).errors.join()), 'import v28 odrzucony');
+            const el = showOldSaveNotice(); assertEq(el.querySelector('strong').textContent, 'Uwaga! grasz na starej wersji, zrestartuj grę aby kontynuować'); assert(el.querySelector('svg') && !/\p{Extended_Pictographic}/u.test(el.textContent) && !el.querySelector('[role=dialog]') && /Nowa gra/.test(el.querySelector('button').textContent)); el.remove();
+        } finally { [preloadedSaveCandidates, oldSaveBlocked, saveDisabledUntilReload, isGamePaused] = keep; }
+    });
 });

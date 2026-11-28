@@ -92,6 +92,7 @@ function getRandomElement(arr) {
 
 // Funkcja pauzy (używana przez UI)
 function togglePauseGame() {
+    if (typeof oldSaveBlocked !== 'undefined' && oldSaveBlocked) return; // 0.19.1c Z10: zapis ze starej wersji, gra nie startuje
     if (typeof isIntroActive === 'function' && isIntroActive()) return; // 0.16.10: zegar stoi do końca scenki startowej
     isGamePaused = !isGamePaused;
     if (!isGamePaused) sessionEverRun = true;
