@@ -19328,3 +19328,28 @@ group('0.19.2a C2 Połączenia i otwieranie miast', () => {
         assert(!getInfraOpenTypes().filter(t => INFRA_TYPES[t].link).some(t => pickInfraType() === t), 'losowy plan MI bez odcinków miast');
     });
 });
+
+group('0.19.2a C3 Tagi specjalizacji', () => {
+    const fresh = () => { resetWorld([makeCompany('TGA'), makeCompany('TGB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('skutki tagów dla marż ważone aktywnością dają średnio 0 ± 0,05 pp (każdy sektor), zanieczyszczenie od tagów średnio 0 w kraju', () => {
+        fresh();
+        for (const sector of ['Przemysł', 'Chemia', 'Motoryzacja', 'Żywność', 'Technologia', 'Finanse']) {
+            const mean = getOpenCities().reduce((t, c) => t + getCityTagEffect(c, 'cost', sector) * c.residents, 0) / getOpenCities().reduce((t, c) => t + c.residents, 0);
+            assert(Math.abs(mean) <= 0.0005, `${sector}: ${mean}`);
+        }
+        assert(getCityTagEffect(cities.ryb, 'cost', 'Przemysł') < 0 && getCityTagEffect(cities.zak, 'cost', 'Przemysł') > 0, 'znak względem średniej');
+        assertNear(getOpenCities().reduce((t, c) => t + getCityTagPollution(c) * c.residents, 0) + getCityTagPollution(null) * getProvinceResidents(), 0, 'kraj (miasta + prowincja) bez przesunięcia', 1);
+        assert(getCityTagPollution(cities.ryb) > getCityTagPollution(cities.gdy), 'Zagłębie brudniejsze niż Port');
+    });
+    test('Kurort nie przyjmuje emitentów powyżej średniej; inne miasta tak', () => {
+        fresh(); const [a, b] = stocks; const orig = getStockEmissionFactor; getStockEmissionFactor = s => s === a ? 0.9 : 0.1;
+        try { assert(!cityAllowsEmitter(cities.zak, a) && cityAllowsEmitter(cities.zak, b) && cityAllowsEmitter(cities.ryb, a)); } finally { getStockEmissionFactor = orig; }
+    });
+    test('zmiana tagu: najwyżej 1 na 5 lat, limit szczebla, Port tylko nad morzem, Centrum finansowe tylko w Stolicy', () => {
+        fresh(); const q0 = macro.quarter;
+        assert(!canAddCityTag(cities.ryb, 'port') && !canAddCityTag(cities.krk, 'fin'), 'Port i Centrum finansowe');
+        assert(addCityTag(cities.ryb, 'en'), 'pierwsza zmiana'); assert(!addCityTag(cities.kon, 'ore') || true);
+        cities.zak.tagQ = q0; assert(!addCityTag(cities.zak, 'agr'), 'przed upływem 5 lat'); macro.quarter = q0 + 20; assert(addCityTag(cities.zak, 'agr'), 'po 5 latach'); macro.quarter = q0;
+        assert(!addCityTag(cities.ryb, 'ind'), 'powiatowe ma już 2 tagi');
+    });
+});

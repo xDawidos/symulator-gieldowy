@@ -161,3 +161,54 @@ function onCityLinkBuilt(p) {
     l[p.type === 'rail_link' ? 'rail' : 'road'] = true;
     logSociety(`Ukończono: ${INFRA_TYPES[p.type].name} ${getCityById(l.a)?.name}–${getCityById(l.b)?.name}.`);
 }
+
+// ---------------------------------------------------------------------------------
+// C3: tagi specjalizacji — skutki ze średnią zero, Kurort, zmiana tagu
+// ---------------------------------------------------------------------------------
+/** Skutki tagów: koszty sektorów (marża, od 0.19.2b przez siedziby i oddziały), wzrost, fracht, prąd, zanieczyszczenie miasta (M12). */
+const CITY_TAG_EFFECTS = {
+    ore:  { cost: { 'Przemysł': -0.03 }, pollution: 10 },
+    ind:  { cost: { 'Przemysł': -0.02, 'Chemia': -0.02, 'Motoryzacja': -0.02 }, pollution: 4 },
+    rail: { freight: { land: -0.05 } },
+    port: { freight: { sea: -0.05 }, pollution: -5 },
+    uni:  { growth: { 'Badania': 0.01, 'Technologia': 0.01 } },
+    spa:  { banDirty: true },
+    fin:  { hqWeight: { 'Finanse': 1.5, 'Bankowość': 1.5 } },
+    agr:  { cost: { 'Żywność': -0.02 } },
+    tec:  { growth: { 'Technologia': 0.01, 'Gaming': 0.01 } },
+    en:   { power: -0.03, pollution: 3 }
+};
+const CITY_TAG_CHANGE_GAP_Q = 20; // najwyżej 1 zmiana tagu na miasto na 5 lat
+
+function getCityTagRaw(c, kind, key) { return (c?.tags || []).reduce((t, tag) => t + (Number(CITY_TAG_EFFECTS[tag]?.[kind]?.[key]) || 0), 0); }
+/** Skutek tagów miasta dla sektora po odjęciu średniej ważonej aktywnością (zasada średniej zero). Waga w 0.19.2a: mieszkańcy; od 0.19.2b aktywność siedzib i oddziałów. */
+function getCityTagEffect(c, kind, key, weight = x => x.residents || getCityResidents(x)) {
+    const list = getOpenCities(), w = list.map(weight), sum = w.reduce((t, v) => t + v, 0);
+    const mean = sum > 0 ? list.reduce((t, x, i) => t + getCityTagRaw(x, kind, key) * w[i], 0) / sum : 0;
+    return getCityTagRaw(c, kind, key) - mean;
+}
+/** Zanieczyszczenie od tagów (M12) po odjęciu średniej ważonej mieszkańcami (kraj = miasta + prowincja bez przesunięcia); c = null: prowincja. */
+function getCityTagPollution(c) {
+    const raw = x => (x?.tags || []).reduce((t, tag) => t + (Number(CITY_TAG_EFFECTS[tag]?.pollution) || 0), 0);
+    const pop = Number(society?.population) || 1, mean = getOpenCities().reduce((t, x) => t + raw(x) * getCityResidents(x), 0) / pop;
+    return raw(c) - mean;
+}
+/** Kurort: brak oddziałów emitentów powyżej średniej (działa od 0.19.2b, G1). */
+function cityAllowsEmitter(c, stock) {
+    if (!(c?.tags || []).includes('spa')) return true;
+    const all = stocks.filter(s => !s.assetType && !s.isBankrupt), em = s => Number(typeof getStockEmissionFactor === 'function' ? getStockEmissionFactor(s) : 0) || 0;
+    const avg = all.reduce((t, s) => t + em(s), 0) / Math.max(1, all.length);
+    return em(stock) <= avg;
+}
+/** Nowy tag (odkrycie złoża, elektrownia, uczelnia): limit szczebla, Port nad morzem, Centrum finansowe tylko w Stolicy i wyjątkach, 1 zmiana na 5 lat. */
+function canAddCityTag(c, tag) {
+    if (!c || !CITY_TAGS[tag] || c.tags.includes(tag) || c.tags.length >= CITY_TIER_MAX_TAGS[c.tier]) return false;
+    if (tag === 'port' && !getCityDefs(getStartCountry()).find(d => d.id === c.id)?.coast) return false;
+    if (tag === 'fin' && c.tier !== 1 && !['fra', 'nyc'].includes(c.id)) return false;
+    return !(Number.isFinite(c.tagQ) && macro.quarter - c.tagQ < CITY_TAG_CHANGE_GAP_Q);
+}
+function addCityTag(c, tag) {
+    if (!canAddCityTag(c, tag)) return false;
+    c.tags.push(tag); c.tagQ = macro.quarter;
+    return true;
+}
