@@ -16,7 +16,7 @@
 
 const MAYOR_POLICIES = {
     infrastructure: { label: 'Infrastruktura', description: 'Miasto finansuje inwestycje budowlane spółek (przetargi), rośnie infrastruktura.', taxModifier: 0 },
-    business:       { label: 'Biznes', description: 'Niższy podatek miejski dla spółek i program wsparcia lokalnych firm.', taxModifier: -0.01 },
+    business:       { label: 'Biznes', description: 'Niższy podatek miejski dla spółek i program wsparcia lokalnych firm.', taxModifier: -0.0075 }, // 0.19.2a M13: 1% − 0,75 pp = 0,25%
     municipal:      { label: 'Spółki miejskie', description: 'Więcej pieniędzy i częstsze debiuty giełdowe spółek miejskich.', taxModifier: 0.005 }
 };
 const MAYOR_NAMES = ['Anna Rybka', 'Tomasz Mazur', 'Ewa Kowal', 'Piotr Grabowski', 'Magdalena Lis', 'Robert Zając', 'Joanna Wilk', 'Marek Szulc'];

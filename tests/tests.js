@@ -19279,3 +19279,15 @@ group('0.19.2a C1 Miasta i szczeble', () => {
         assertEq(cities.krk.budget, 123_456); assert(cities.wro.open && getCityById('waw') === city && city.name === 'Warszawa');
     });
 });
+
+group('0.19.2a C1a Podatek miejski 1% (M13)', () => {
+    test('stawka 1% / Biznes 0,25% / Spółki miejskie 1,5% / obie 0,75%; podatek z zysku spółki trafia do Stolicy', () => {
+        const keep = JSON.stringify(city.mayor);
+        try {
+            const rate = (...p) => { city.mayor.policy = p[0]; city.mayor.policies = p; city.mayor.taxModifier = MAYOR_POLICIES[p[0]].taxModifier; return getCityTaxRate(city); };
+            assertNear(rate('infrastructure'), 0.01, '1%', 1e-12); assertNear(rate('business'), 0.0025, '0,25%', 1e-12); assertNear(rate('municipal'), 0.015, '1,5%', 1e-12); assertNear(rate('business', 'municipal'), 0.0075, '0,75%', 1e-12);
+            const s = makeCompany('CTX'); s.quarterlyEarnings = 100_000; s.cash = 1e6; s.balanceSheet = { assets: 1e6, liabilities: 0, retainedEarnings: 0 }; rate('infrastructure'); const b = city.budget, cash = s.cash;
+            payCityTaxFromEarnings(s); assertNear(city.budget - b, 1000, 'do Stolicy', 1e-6); assertNear(cash - s.cash, 1000, 'z gotówki spółki', 1e-6);
+        } finally { city.mayor = JSON.parse(keep); }
+    });
+});

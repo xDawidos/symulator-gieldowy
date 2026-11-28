@@ -3769,13 +3769,8 @@ function updateVolatilityAfterReport(stock) {
 /** Raport kwartalny: podatek miejski od dodatniego zysku. */
 function payCityTaxFromEarnings(stock) {
     if (stock.quarterlyEarnings > 0 && !stock.isBankrupt) {
-        let cityTaxRate = 0.005; // 0.5%
-        
-        // Sprawdź modyfikator podatkowy burmistrza
-        if (city.mayor.taxModifier) {
-            cityTaxRate += city.mayor.taxModifier; // np. +0.01 lub -0.01
-        }
-        
+        const cityTaxRate = typeof getCityTaxRate === 'function' ? getCityTaxRate(city) : 0.005 + (city.mayor.taxModifier || 0); // 0.19.2a M13: 1% ± polityki Stolicy (H27)
+
         if (cityTaxRate > 0) {
              const cityTax = stock.quarterlyEarnings * cityTaxRate;
              if (stock.cash >= cityTax) {

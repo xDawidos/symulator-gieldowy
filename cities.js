@@ -52,5 +52,12 @@ function updateCityResidents() {
     for (const c of getAllCities()) c.residents = getCityResidents(c);
 }
 
+const CITY_TAX_RATE = 0.01; // 0.19.2a M13 (C1a): podatek miejski od zysku spółek, wcześniej 0,5%
+/** Stawka podatku miejskiego: 1% + modyfikatory obu polityk burmistrza (Biznes −0,75 pp, Spółki miejskie +0,5 pp). */
+function getCityTaxRate(c = city) {
+    const m = c?.mayor || {}, first = Number.isFinite(m.taxModifier) ? m.taxModifier : (MAYOR_POLICIES[m.policy]?.taxModifier || 0); // pierwsza polityka przez mayor.taxModifier (jak dotąd)
+    return Math.max(0, CITY_TAX_RATE + first + (m.policies || []).slice(1).reduce((t, p) => t + (MAYOR_POLICIES[p]?.taxModifier || 0), 0));
+}
+
 /** Infrastruktura miasta 0–100 z mnożnika `infrastructureLevel` (H28: 1 + (infra − start) / 20). */
 function getCityInfra(c) { return clampValue((c.infraStart ?? 70) + ((Number(c.infrastructureLevel) || 1) - 1) * 20, 0, 100); }
