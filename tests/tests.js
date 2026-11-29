@@ -19659,7 +19659,7 @@ group('0.19.2b G5 REIT z najmu', () => {
         resetWorld([makeCompany('RB1')]); const h = makeCompany('HRX'); h.assetType = 'REIT'; h.reit = { type: 'health', portfolioValue: 1e8, rentYield: 0.07, occupancy: 0.92 }; stocks.push(h);
         const o = makeCompany('UOX'); o.assetType = 'REIT'; o.reit = { type: 'office', portfolioValue: 5e7, rentYield: 0.075, occupancy: 0.92 }; stocks.push(o);
         const r = payHealthReitRent(1e9); assertNear(r[0].amount, 1e8 * 0.032 / 4, 'pełny najem', 1); assertNear(payHealthReitRent(1e6)[0].amount, 1e6 * 0.12, 'limit puli', 1);
-        const s = stocks[0]; s.hq = 'x'; s.fundamentals = { revenue: 1e6 }; s.branches = [{ c: 'y', pct: 0.05 }]; const pool = payOfficeReitRent(); assertNear(pool, 0.6 * getBranchUpkeep(s), '60% utrzymania', 1e-6); assertNear(o.reit.cityRent, pool, 'do biur', 1e-6);
+        const s = stocks[0]; s.hq = 'x'; s.fundamentals = { revenue: 1e6 }; s.branches = [{ c: 'y', pct: 0.05 }]; const pool = payOfficeReitRent(); assertNear(pool, Math.min(0.6 * getBranchUpkeep(s), 5e7 * 0.004 / 4), '60% utrzymania, najwyżej 0,4% portfela rocznie', 1e-6); assertNear(o.reit.cityRent, pool, 'do biur', 1e-6);
     });
 });
 

@@ -528,7 +528,7 @@ function commissionCityMall(c) {
 // G5: REIT z najmu — czynsz z popytu miast. Szpitale: najem z wydatków Ministerstwa Zdrowia (placówki publiczne);
 // biura (i portfele mieszane): utrzymanie oddziałów spółek; mieszkania: mieszkańcy i polityka „Budownictwo mieszkaniowe”; galerie: pokrycie handlu.
 // ---------------------------------------------------------------------------------
-const CITY_REIT_RULES = { healthYield: 0.032, healthShareMax: 0.12, officeShare: 0.6, housingOcc: 0.02, retailOcc: 0.04 };
+const CITY_REIT_RULES = { healthYield: 0.032, healthShareMax: 0.12, officeShare: 0.6, officeYieldMax: 0.004, housingOcc: 0.02, retailOcc: 0.04 }; // officeYieldMax: strojenie po serii g8a (biura +4,6 pp bez limitu)
 
 /** Najem szpitali od państwa: najwyżej 12% wydatków MZ na placówki publiczne, do 3,2% wartości portfela REIT-ów zdrowia rocznie. Zwraca listę wypłat (z puli placówek). */
 function payHealthReitRent(pool) {
@@ -537,10 +537,10 @@ function payHealthReitRent(pool) {
     if (!(pay > 0)) return [];
     return list.map(s => { const a = pay * s.reit.portfolioValue * R.healthYield / 4 / want; s.reit.cityRent = (Number(s.reit.cityRent) || 0) + a; recordPayment('external:skarb-panstwa', s, a, 'Ministerstwo Zdrowia: najem szpitali'); return { symbol: s.symbol, amount: Math.round(a) }; });
 }
-/** Najem biur: 60% utrzymania oddziałów spółek trafia do REIT-ów biurowych i mieszanych (według wartości portfela); reszta to koszty własne biur. */
+/** Najem biur: 60% utrzymania oddziałów spółek (najwyżej 0,4% wartości portfela rocznie) trafia do REIT-ów biurowych i mieszanych; reszta to koszty własne biur. */
 function payOfficeReitRent() {
     const list = stocks.filter(s => s.assetType === 'REIT' && !s.isBankrupt && ['office', 'mixed'].includes(s.reit?.type));
-    const pool = stocks.reduce((t, s) => t + (s.branches?.length ? getBranchUpkeep(s) : 0), 0) * CITY_REIT_RULES.officeShare, tot = list.reduce((t, s) => t + s.reit.portfolioValue, 0);
+    const tot = list.reduce((t, s) => t + s.reit.portfolioValue, 0), pool = Math.min(tot * CITY_REIT_RULES.officeYieldMax / 4, stocks.reduce((t, s) => t + (s.branches?.length ? getBranchUpkeep(s) : 0), 0) * CITY_REIT_RULES.officeShare); // najwyżej 0,4% portfela rocznie
     if (!(pool > 0) || !(tot > 0)) return 0;
     for (const s of list) s.reit.cityRent = (Number(s.reit.cityRent) || 0) + pool * s.reit.portfolioValue / tot;
     return pool;
