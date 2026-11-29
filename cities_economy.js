@@ -528,9 +528,9 @@ function commissionCityMall(c) {
 // G5: REIT z najmu — czynsz z popytu miast. Szpitale: najem z wydatków Ministerstwa Zdrowia (placówki publiczne);
 // biura (i portfele mieszane): utrzymanie oddziałów spółek; mieszkania: mieszkańcy i polityka „Budownictwo mieszkaniowe”; galerie: pokrycie handlu.
 // ---------------------------------------------------------------------------------
-const CITY_REIT_RULES = { healthYield: 0.032, healthShareMax: 0.12, officeShare: 0.6, officeYieldMax: 0.004, housingOcc: 0.02, retailOcc: 0.04 }; // officeYieldMax: strojenie po serii g8a (biura +4,6 pp bez limitu)
+const CITY_REIT_RULES = { healthYield: 0.032, healthShareMax: 0.3, officeShare: 0.6, officeYieldMax: 0.004, housingOcc: 0.02, retailOcc: 0.04 }; // officeYieldMax: strojenie po serii g8a (biura +4,6 pp bez limitu)
 
-/** Najem szpitali od państwa: najwyżej 12% wydatków MZ na placówki publiczne, do 3,2% wartości portfela REIT-ów zdrowia rocznie. Zwraca listę wypłat (z puli placówek). */
+/** Najem szpitali od państwa: najwyżej 30% wydatków MZ na placówki publiczne, do 3,2% wartości portfela REIT-ów zdrowia rocznie. Zwraca listę wypłat (z puli placówek). */
 function payHealthReitRent(pool) {
     const R = CITY_REIT_RULES, list = stocks.filter(s => s.assetType === 'REIT' && !s.isBankrupt && s.reit?.type === 'health');
     const want = list.reduce((t, s) => t + s.reit.portfolioValue * R.healthYield / 4, 0), pay = Math.min(want, Math.max(0, pool) * R.healthShareMax);
