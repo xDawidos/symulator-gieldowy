@@ -277,10 +277,12 @@ function canSeeBranchMoney(stock, manage = false) {
 }
 function renderStockHqKicker(stock) { const c = getStockHqCity(stock); return c ? ` · <span class="cc-hq">${uiIcon('miasto', 14)}${escapeHtml(c.name)}</span>` : ''; }
 const CITY_INV_ICONS = { factory: 'fabryka', warehouse: 'magazyn', mall: 'koszyk', hospital: 'sektor-medycyna' };
+const CITY_OFFICE_INV_IDS = ['office_building', 'new_branch']; // 0.19.2b (poprawka 51 (4)): w oddziale „Dodatkowe biuro”; w 0.19.2d podniesienie poziomu biura (BD1)
+function cityInvName(x, cityId, stock) { return CITY_OFFICE_INV_IDS.includes(x.id) && cityId !== stock.hq ? 'Dodatkowe biuro' : x.name; }
 function getStockCityInvestments(stock, cityId) {
     const list = [];
-    for (const x of stock.operatingInvestments || []) if ((x.city || stock.hq) === cityId) list.push([CITY_INV_ICONS[CITY_BUILDING_OF[x.id]] || 'wzrost', x.name, x.lifeQuarters ? `do ${formatQuarterDate(macro.quarter + Math.max(0, x.lifeQuarters - x.quarters))}` : '']);
-    for (const x of stock.activeInvestments || []) if ((x.city || stock.hq) === cityId) list.push([CITY_INV_ICONS[CITY_BUILDING_OF[x.id]] || 'budownictwo', x.name, 'w budowie']);
+    for (const x of stock.operatingInvestments || []) if ((x.city || stock.hq) === cityId) list.push([CITY_OFFICE_INV_IDS.includes(x.id) ? 'blok' : CITY_INV_ICONS[CITY_BUILDING_OF[x.id]] || 'wzrost', cityInvName(x, cityId, stock), x.lifeQuarters ? `do ${formatQuarterDate(macro.quarter + Math.max(0, x.lifeQuarters - x.quarters))}` : '']);
+    for (const x of stock.activeInvestments || []) if ((x.city || stock.hq) === cityId) list.push([CITY_OFFICE_INV_IDS.includes(x.id) ? 'blok' : CITY_INV_ICONS[CITY_BUILDING_OF[x.id]] || 'budownictwo', cityInvName(x, cityId, stock), 'w budowie']);
     return list;
 }
 

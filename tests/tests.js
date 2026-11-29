@@ -19748,3 +19748,14 @@ group('0.19.2b W2 Skutki polityk działają albo są ukryte', () => {
         assert(!/turystyka \+/.test(CITY_POLICY_META.tourism.effect), 'turystyka ukryta');
     });
 });
+
+group('0.19.2b Poprawki makiety 51 (lista z ba5e15b)', () => {
+    test('51 (4): biurowiec w oddziale pokazuje się jako „Dodatkowe biuro”, w siedzibie z własną nazwą; 51 (2): oddziały ponad limit po przejęciu z powodem', () => {
+        resetWorld([makeCompany('PB1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
+        const s = stocks[0]; s.hq = 'waw'; s.branches = [{ c: 'krk', q: 0, pct: 0.045 }, { c: 'gda', q: 0, pct: 0.045 }]; s.exchange = 'BRONZE'; s.branchOverMa = true; s.cash = 1e9; s.fundamentals = { revenue: 1e6 };
+        s.operatingInvestments = [{ id: 'office_building', name: 'Biurowiec', city: 'krk', quarters: 0 }];
+        assertEq(getStockCityInvestments(s, 'krk')[0][1], 'Dodatkowe biuro'); s.operatingInvestments[0].city = 'waw'; assertEq(getStockCityInvestments(s, 'waw')[0][1], 'Biurowiec');
+        const el = document.createElement('div'); el.innerHTML = renderCompanyHqBlock(s, true); assert(/2 z 1/.test(el.textContent) && /po przejęciu/.test(el.textContent), 'ponad limit');
+        assert([...el.querySelectorAll('.br.new button')].every(b => b.disabled), 'Otwórz wyłączone');
+    });
+});
