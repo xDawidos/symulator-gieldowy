@@ -19439,7 +19439,7 @@ group('0.19.2a C6 Zdarzenia lokalne', () => {
         assert(applyCityEvent(cities.wro, 'discovery'), 'zdarzenie'); assert(cities.wro.discovery && cities.wro.tags.includes('ore'), 'tag');
         processCityLinksQuarterly(); assert(cities.wro.open, 'otwarte');
         assert(applyCityEvent(cities.kon, 'discovery') && cities.kon.tags.includes('ore'), 'otwarte miasto: nowy tag');
-        const b = cities.krk.budget; applyCityEvent(cities.krk, 'flood'); assert(cities.krk.budget < b && cities.krk.eventAdj.v < 0, 'powódź');
+        const bud = stocks[0]; bud.sector = ['Budowlany']; const cash = bud.cash, b = cities.krk.budget; applyCityEvent(cities.krk, 'flood'); assert(cities.krk.budget < b && cities.krk.eventAdj.v < 0, 'powódź'); assertNear(b - cities.krk.budget, bud.cash - cash, 'naprawa płaci spółce budowlanej (0.19.2b)', 1e-6);
     });
 });
 

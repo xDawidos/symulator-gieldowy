@@ -471,7 +471,7 @@ function applyCityEvent(c, id) {
     const e = CITY_EVENTS[id];
     if (!e || !canCityHaveEvent(c, id)) return false;
     c.lastEventQ = macro.quarter; cityStateCache.key = null;
-    if (e.budget && c.open) c.budget += Math.abs(Number(c.budget) || 0) * e.budget;
+    if (e.budget && c.open) applyCityEventMoney(c, id, Math.abs(Number(c.budget) || 0) * e.budget); // 0.19.2b: druga strona to spółki (naprawy, opłaty)
     if (e.sat) c.eventAdj = { v: e.sat, untilQ: macro.quarter + CITY_EVENT_RULES.satQ };
     if (e.residents) c.share = Math.max(0, c.share * (1 + e.residents));
     if (e.infra) c.infrastructureLevel = Math.max(0.2, (Number(c.infrastructureLevel) || 1) + e.infra);
@@ -488,6 +488,19 @@ function applyCityEvent(c, id) {
     return true;
 }
 
+/** Pieniądze zdarzenia (0.19.2b, drobne 2): koszt miasta płaci spółce (naprawa, usługa), wpływ pochodzi od spółki (licencja, opłata, inwestor); bez spółki — bez przepływu. */
+const CITY_EVENT_PAYEES = { grid: ['Energia'], flood: ['Budowlany'], epidemic: ['Medycyna'], strike: ['Usługi'], festival: ['Media', 'Turystyka', 'Usługi'], discovery: ['Przemysł'], fair: ['Usługi', 'Media'], investment: null };
+function applyCityEventMoney(c, id, amount) {
+    const want = CITY_EVENT_PAYEES[id], pool = stocks.filter(s => !s.assetType && !s.isBankrupt && (!want || (s.sector || []).some(x => want.includes(x)))), local = pool.filter(s => s.hq === c.id);
+    const s = getRandomElement(local.length ? local : pool);
+    if (!s || !(Math.abs(amount) > 0)) return 0;
+    const a = amount > 0 ? Math.min(amount, Math.max(0, s.cash) * 0.05) : Math.min(-amount, Math.max(0, c.budget));
+    if (!(a > 0)) return 0;
+    const sign = amount > 0 ? 1 : -1;
+    c.budget += sign * a; adjustCompanyCash(s, -sign * a); adjustBalanceSheet(s, { assets: -sign * a, retainedEarnings: -sign * a });
+    recordPayment(sign > 0 ? s : 'external:miasto', sign > 0 ? 'external:miasto' : s, a, `${c.name}: ${CITY_EVENTS[id].name.toLowerCase()}`);
+    return sign * a;
+}
 function processCityEventsQuarterly() {
     let n = 0;
     for (const c of getAllCities().sort(() => Math.random() - 0.5)) {

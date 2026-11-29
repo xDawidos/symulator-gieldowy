@@ -122,7 +122,7 @@ function runCityEconomy(c = city) {
     ensureCityModel(c);
     const capital = c === city, scale = (c.baseExpenses || CITY_BASE_EXPENSES) / CITY_BASE_EXPENSES;
     const expenses = c.baseExpenses + c.infrastructureLevel * 10000 * scale;
-    const citizenTax = c.population * 25;
+    const citizenTax = typeof takeFromTreasury === 'function' ? takeFromTreasury(c.population * 25) : c.population * 25; // 0.19.2b (drobne 2 z kontroli 0.19.2a): udział miasta w podatkach mieszkańców ze skarbu, najwyżej tyle, ile jest w skarbie
     let stateGrant = 0;
     if (capital && governmentTreasury > 10000000) {
         stateGrant = governmentTreasury * 0.01;
@@ -174,7 +174,7 @@ function runMayorPolicy(c = city) {
     if (hasCityPolicy(c, 'security')) c.budget -= Math.max(0, c.budget) * 0.05; // 0.19.2a C4: policja miejska
     if (hasCityPolicy(c, 'tourism') && c.budget > 0) { const cost = c.budget * 0.02; c.budget -= cost; c.festivalQ = macro.quarter; } // festyn w mieście
     if (policy === 'municipal' && c === city) { // spółki miejskie należą do Stolicy (H7)
-        municipalCompanies.forEach(company => { company.budget += 10000; });
+        municipalCompanies.forEach(company => { const add = Math.min(10000, Math.max(0, c.budget)); c.budget -= add; company.budget += add; }); // 0.19.2b: z budżetu miasta (drugą stroną jest miasto)
         if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
     }
 }
