@@ -363,6 +363,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .cash { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 8px 12px; margin: 8px 0 0; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-sunken); font-size: 12px; color: var(--color-text-muted); } .cash b { margin-left: 6px; color: var(--color-text-primary); font-family: var(--font-family-mono); } .cash .mine b { color: var(--amber-400); }
 .mv { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .mv select { height: 30px; padding: 0 8px; border: 1px solid var(--color-border-strong); border-radius: 4px; background: var(--color-bg-surface); color: var(--color-text-primary); font: 13px var(--font-family-sans); }
 .mine { color: var(--amber-400); }
+.br .cty-n small { display: block; color: var(--color-text-muted); font-size: 11px; }
+.cons { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--color-border-warn); border-radius: 6px; background: var(--color-bg-warn-soft); font-size: 12px; } .cons h5 { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; font-size: 13px; color: var(--color-text-warn); } .cons .opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 0 0; margin-top: 8px; border-top: 1px solid var(--ink-700); } .cons .opt small { display: block; color: var(--color-text-muted); }
 .br .inv { grid-column: 1 / -1; margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 6px; } .br .inv li { display: inline-flex; gap: 4px; align-items: center; padding: 1px 8px; border: 1px solid var(--ink-700); border-radius: 4px; background: var(--color-bg-surface); color: var(--color-text-secondary); } .br .inv li small { color: var(--color-text-muted); margin-left: 4px; } .br .inv li.muted { border: 0; background: none; padding: 0; color: var(--color-text-muted); }
 @media (max-width: 760px) {
   .br > li, .br.new > li { grid-template-columns: minmax(0, 1fr) auto; } .br > li.hdr { display: none; }
@@ -554,6 +556,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 <p class="frame-sub">Lista otwartych miast bez oddziału tej spółki i bez jej siedziby. Kolejność: skutek dla sektora, potem pojemność.</p>
 <div class="wrap"><article class="card cc" id="p2" aria-label="Karta spółki Motopol, zakładka Zarządzanie"></article></div>
 
+<h1 class="frame-title">Zarządzanie po wchłonięciu spółki: konsolidacja biur i oddziały ponad limit</h1>
+<p class="frame-sub">Cortex Neural wchłonął Nova Robotics (siedziba w Krakowie, gdzie Cortex ma oddział). Córka Ogniwa Polskie ma siedzibę w Gdańsku, gdzie matka ma oddział.</p>
+<div class="wrap"><article class="card cc" id="p5" aria-label="Karta spółki Cortex Neural po przejęciu, zakładka Zarządzanie"></article></div>
+
 <h1 class="frame-title">Zarządzanie, 800 px: po spadku poziomu giełdy</h1>
 <p class="frame-sub">Oddziały zostają, nowe zablokowane.</p>
 <div class="wrap narrow"><article class="card cc" id="p3" aria-label="Karta spółki Drzewpol, zakładka Zarządzanie"></article></div>
@@ -599,8 +605,10 @@ const OUT = 'M664,121 667,170 686,213 686,258 644,280 666,333 667,382 702,479 69
 const wPol = v => v < 30 ? 'niskie' : v < 50 ? 'umiarkowane' : v < 65 ? 'wysokie' : 'bardzo wysokie';
 const wIdx = v => v >= 70 ? 'wysoki' : v >= 55 ? 'dobry' : v >= 40 ? 'przeciętny' : 'niski';
 const LAYERS = { tags: ['Specjalizacje', 'etykieta'], res: ['Ludność', 'klienci'], pol: ['Zanieczyszczenie', 'emisje'], life: ['Poziom życia', 'poziom-zycia'], party: ['Burmistrzowie', 'glosowanie'], mig: ['Migracja', 'osoba'] };
-const layerText = (c, l) => l === 'res' ? `${f1(c.res, 2)} mln` : l === 'pol' ? `${c.pol} · ${wPol(c.pol)}` : l === 'life' ? `${c.life} · ${wIdx(c.life)}` : l === 'party' ? PARTY[c.party][0] : '';
-const shade = (c, l) => l === 'pol' ? [20, 45, 70, 100][c.pol < 30 ? 0 : c.pol < 50 ? 1 : c.pol < 65 ? 2 : 3] : l === 'life' ? [20, 45, 70, 100][c.life < 40 ? 0 : c.life < 55 ? 1 : c.life < 65 ? 2 : 3] : 0;
+/* dodatkowe warstwy makiet 54+: LX[id] = { text: c => …, shade: c => 0–100 } */
+const LX = {};
+const layerText = (c, l) => LX[l] ? LX[l].text(c) : l === 'res' ? `${f1(c.res, 2)} mln` : l === 'pol' ? `${c.pol} · ${wPol(c.pol)}` : l === 'life' ? `${c.life} · ${wIdx(c.life)}` : l === 'party' ? PARTY[c.party][0] : '';
+const shade = (c, l) => LX[l] ? LX[l].shade(c) : l === 'pol' ? [20, 45, 70, 100][c.pol < 30 ? 0 : c.pol < 50 ? 1 : c.pol < 65 ? 2 : 3] : l === 'life' ? [20, 45, 70, 100][c.life < 40 ? 0 : c.life < 55 ? 1 : c.life < 65 ? 2 : 3] : 0;
 let mapNo = 0;
 function mapSvg(o = {}) {
   const mh = 'mh' + (++mapNo);
@@ -633,7 +641,7 @@ const eff = list => list.length ? list.map(([t, txt, v]) => `<span class="pill${
 const cityN = id => `<span class="cty-n"><b>${C[id].name}</b></span>`;
 const head = (nm, tk, sec, secIc, ex, hq, own) => `<header><h3>${nm}</h3><span class="tk">${tk}</span>${own ? `<span class="pill mine">${ic('teczka', 12)}udział funduszu ${own}</span>` : ''}</header><div class="kick"><span>${ic(secIc, 14)}${sec}</span><span>${ex}</span><span>${ic('miasto', 14)}${C[hq].name}</span></div>`;
 const seat = (hq, fx) => `<div class="seat"><span><b>${C[hq].name}</b></span><span class="muted small">siedziba od R1</span><div class="tagl">${C[hq].tags.map(tagPill).join('')}</div></div>${fx.length ? `<ul class="fxl">${fx.map(([t, txt, v]) => `<li>${ic(TAGS[t][1], 14)}${txt}<span class="n">${v}</span></li>`).join('')}</ul>` : ''}`;
-const brList = rows => `<ul class="br" aria-label="Oddziały"><li class="hdr" aria-hidden="true"><span>Miasto</span><span>Skutek</span><span class="n">Przychody</span><span class="n">Utrzymanie</span></li>${rows.map(([id, fx, act, cost, since, inv]) => `<li>${cityN(id)}<span class="eff">${eff(fx)}</span><span class="n">+${act} PLN<small>na kw.</small></span><span class="n">${cost} PLN<small>na kw. · od ${since}</small></span>${inv ? `<ul class="inv" aria-label="Inwestycje w oddziale ${C[id].name}">${inv.length ? inv.map(([i, n, s]) => `<li>${ic(i, 12)}${n}${s ? `<small>${s}</small>` : ''}</li>`).join('') : '<li class="muted">brak inwestycji</li>'}</ul>` : ''}</li>`).join('')}</ul>`;
+const brList = rows => `<ul class="br" aria-label="Oddziały"><li class="hdr" aria-hidden="true"><span>Miasto</span><span>Skutek</span><span class="n">Przychody</span><span class="n">Utrzymanie</span></li>${rows.map(([id, fx, act, cost, since, inv, also]) => `<li>${also ? `<span class="cty-n"><b>${C[id].name}</b><small>także siedziba córki: ${also}</small></span>` : cityN(id)}<span class="eff">${eff(fx)}</span><span class="n">+${act} PLN<small>na kw.</small></span><span class="n">${cost} PLN<small>na kw. · od ${since}</small></span>${inv ? `<ul class="inv" aria-label="Inwestycje w oddziale ${C[id].name}">${inv.length ? inv.map(([i, n, s]) => `<li>${ic(i, 12)}${n}${s ? `<small>${s}</small>` : ''}</li>`).join('') : '<li class="muted">brak inwestycji</li>'}</ul>` : ''}</li>`).join('')}</ul>`;
 
 /* 1. Cortex Neural, Technologia, Giełda Platynowa: 4 z 6 */
 document.getElementById('p1').innerHTML = head('Cortex Neural', 'CTX', 'Technologia · AI', 'sektor-technologia', 'Giełda Platynowa', 'waw') + tabs('Przegląd') + `<div class="cc-grid">
@@ -667,6 +675,20 @@ document.getElementById('p2').innerHTML = head('Motopol', 'MTP', 'Motoryzacja', 
   ${newList(NEW)}
   <h4 style="margin-top:16px">${ic('cofnij', 14)}Przeniesienie siedziby</h4>
   <div class="mv"><select aria-label="Nowa siedziba"><option>Gdynia</option><option>Bełchatów</option><option>Warszawa</option></select><span class="muted small">48 000 PLN</span><button class="btn">Przenieś</button></div>
+  </section>`;
+
+/* 5. Cortex Neural po wchłonięciu Nova Robotics: 7 z 6, konsolidacja w Krakowie */
+document.getElementById('p5').innerHTML = head('Cortex Neural', 'CTX', 'Technologia · AI', 'sektor-technologia', 'Giełda Platynowa', 'waw', '52%') + tabs('Zarządzanie') + `
+  <section class="hq" style="border:0;margin:0;padding:0" aria-labelledby="hq5"><h4 id="hq5">${ic('miasto', 14)}Siedziba i oddziały<span class="n">7 z 6</span></h4>
+  ${seat('waw', [['tec', 'Wzrost: Technologia', '+1%'], ['uni', 'Wzrost: Badania, Technologia', '+1%']])}
+  <div class="cons" role="group" aria-labelledby="cons5"><h5 id="cons5">${ic('alert', 14)}Konsolidacja biur: Kraków</h5>
+    <dl class="kv"><dt>Biura</dt><dd>oddział Cortex · siedziba Nova Robotics</dd><dt>Do końca</dt><dd>3 kw.</dd><dt>Utrzymanie</dt><dd>120%<small>37 200 PLN na kw.</small></dd></dl>
+    <div class="opt"><span><b>Większe biuro</b><small>sprzedaż starego biura</small></span><span class="n">124 000 PLN <button class="btn">Wybierz</button></span></div>
+    <div class="opt"><span><b>Redukcja etatów</b><small>sprzedaż zbędnego biura · 14 etatów</small></span><span class="n">86 000 PLN <button class="btn">Wybierz</button></span></div></div>
+  ${brList([['krk', [['uni', 'Wzrost', '+1%']], '77 500', '31 000', 'R2 kw.3', [['blok', 'Dodatkowe biuro']]], ['gda', [], '62 000', '31 000', 'R3 kw.1', [], 'Ogniwa Polskie'], ['poz', [], '62 000', '31 000', 'R4 kw.2', []], ['kat', [], '62 000', '31 000', 'R5 kw.4', []], ['gdy', [], '62 000', '31 000', 'R6 kw.1', [['magazyn', 'Magazyn']]], ['leg', [], '62 000', '31 000', 'R6 kw.1', []], ['kon', [], '62 000', '31 000', 'R6 kw.1', []]])}
+  <h4 style="margin-top:16px">${ic('dodaj-znajomego', 14)}Nowy oddział</h4>
+  <p class="note warn" id="lim5">${ic('blokada', 14)}<span>Limit oddziałów: 6 na Giełdzie Platynowej, po przejęciu. Nowe zablokowane.</span></p>
+  ${newList([['ryb', [], '186 000', '46 500', 1], ['bel', [], '186 000', '46 500', 1]], 'lim5', '31 000')}
   </section>`;
 
 /* 3. Drzewpol, Giełda Brązowa (spadek ze Srebrnej): 2 z 1 */
