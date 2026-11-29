@@ -19553,3 +19553,28 @@ group('0.19.2b G1 Siedziby i oddziały', () => {
         payCityTaxFromEarnings(s); assertNear(cities.krk.budget - b, 100_000 * getCityTaxRate(cities.krk), 'Kraków', 1e-6); assertEq(city.budget, bc, 'Stolica bez zmian');
     });
 });
+
+group('0.19.2b G2 Pojemność miasta', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 8 }, (_, i) => makeCompany('CP' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; } ensureStockOffices(); for (const c of getAllCities()) c.bld = null; updateCityCapacities(); };
+    test('pula Stolica 100, wojewódzkie 60, powiatowe 25 (przy infrastrukturze 50); zajęte + wolne = pula; na starcie 60–80% we wszystkich otwartych miastach', () => {
+        fresh();
+        for (const c of getOpenCities()) {
+            const cap = getCityCapacity(c); assertNear(cap.used + cap.free, cap.pool, c.id, 1e-9);
+            assertNear(cap.pool, [0, 100, 60, 25][c.tier] + 0.3 * (getCityInfra(c) - 50), 'pula ' + c.id, 1e-9);
+            assert(cap.used / cap.pool >= 0.58 && cap.used / cap.pool <= 0.82, `${c.id}: ${(cap.used / cap.pool).toFixed(2)}`);
+            assertNear(cap.rows.reduce((t, r) => t + r.pts, 0), cap.used, 'wiersze', 1e-9);
+        }
+    });
+    test('przekroczenie: płace (marża) w dół, podatek +0,5 pp, zanieczyszczenie +3, zadowolenie −5', () => {
+        fresh(); const c = cities.kat, s = stocks[0]; s.hq = 'kat'; s.workforce = { laborShare: 0.3 }; cityEco.q = null;
+        const m0 = getCityOverMarginAdj(s), t0 = getCityTaxRate(c), p0 = getCityPollution(c), sat0 = getCitySatisfaction(c);
+        c.bld.factory += 20; updateCityCapacities(); assert(c.capOver > 0.2, 'ponad'); cityStateCache.key = null;
+        assert(getCityOverMarginAdj(s) < m0 - 0.01, 'płace'); assertNear(getCityTaxRate(c) - t0, 0.005, 'podatek', 1e-9);
+        assert(getCityPollution(c) > p0 + 2, 'zanieczyszczenie'); assert(getCitySatisfaction(c) < sat0 - 3, 'zadowolenie');
+    });
+    test('inwestycja spółki (zakład) dostaje miasto i zajmuje 3 punkty', () => {
+        fresh(); const s = stocks[0], c = getCityById(s.hq), u0 = getCityCapacity(c).used;
+        s.operatingInvestments = [{ id: 'new_factory', city: s.hq }]; assertNear(getCityCapacity(c).used - u0, 3, 'zakład', 1e-9);
+        assert(getStockOfficeCities(s).includes(pickInvestmentCity(s)), 'miasto z biur');
+    });
+});

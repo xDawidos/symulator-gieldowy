@@ -71,7 +71,7 @@ const CITY_TAX_RATE = 0.01; // 0.19.2a M13 (C1a): podatek miejski od zysku spó�
 /** Stawka podatku miejskiego: 1% + modyfikatory obu polityk burmistrza (Biznes −0,75 pp, Spółki miejskie +0,5 pp). */
 function getCityTaxRate(c = city) {
     const m = c?.mayor || {}, first = Number.isFinite(m.taxModifier) ? m.taxModifier : (MAYOR_POLICIES[m.policy]?.taxModifier || 0); // pierwsza polityka przez mayor.taxModifier (jak dotąd)
-    return Math.max(0, CITY_TAX_RATE + first + (m.policies || []).slice(1).reduce((t, p) => t + (MAYOR_POLICIES[p]?.taxModifier || 0), 0));
+    return Math.max(0, CITY_TAX_RATE + first + (m.policies || []).slice(1).reduce((t, p) => t + (MAYOR_POLICIES[p]?.taxModifier || 0), 0) + (c?.capOver > 0 ? CITY_CAPACITY_RULES.overTax : 0)); // 0.19.2b G2: ponad pojemność +0,5 pp
 }
 
 /** Infrastruktura miasta 0–100 z mnożnika `infrastructureLevel` (H28: 1 + (infra − start) / 20). */
@@ -505,7 +505,7 @@ let cityStateCache = { key: null, map: null };
 /** Odchylenie zanieczyszczenia miasta: tagi (M12) + polityka i zdarzenia, po odjęciu średniej ważonej (kraj bez przesunięcia). */
 function getCityPollution(c) {
     if (!c) return getCountryPollution();
-    const own = x => (hasCityPolicy(x, 'clean_air') ? CITY_STATE_RULES.cleanAir : 0) + (Number(x.pollutionAdj) || 0);
+    const own = x => (hasCityPolicy(x, 'clean_air') ? CITY_STATE_RULES.cleanAir : 0) + (Number(x.pollutionAdj) || 0) + (x.capOver > 0 ? CITY_CAPACITY_RULES.overPollution : 0); // 0.19.2b G2
     const pop = Number(society?.population) || 1, mean = getOpenCities().reduce((t, x) => t + own(x) * getCityResidents(x), 0) / pop;
     return clampValue(getCountryPollution() + getCityTagPollution(c) + own(c) - mean, 0, 100);
 }
@@ -554,7 +554,7 @@ function getCountryPollution() { return Number(society?.energy?.pollution) || 40
 /** Zadowolenie 0–100 (H23): 0,4 × poziom życia + 0,3 × (100 − zanieczyszczenie) + 0,15 × infrastruktura + 0,15 × bezpieczeństwo + skutki zdarzeń. */
 function getCitySatisfaction(c) {
     const ev = c?.eventAdj && c.eventAdj.untilQ > macro.quarter ? Number(c.eventAdj.v) || 0 : 0;
-    return clampValue(0.4 * getCityLife(c) + 0.3 * (100 - getCityPollution(c)) + 0.15 * getCityInfra(c) + 0.15 * getCitySecurity(c) + ev, 0, 100);
+    return clampValue(0.4 * getCityLife(c) + 0.3 * (100 - getCityPollution(c)) + 0.15 * getCityInfra(c) + 0.15 * getCitySecurity(c) + ev + (c?.capOver > 0 ? CITY_CAPACITY_RULES.overSatisfaction : 0), 0, 100); // 0.19.2b G2: ponad pojemność −5
 }
 function getOpenCitiesSatisfactionMean() {
     const open = getOpenCities(), w = open.map(getCityResidents), s = w.reduce((t, v) => t + v, 0) || 1;

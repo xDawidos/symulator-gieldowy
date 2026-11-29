@@ -125,8 +125,7 @@ function scoreBranchCity(stock, c) {
     const margin = clampValue((Number(stock.quarterlyEarnings) || 0) / Math.max(1, rev), 0, 0.5);
     const tag = (stock.sector || []).reduce((t, s) => Math.max(t, getCityOfficeRaw(c, s).margin), 0);
     const gain = 4 * rev * (CITY_BRANCH_RULES.actPct[c.tier] * (margin - CITY_BRANCH_RULES.upkeepOfAct) + CITY_BRANCH_RULES.branchWeight * tag);
-    const room = typeof getCityCapacity === 'function' ? getCityCapacity(c) : null;
-    return gain / cost * (room && room.used > room.pool ? 0.3 : 1) + Math.random() * 0.05;
+    return gain / cost * (c.capOver > 0 ? 0.3 : 1) + Math.random() * 0.05;
 }
 
 /** Co kwartał: boty otwierają oddziały (spółki pod kontrolą funduszu czekają na decyzję gracza) i kończą konsolidacje. */
@@ -233,12 +232,81 @@ function getCityPolicyMarginAdj(stock) {
     for (const [id, wt] of list) { const c = getCityById(id); if (!c) continue; if (hasCityPolicy(c, 'clean_air')) v -= 0.02 * R.costToMargin * wt; w += wt; }
     return w > 0 ? v / w : 0;
 }
-function getCityMarginAdj(stock) { return getCityOfficeAdj(stock, 'margin') + getCityPolicyMarginAdj(stock); }
+function getCityMarginAdj(stock) { return getCityOfficeAdj(stock, 'margin') + getCityPolicyMarginAdj(stock) + getCityOverMarginAdj(stock); }
 function getCityGrowthAdj(stock) { return getCityOfficeAdj(stock, 'growth'); }
 
 /** Co kwartał (z processCityQuarterly): siedziby nowych spółek, oddziały, średnie skutków. */
 function processCityEconomyQuarterly() {
     ensureStockOffices();
+    updateCityCapacities();
     processBranchesQuarterly();
     updateCityOfficeMeans();
+}
+
+// ---------------------------------------------------------------------------------
+// G2: pojemność miasta = punkty infrastruktury (M11, H19)
+// ---------------------------------------------------------------------------------
+const CITY_CAPACITY_RULES = {
+    pool: [0, 100, 60, 25], perInfra: 0.3,           // pula: szczebel + 0,3 punktu na punkt infrastruktury ponad 50
+    pts: { hq: 0.4, branch: 0.2, factory: 3, warehouse: 2, mall: 3, hospital: 2, uni: 2, housing: 1 }, housingPer: 0.02, // osiedle: 1 punkt na 2% ludności kraju w mieście
+    startUse: [0.6, 0.8],                            // wykorzystanie na starcie (kalibracja: budynki miasta)
+    overWage: 0.02, overTax: 0.005, overPollution: 3, overSatisfaction: -5
+};
+const CITY_BUILDING_IDS = {
+    factory: ['new_factory', 'new_mine', 'chip_factory', 'pharma_factory', 'energy_plant', 'industrial_park'],
+    warehouse: ['warehouse', 'logistics_hub', 'distribution_center'],
+    mall: ['shopping_center'], hospital: ['hospital']
+};
+const CITY_BUILDING_OF = Object.fromEntries(Object.entries(CITY_BUILDING_IDS).flatMap(([k, ids]) => ids.map(id => [id, k])));
+
+/** Miasto nowej inwestycji spółki: siedziba (waga 2) albo oddział (waga 1). */
+function pickInvestmentCity(stock) {
+    if (!stock?.hq) return null;
+    const list = [stock.hq, stock.hq, ...(stock.branches || []).map(b => b.c)];
+    return list[Math.floor(Math.random() * list.length)];
+}
+function getCityCapacityPool(c) { const R = CITY_CAPACITY_RULES; return Math.max(1, R.pool[c.tier] + R.perInfra * (getCityInfra(c) - 50) + (Number(c.capInv) || 0)); }
+
+/** Zajęcie według rodzaju: liczby obiektów i punkty (siedziby, oddziały, zakłady i magazyny spółek, budynki miasta, osiedla). */
+function getCityCapacityRows(c) {
+    const R = CITY_CAPACITY_RULES, n = { hq: 0, branch: 0, factory: 0, warehouse: 0, mall: 0, hospital: 0, uni: 0, housing: 0 };
+    for (const s of stocks) {
+        if (!hasCityOffice(s) || !s.hq) continue;
+        if (s.hq === c.id) n.hq++;
+        for (const b of s.branches || []) if (b.c === c.id) n.branch++;
+        for (const inv of [...(s.operatingInvestments || []), ...(s.activeInvestments || [])]) { const k = CITY_BUILDING_OF[inv.id]; if (k && (inv.city || s.hq) === c.id) n[k]++; }
+    }
+    const b = c.bld || {};
+    for (const k of ['factory', 'warehouse', 'mall', 'hospital']) n[k] += Number(b[k]) || 0;
+    n.uni = c.uni ? 1 : 0;
+    n.housing = (Number(c.share) || 0) / R.housingPer;
+    return Object.entries(n).map(([k, v]) => ({ k, n: v, pts: v * R.pts[k] }));
+}
+function getCityCapacity(c) {
+    if (!c?.open) return null;
+    const rows = getCityCapacityRows(c), used = rows.reduce((t, r) => t + r.pts, 0), pool = getCityCapacityPool(c);
+    return { rows, used, pool, free: pool - used, over: Math.max(0, used / pool - 1) };
+}
+/** Kalibracja startu (i otwarcia miasta): budynki miasta (zakłady, magazyny, galerie) dopełniają wykorzystanie do 60–80%. */
+function calibrateCityBuildings(c) {
+    const R = CITY_CAPACITY_RULES, P = R.pts;
+    c.bld = { factory: 0, warehouse: 0, mall: 0, hospital: 0 };
+    const cap = getCityCapacity(c), target = getRandomInRange(...R.startUse) * cap.pool, rest = Math.max(0, target - cap.used);
+    const ind = (c.tags || []).some(t => ['ind', 'ore', 'en'].includes(t)) ? 0.55 : 0.3;
+    c.bld.mall = Math.max(1, Math.round(rest * 0.3 / P.mall));
+    c.bld.factory = Math.round(rest * ind / P.factory);
+    c.bld.warehouse = Math.max(0, Math.round((target - getCityCapacity(c).used) / P.warehouse));
+}
+/** Ponad pojemność: o ile (0,1 = 10%). Skutki: płace +2% na każde 10%, podatek miejski +0,5 pp, zanieczyszczenie +3, zadowolenie −5. */
+function getCityOver(c) { const k = c?.open && c.capOver; return Number(k) || 0; }
+function updateCityCapacities() {
+    for (const c of getOpenCities()) { if (!c.bld) calibrateCityBuildings(c); const cap = getCityCapacity(c); c.capOver = +cap.over.toFixed(4); c.capUsed = +cap.used.toFixed(2); c.capPool = +cap.pool.toFixed(2); }
+}
+/** Płace w miastach ponad pojemność (siedziba i oddziały ważone): marża −udział płac × 2% na każde 10%. */
+function getCityOverMarginAdj(stock) {
+    if (!stock?.hq) return 0;
+    const R = CITY_BRANCH_RULES, list = [[stock.hq, R.hqWeight], ...(stock.branches || []).map(b => [b.c, R.branchWeight])];
+    let v = 0, w = 0;
+    for (const [id, wt] of list) { const c = getCityById(id); if (!c) continue; v += getCityOver(c) * 10 * CITY_CAPACITY_RULES.overWage * wt; w += wt; }
+    return w > 0 && v > 0 ? -getLaborShare(stock) * v / w : 0;
 }

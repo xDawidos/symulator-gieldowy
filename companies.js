@@ -8147,6 +8147,7 @@ function startInternalInvestment(stock, investment, cost, options = {}) {
     const project = {
         uid: nextSimulationId('inv'),
         id: investment.id,
+        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock) : null, // 0.19.2b G2
         name: options.name || investment.name,
         kind: options.phase === 'equipment' ? 'equipment' : investment.kind,
         phase: options.phase || 'main',
@@ -9300,6 +9301,7 @@ function registerOperatingInvestment(stock, { id, name, cost, incomeBonus, quali
     const operating = {
         uid: nextSimulationId('op'),
         id, name,
+        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock) : null, // 0.19.2b G2: miasto (siedziba albo oddział) — zakłady i magazyny zajmują punkty
         cost: Math.max(0, Number(cost) || 0),
         roi: getExpectedAnnualRoi(incomeBonus),
         quality,
