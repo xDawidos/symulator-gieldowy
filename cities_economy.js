@@ -9,7 +9,7 @@ const CITY_BRANCH_RULES = {
     limits: [1, 1, 3, 3, 6],              // według poziomu giełdy (0 Śmieciowa … 4 Platynowa, elitarne 6)
     actPct: [0, 0.06, 0.045, 0.03],       // przychód oddziału: część kwartalnego przychodu spółki (Stolica, wojewódzkie, powiatowe)
     openPct: [0, 0.05, 0.04, 0.03],       // koszt otwarcia: część rocznego przychodu (makieta 51)
-    upkeepOfAct: 0.1,                     // utrzymanie: 10% przychodu oddziału na kwartał (0,3–0,6% przychodu spółki)
+    upkeepOfAct: 0.05,                    // utrzymanie: 5% przychodu oddziału na kwartał (0,15–0,3% przychodu spółki); strojenie po serii 20 × 20 lat: 10% dawało marże −1,34 pp
     investors: 0.7,                       // polityka „Przyciąganie inwestorów”: −30% kosztu otwarcia
     botChance: 0.008,                     // szansa decyzji bota na kwartał
     moveCostPct: 0.02, moveGapQ: 20,      // przeniesienie siedziby: 2% rocznego przychodu, raz na 5 lat
