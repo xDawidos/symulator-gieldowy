@@ -6590,7 +6590,8 @@ function processChainsQuarterly() {
     const cls = typeof society === 'object' ? society?.classes : null, start = typeof SOCIETY_CLASSES === 'object' ? SOCIETY_CLASSES : [];
     const upperNow = cls ? (cls.upperMid || 0) + (cls.rich || 0) + (cls.veryRich || 0) : 0, upper0 = start.filter(c => ['upperMid', 'rich', 'veryRich'].includes(c.id)).reduce((a, c) => a + c.start, 0);
     const upper = upper0 > 0 && upperNow > 0 ? { [typeof getStartCountry === 'function' ? getStartCountry() : 'PL']: upperNow / upper0 } : null; // M2: luksus w kraju startowym rośnie z udziałem klas wyższych
-    return stepChains(collectChainRows(), { q: macro.quarter, capacity: getChainImportCapacity, shocks: getChainShocks(), upper });
+    const retail = typeof getRetailDemandFactor === 'function' && typeof society === 'object' && society ? { [typeof getStartCountry === 'function' ? getStartCountry() : 'PL']: getRetailDemandFactor() } : null; // 0.19.2b G4: powierzchnia handlowa miast
+    return stepChains(collectChainRows(), { q: macro.quarter, capacity: getChainImportCapacity, shocks: getChainShocks(), upper, retail });
 }
 /** 0.18.1 P3: czynnik łańcucha dla spółki: suma po segmentach (udział × odchylenie jednostki „podsektor × kraj”). Null w trybie cichym. */
 function getChainStockAdj(stock) {

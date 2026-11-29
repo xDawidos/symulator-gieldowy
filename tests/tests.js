@@ -19632,3 +19632,24 @@ group('0.19.2b G3 Usługi lokalne i zaawansowana produkcja', () => {
         for (let i = 0; i < 10; i++) { s.hq = null; assignStockHq(s); assert(cityHasAdvancedProduction(getCityById(s.hq)), 'siedziba'); }
     });
 });
+
+group('0.19.2b G4 Galerie i popyt na dobra Z', () => {
+    const fresh = () => { resetWorld([makeCompany('RT0'), makeCompany('RT1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const c of getAllCities()) c.retail = null; };
+    test('na starcie pokrycie 100% w otwartych miastach i mnożnik popytu 1; pokrycie 70% obniża popyt Z w mieście o ok. 12%', () => {
+        fresh(); for (const c of getOpenCities()) assertNear(getCityRetailCoverage(c), 1, c.id, 1e-9); assertNear(getRetailDemandFactor(), 1, 'kraj', 1e-12);
+        const c = cities.krk; c.broadband = 50; c.retail.area = getCityRetailNeed(c) * 0.7; assertNear(getCityRetailDemandCut(c), 0.12, '12%', 0.005);
+        assertNear(1 - getRetailDemandFactor(), getCityResidents(c) / society.population * getCityRetailDemandCut(c), 'udział miasta w kraju', 1e-9);
+        c.retail.area = getCityRetailNeed(c) * 0.85; assertEq(getCityRetailDemandCut(c), 0, 'powyżej 80% bez spadku');
+        const sp = getCityRetailSplit(c); assertNear(sp.malls + sp.chains + sp.ecom, 1, 'podział', 1e-12);
+    });
+    test('spadek pokrycia obniża D_g dobra Z w grafie (nie marżę po fakcie), masa grafu zachowana', () => {
+        const mk = r => [{ key: 'Żywność/Przetwórstwo spożywcze', country: 'PL', revenue: 100, prev: 100, products: {} }, { key: 'Usługi', country: 'PL', revenue: 100, prev: 100, products: {} }];
+        resetChainState(); stepChains(mk(), { q: 1 }); stepChains(mk(), { q: 2 }); const d0 = chainState.g.food?.D?.[0];
+        stepChains(mk(), { q: 3, retail: { PL: 0.9 } }); const d1 = chainState.g.food?.D?.[0];
+        assert(d0 > 0 && d1 < d0 * 0.97, `D_g ${d0} → ${d1}`); assert(checkChainMass() < 1e-3, 'masa ' + checkChainMass()); resetChainState();
+    });
+    test('przetarg miasta na galerię przy pokryciu < 80%: pieniądze z budżetu miasta do spółki budowlanej, pokrycie rośnie', () => {
+        fresh(); const b = stocks[0]; b.sector = ['Budowlany']; const c = cities.krk; getCityRetailCoverage(c); c.retail.area = getCityRetailNeed(c) * 0.7; c.budget = 2_000_000; const cash = b.cash, bud = c.budget, cov = getCityRetailCoverage(c);
+        assert(commissionCityMall(c)); assertNear(bud - c.budget, b.cash - cash, 'druga strona', 1e-6); assert(getCityRetailCoverage(c) > cov);
+    });
+});

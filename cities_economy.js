@@ -244,6 +244,7 @@ function processCityEconomyQuarterly() {
     updateCityCapacities();
     updateCityEmissionDev();
     updateCityClasses();
+    updateCityRetail();
     processBranchesQuarterly();
     updateCityOfficeMeans();
 }
@@ -457,3 +458,53 @@ function getCityMunicipalCount(c) {
     return listed + own;
 }
 function getCityCoverageMean(c) { const v = getCityCoverage(c); return (v.security + v.municipal + v.care) / 3; }
+
+// ---------------------------------------------------------------------------------
+// G4: galerie jako ogniwo dystrybucji — pokrycie powierzchni handlowej skaluje popyt D_g dóbr Z w grafie (bez kary marży)
+// ---------------------------------------------------------------------------------
+const CITY_RETAIL_RULES = { throughRetail: 0.6, ecom0: 0.28, ecomBroadband: 0.1, mallShare: 0.45, threshold: 0.8, startCover: [1.0, 1.08], grow: 0.01, wear: 0.002, tenderShare: 0.15, tenderBudget: 0.1, tenderMax: 400_000, tenderGapQ: 8 };
+
+/** Potrzeba powierzchni: udział miasta w ludności kraju (sieci rosną z gospodarką kraju; miasto traci pokrycie przez napływ mieszkańców albo brak punktów). */
+function getCityRetailNeed(c) { return Number(c.share) || 0; }
+function getCityEcomShare(c) { const R = CITY_RETAIL_RULES; return R.ecom0 + R.ecomBroadband * (Number(c.broadband ?? 50) || 0) / 100; } // e-commerce rośnie z łączami (G7); przy łączach 50: 33%
+function getCityRetailCoverage(c) {
+    if (!c?.open) return 1;
+    if (!c.retail) c.retail = { area: getCityRetailNeed(c) * getRandomInRange(...CITY_RETAIL_RULES.startCover) };
+    return clampValue(c.retail.area / Math.max(1e-9, getCityRetailNeed(c)), 0, 1);
+}
+/** Spadek popytu na dobra codzienne w mieście: poniżej 80% pokrycia 0,6 × (1 − e-commerce) × (1 − pokrycie); przy 70% ok. 12%. */
+function getCityRetailDemandCut(c) {
+    const R = CITY_RETAIL_RULES, cov = getCityRetailCoverage(c);
+    return cov < R.threshold ? R.throughRetail * (1 - getCityEcomShare(c)) * (1 - cov) : 0;
+}
+/** Mnożnik popytu kraju na dobra Z: Σ miast (mieszkańcy × (1 − spadek)) + prowincja. */
+function getRetailDemandFactor() {
+    const pop = Number(society?.population) || 0;
+    if (!(pop > 0) || typeof getOpenCities !== 'function') return 1;
+    return 1 - getOpenCities().reduce((t, c) => t + getCityResidents(c) * getCityRetailDemandCut(c), 0) / pop;
+}
+/** Podział sprzedaży w mieście: galerie, sieci handlowe, e-commerce (suma 1). */
+function getCityRetailSplit(c) { const e = getCityEcomShare(c), g = (1 - e) * CITY_RETAIL_RULES.mallShare; return { malls: g, chains: 1 - e - g, ecom: e }; }
+
+/** Co kwartał: sieci i galerie dobudowują powierzchnię, gdy miasto ma wolne punkty; zużycie; przetarg miasta na galerię przy pokryciu < 80% (H11). */
+function updateCityRetail() {
+    const R = CITY_RETAIL_RULES;
+    for (const c of getOpenCities()) {
+        getCityRetailCoverage(c);
+        const need = getCityRetailNeed(c), gap = need - c.retail.area;
+        if (gap > 0 && !(c.capOver > 0) && (Number(c.capPool) || 0) - (Number(c.capUsed) || 0) >= 1) c.retail.area += Math.min(gap, R.grow * need);
+        else c.retail.area *= 1 - R.wear;
+        if (getCityRetailCoverage(c) < R.threshold && macro.quarter - (Number(c.retail.tenderQ) || -99) >= R.tenderGapQ) commissionCityMall(c);
+    }
+}
+function commissionCityMall(c) {
+    const R = CITY_RETAIL_RULES, builders = stocks.filter(s => !s.assetType && !s.isBankrupt && (s.sector || []).includes('Budowlany'));
+    const grant = Math.round(Math.min(R.tenderMax * (Number(society?.priceLevel) || 1), Math.max(0, c.budget) * R.tenderBudget));
+    if (!builders.length || !(grant > 10_000)) return false;
+    const b = getRandomElement(builders);
+    c.budget -= grant; adjustCompanyCash(b, grant); adjustBalanceSheet(b, { assets: grant, retainedEarnings: grant });
+    recordPayment('external:miasto', b, grant, `Galeria handlowa: ${c.name}`);
+    c.retail.area += R.tenderShare * getCityRetailNeed(c); c.retail.tenderQ = macro.quarter; c.bld = c.bld || {}; c.bld.mall = (Number(c.bld.mall) || 0) + 1;
+    if (typeof addMacroLog === 'function') addMacroLog(`${c.name}: przetarg na galerię handlową (${b.name}).`);
+    return true;
+}

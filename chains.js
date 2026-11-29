@@ -167,7 +167,7 @@ function stepChains(rows, opts = {}) {
         const hhMult = new Float64Array(C);
         for (let ci = 0; ci < C; ci++) { // M2: dobra Z rosną z aktywnością kraju, L mocniej reagują na cykl i rosną z udziałem klas wyższych
             const lux = getGoodClass(good, cal.countries[ci]) === 'L', rel = actTrend[ci] > 0 ? actCountry[ci] / actTrend[ci] : 1;
-            hhMult[ci] = lux ? actTrend[ci] * Math.pow(rel, R.luxuryElasticity) * (opts.upper?.[cal.countries[ci]] ?? 1) : actCountry[ci];
+            hhMult[ci] = lux ? actTrend[ci] * Math.pow(rel, R.luxuryElasticity) * (opts.upper?.[cal.countries[ci]] ?? 1) : actCountry[ci] * (getGoodClass(good, cal.countries[ci]) === 'Z' ? opts.retail?.[cal.countries[ci]] ?? 1 : 1); // 0.19.2b G4: dobra Z przez powierzchnię handlową miast
             dTr += cal.Aext[gi * C + ci] * actCountry[ci] + (cal.Ahh?.[gi * C + ci] || 0) * hhMult[ci];
         }
         const adjW = sTr > 0 ? Math.min(R.adaptBand[1], Math.max(R.adaptBand[0], dTr / sTr)) : 1; // zdolność świata = popyt bez szoków i bez rozbudowy (jedna wartość na dobro): odchylenia tylko z szoków, rozbudowy i handlu
