@@ -6987,7 +6987,7 @@ fieldset.sector-chips { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 .cq-home { margin-top: 10px; } .cq-home-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; } .cq-home tr { cursor: pointer; } .cq-home tr.off th, .cq-home tr.off td { color: var(--color-text-muted); } .cq-home .pill { display: inline-flex; align-items: center; gap: 3px; }
 
 /* 0.19.2b G8: siedziba i oddziały w karcie spółki (makieta 51) */
-section.hq { border-top: 1px solid var(--ink-700); padding-top: 10px; margin-top: 12px; }
+section.hq { border-top: 1px solid var(--ink-700); padding-top: 10px; margin-top: 12px; overflow-x: clip; }
 section.hq h4 { display: flex; align-items: center; gap: 6px; } section.hq h4 .n { margin-left: auto; font: 600 12px var(--font-family-mono); color: var(--color-text-secondary); }
 section.hq .seat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-surface); }
 section.hq .seat .tagl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }

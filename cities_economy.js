@@ -461,8 +461,8 @@ function getCityCoverage(c) {
     const mun = getCityMunicipalCount(c), budgetOk = (Number(c.budget) || 0) > 0 ? 8 : -10;
     return {
         security: Math.round(clampValue(getCitySecurity(c) + 30, 0, 100)),
-        municipal: Math.round(clampValue(55 + Math.min(3, mun) * 10 + 0.4 * (getCityInfra(c) - 50) + budgetOk, 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget',
-        care: Math.round(clampValue(getCityIndex(c, 'health') + 20, 0, 100))
+        municipal: Math.round(clampValue(72 + Math.min(3, mun) * 6 + 0.4 * (getCityInfra(c) - 50) + budgetOk, 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget',
+        care: Math.round(clampValue(getCityIndex(c, 'health') + 30, 0, 100))
     };
 }
 /** Spółki miejskie w mieście (H7): niewprowadzone na giełdę należą do Stolicy (EkoGdańsk do Gdańska), notowane według siedziby. */
