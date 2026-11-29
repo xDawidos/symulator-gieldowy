@@ -137,6 +137,11 @@ function renderCityFactorRows(c) {
     const f = getCityLifeFactors(c), k = getCityLifeTable().country?.f || {}, names = { consumption: 'Konsumpcja', health: 'Zdrowie', safety: 'Bezpieczeństwo', education: 'Edukacja', information: 'Informacja' };
     return `<ul class="list-plain cq-fx">${LIFE_FACTOR_IDS.map(id => { const v = clampValue(Number(f?.[id]) || 0, 0, 100), m = clampValue(Number(k[id]) || 0, 0, 100); return `<li><span>${names[id]}</span><span class="meter" role="img" aria-label="${names[id]}: ${Math.round(v)}, kraj ${Math.round(m)}" style="--v:${v}%;--mark:${m}%"><i></i><b></b></span><span class="n">${Math.round(v)}</span></li>`; }).join('')}</ul>`;
 }
+/** W1: 6 klas miasta z kreską kraju (makieta 48). */
+function renderCityClassRows(c) {
+    const v = getCityClassShares(c), k = getCountryClassShares(), ks = k.reduce((a, b) => a + b, 0) || 1;
+    return `<ul class="list-plain cq-fx cq-cls">${SOCIETY_CLASSES.map((x, i) => { const p = v[i] * 100, m = k[i] / ks * 100; return `<li><span>${x.name}</span><span class="meter" role="img" aria-label="${x.name}: ${formatNumberPl(p, 1)}%, kraj ${formatNumberPl(m, 1)}%" style="--v:${Math.min(100, p / 40 * 100)}%;--mark:${Math.min(100, m / 40 * 100)}%"><i></i><b></b></span><span class="n">${formatNumberPl(p, 1)}%</span></li>`; }).join('')}</ul>`;
+}
 function renderCityEventsList(c) {
     const now = macro.quarter, list = [...(c.events || [])].reverse().slice(0, 3).sort((a, b) => (b.q === c.lastEventQ && c.eventAdj?.untilQ > now) - (a.q === c.lastEventQ && c.eventAdj?.untilQ > now));
     if (!list.length) return '<p class="muted">brak</p>';
@@ -163,6 +168,7 @@ function renderCityCard(el, c) {
         <div class="bank-ticker cq-strip">${st('Mieszkańcy', cityMln(c.residents))}${st('Zadowolenie', `${sat} · ${cityWordSat(sat)}`)}${st('Budżet', formatPLNShort(c.budget))}${st('Podatek miejski', `${formatNumberPl(getCityTaxRate(c) * 100, 2)}%`)}${st('Twój wkład', formatZl(c.playerDonatedAmount || 0, 0), ' cq-mine')}${st('Przychylność', favor)}</div>
         <div class="g2c">
         <section class="sec"><h4>${uiIcon('poziom-zycia', 14)}Poziom życia: ${life} · ${cityWordIndex(life)}</h4>${renderCityFactorRows(c)}</section>
+        <section class="sec"><h4>${uiIcon('klienci', 14)}Mieszkańcy<span class="muted">w kwartale ${(c.moveQ || 0) >= 0 ? '▲ +' : '▼ −'}${formatInt(Math.abs(c.moveQ || 0))}</span></h4>${renderCityClassRows(c)}</section>
         <section class="sec"><h4>${uiIcon('panstwo', 14)}Ratusz</h4><dl class="kv"><dt>Burmistrz</dt><dd>${escapeHtml(c.mayor.name)}</dd><dt>Partia</dt><dd>${cityPartyChip(c.mayor.party)}</dd><dt>Poparcie</dt><dd>${formatNumberPl(c.mayor.support || 0, 0)}%</dd><dt>Wybory samorządowe</dt><dd>${Number.isFinite(localElection?.nextQ) ? formatQuarterDate(localElection.nextQ) : '—'}</dd></dl><ul class="list-plain po" aria-label="Polityki miasta">${pol2}</ul></section>
         <section class="sec"><h4>${uiIcon('budownictwo', 14)}Infrastruktura: ${infra} · ${cityWordIndex(infra)}</h4><span class="meter" role="img" aria-label="Infrastruktura ${infra} ze 100" style="--v:${infra}%"><i></i></span><dl class="kv"><dt>Budżet MI w mieście (kwartał)</dt><dd>${formatZl(c.miAlloc || 0, 0)}</dd></dl></section>
         <section class="sec"><h4>${uiIcon('emisje', 14)}Środowisko i bezpieczeństwo</h4><dl class="kv"><dt>Zanieczyszczenie</dt><dd>${pol} · ${cityWordPollution(pol)}</dd><dt>Bezpieczeństwo</dt><dd>${sec} · ${cityWordIndex(sec)}</dd><dt>Policja w mieście</dt><dd>poziom ${getCityPoliceLevel(c)}</dd>${c.tags.map(t => `<dt>${uiIcon(CITY_TAGS[t][1], 14)}${CITY_TAGS[t][2][0]}</dt><dd>${CITY_TAGS[t][2][1]}</dd>`).join('')}</dl></section>

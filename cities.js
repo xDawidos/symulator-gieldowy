@@ -285,6 +285,8 @@ function getCityPeopleNames() {
 function getCityPartySupport(c, base = macro.election?.support || (typeof computePartySupport === 'function' ? computePartySupport(false) : {})) {
     const out = {}, ids = (typeof PARTY_IDS !== 'undefined' ? PARTY_IDS : Object.keys(base)).filter(id => base[id] > 0);
     const pol = getCityPollution(c) - getCountryPollution(), life = getCityLife(c) - getCountryLife(), urban = c.tier === 1 ? 1 : c.tier === 2 ? 0.5 : -0.5, heavy = c.tags.some(t => ['ind', 'ore', 'en'].includes(t));
+    const cls = typeof getCityClassShares === 'function' ? getCityClassShares(c) : null, k = typeof getCountryClassShares === 'function' ? getCountryClassShares() : null; // W1: klasy miasta wobec kraju (pp)
+    const low = cls ? (cls[0] + cls[1] - k[0] - k[1]) * 100 : 0, high = cls ? (cls[3] + cls[4] + cls[5] - k[3] - k[4] - k[5]) * 100 : 0;
     for (const id of ids) {
         let v = base[id];
         if (['market', 'libert', 'tech'].includes(id)) v += 3 * urban;
@@ -292,6 +294,8 @@ function getCityPartySupport(c, base = macro.election?.support || (typeof comput
         if (id === 'state' && heavy) v += 2;
         if (id === 'green') v += 0.3 * pol;
         if (['social', 'commie'].includes(id)) v -= 0.2 * life;
+        if (['social', 'commie', 'people'].includes(id)) v += 0.2 * low;
+        if (['market', 'libert'].includes(id)) v += 0.2 * high;
         out[id] = Math.max(1, v);
     }
     const t = Object.values(out).reduce((a, b) => a + b, 0) || 1;

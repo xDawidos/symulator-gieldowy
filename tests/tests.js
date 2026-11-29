@@ -19594,3 +19594,22 @@ group('0.19.2b G2a Zanieczyszczenie na miasto', () => {
         assert(getCityPollution(cities.ryb) >= 60 && getCityEcoPressureExtra() > extra0, 'presja');
     });
 });
+
+group('0.19.2b W1 Klasy na miasto', () => {
+    const fresh = () => { resetWorld([makeCompany('KLA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); cityStateCache.key = null; };
+    const wmean = i => (getOpenCities().reduce((t, c) => t + getCityClassShares(c)[i] * getCityResidents(c), 0) + getCityClassShares(null)[i] * getProvinceResidents()) / society.population;
+    test('średnia ważona klas miast i prowincji = kraj (± 0,5 pp); Stolica zamożniejsza niż powiatowe', () => {
+        fresh(); updateCityClasses(); const k = getCountryClassShares(), ks = k.reduce((a, b) => a + b, 0);
+        for (let i = 0; i < 6; i++) assertNear(wmean(i), k[i] / ks, 'klasa ' + i, 0.005);
+        assert(getCityClassShares(city)[4] > getCityClassShares(cities.ryb)[4] && getCityClassShares(cities.ryb)[0] > getCityClassShares(city)[0], 'Stolica / Rybnik');
+    });
+    test('napływ imigrantów zwiększa klasę biedną miasta; poparcie lewicy rośnie z udziałem klas niższych', () => {
+        fresh(); updateCityClasses(); const c = cities.krk, p0 = getCityClassShares(c)[0], s0 = getCityPartySupport(c, { social: 20, market: 20, state: 20, people: 20, tech: 10, green: 10 }).social;
+        c.migIn = getCityResidents(c) * 0.05; updateCityClasses(); assert(getCityClassShares(c)[0] > p0 + 0.005, 'biedna');
+        assert(getCityPartySupport(c, { social: 20, market: 20, state: 20, people: 20, tech: 10, green: 10 }).social > s0, 'Socjaldemokraci');
+    });
+    test('karta miasta: sekcja „Mieszkańcy” z 6 klasami i kreską kraju', () => {
+        fresh(); updateCityClasses(); const el = document.createElement('div'); renderCityCard(el, cities.ryb);
+        assertEq(el.querySelectorAll('.cq-cls li').length, 6); assert(/Mieszkańcy/.test(el.textContent) && el.querySelector('.cq-cls .meter b'), 'kraj');
+    });
+});

@@ -240,6 +240,7 @@ function processCityEconomyQuarterly() {
     ensureStockOffices();
     updateCityCapacities();
     updateCityEmissionDev();
+    updateCityClasses();
     processBranchesQuarterly();
     updateCityOfficeMeans();
 }
@@ -345,4 +346,50 @@ function getCityEcoPressureExtra() {
 function getCitiesPollutionMean() {
     const pop = Number(society?.population) || 1;
     return (getOpenCities().reduce((t, c) => t + getCityPollution(c) * getCityResidents(c), 0) + getCityPollution(null) * getProvinceResidents()) / pop;
+}
+
+// ---------------------------------------------------------------------------------
+// W1 (z kontroli 0.19.2a): klasy na miasto — odchylenie od kraju (`classesAdj`), średnia ważona miast i prowincji = kraj
+// ---------------------------------------------------------------------------------
+const CITY_CLASS_RULES = {
+    tier: [null, [-0.054, -0.029, 0.013, 0.039, 0.026, 0.005], [-0.02, -0.01, 0.005, 0.013, 0.01, 0.002], [0.06, 0.03, -0.015, -0.03, -0.03, -0.015]], // Stolica, wojewódzkie, powiatowe (makieta 48: Warszawa, Rybnik)
+    heavy: [0.015, 0.01, 0, -0.01, -0.01, -0.005], rich: [-0.01, -0.005, 0, 0.005, 0.007, 0.003], // tagi przemysłowe / Centrum finansowe i technologiczne
+    immigrant: [0.5, 0.3, 0.15, 0.05, 0, 0], internal: [0.08, 0.22, 0.36, 0.22, 0.1, 0.02], decay: 0.02, min: 0.005
+};
+function getCountryClassShares() { return SOCIETY_CLASSES.map(k => Number(society?.classes?.[k.id]) || k.start); }
+function getCityClassTemplate(c) {
+    const R = CITY_CLASS_RULES, t = [...R.tier[c.tier]], tags = c.tags || [];
+    const add = v => v.forEach((x, i) => { t[i] += x; });
+    if (tags.some(x => ['ind', 'ore', 'en'].includes(x))) add(R.heavy);
+    if (tags.some(x => ['fin', 'tec'].includes(x))) add(R.rich);
+    return t;
+}
+/** Udziały klas w mieście (c = null: prowincja); suma 1. */
+function getCityClassShares(c) {
+    const base = getCountryClassShares(), pop = Number(society?.population) || 1, prov = Math.max(1, getProvinceResidents());
+    const adj = c ? (c.classesAdj || getCityClassTemplate(c)) : base.map((_, i) => -getOpenCities().reduce((t, x) => t + (x.classesAdj || getCityClassTemplate(x))[i] * getCityResidents(x), 0) / prov);
+    const v = base.map((b, i) => Math.max(CITY_CLASS_RULES.min, b + adj[i])), s = v.reduce((a, b) => a + b, 0);
+    return v.map(x => x / s);
+}
+/** Co kwartał: napływ zmienia klasy (imigranci do biednej, migracja wewnętrzna do Stolicy i wojewódzkich — klasy średnie), powolny powrót do wzoru, średnia zero. */
+function updateCityClasses() {
+    const R = CITY_CLASS_RULES, open = getOpenCities(), pop = Number(society?.population) || 0, base = getCountryClassShares();
+    if (!open.length || !(pop > 0)) return;
+    for (const c of open) {
+        const tpl = getCityClassTemplate(c);
+        if (!Array.isArray(c.classesAdj)) c.classesAdj = [...tpl];
+        const prev = Number.isFinite(c.prevShare) ? c.prevShare : c.share, gain = Math.max(0, (c.share - prev) / Math.max(1e-9, c.share));
+        const fromAbroad = Math.max(0, Number(c.migIn) || 0) / Math.max(1, getCityResidents(c)), internal = c.tier <= 2 ? Math.max(0, gain - fromAbroad) : 0;
+        const cur = base.map((b, i) => b + c.classesAdj[i]);
+        c.classesAdj = c.classesAdj.map((a, i) => {
+            const mixed = cur[i] * (1 - fromAbroad - internal) + R.immigrant[i] * fromAbroad + R.internal[i] * internal;
+            const next = mixed - base[i];
+            return next + (tpl[i] - next) * R.decay;
+        });
+        c.moveQ = Math.round((c.share - prev) * pop); c.prevShare = c.share; c.migIn = 0;
+    }
+    for (let i = 0; i < base.length; i++) { // średnia ważona miast i prowincji = kraj: odchylenie miast ze średnią wliczoną w prowincję
+        const m = open.reduce((t, c) => t + c.classesAdj[i] * getCityResidents(c), 0) / pop;
+        if (Math.abs(m) > 0.05) for (const c of open) c.classesAdj[i] -= m;
+    }
 }
