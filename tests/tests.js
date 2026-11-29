@@ -19662,3 +19662,12 @@ group('0.19.2b G5 REIT z najmu', () => {
         const s = stocks[0]; s.hq = 'x'; s.fundamentals = { revenue: 1e6 }; s.branches = [{ c: 'y', pct: 0.05 }]; const pool = payOfficeReitRent(); assertNear(pool, 0.6 * getBranchUpkeep(s), '60% utrzymania', 1e-6); assertNear(o.reit.cityRent, pool, 'do biur', 1e-6);
     });
 });
+
+group('0.19.2b G6 Uczelnie, instytuty i szpitale w miastach', () => {
+    test('instytuty dostają miasto z uczelnią, bonus uczelni tylko w mieście z uczelnią (najwyżej 1 na miasto)', () => {
+        resetWorld([makeCompany('UN1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); initCityUniversities();
+        const inst = makeCompany('UnG'); inst.assetType = 'ResearchInstitute'; stocks.push(inst); assignInstituteCities(); assertEq(inst.hq, 'gda');
+        assert(getAllCities().every(c => typeof c.uni === 'boolean'), 'flaga 0/1');
+        cities.krk.uni = false; assertEq(getCityOfficeRaw(cities.krk, 'Badania').growth, 0, 'bez uczelni bez bonusu'); cities.krk.uni = true; assert(getCityOfficeRaw(cities.krk, 'Badania').growth > 0, 'z uczelnią');
+    });
+});

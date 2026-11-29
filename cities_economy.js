@@ -198,7 +198,8 @@ function getCityOfficeRaw(c, sector) {
     const fr = typeof FREIGHT_SECTOR_COST === 'object' ? FREIGHT_SECTOR_COST[sector] || 0 : 0, mix = typeof FREIGHT_RULES === 'object' ? FREIGHT_RULES.buyerMix : { land: 0.4, sea: 0.4 };
     margin -= fr * (getCityTagRaw(c, 'freight', 'land') * mix.land + getCityTagRaw(c, 'freight', 'sea') * mix.sea);
     margin -= (typeof POWER_INPUTS === 'object' ? POWER_INPUTS[sector] || 0 : 0) * (c.tags || []).reduce((t, x) => t + (Number(CITY_TAG_EFFECTS[x]?.power) || 0), 0);
-    return { margin, growth: getCityTagRaw(c, 'growth', sector) / 4 };
+    const uniOff = (c.tags || []).includes('uni') && !c.uni ? Number(CITY_TAG_EFFECTS.uni.growth[sector]) || 0 : 0; // H21: bonus uczelni tylko w mieście z uczelnią (siedziba 100%, oddział 50% przez wagi biur)
+    return { margin, growth: (getCityTagRaw(c, 'growth', sector) - uniOff) / 4 };
 }
 function getStockOfficeRaw(stock, sector) {
     const R = CITY_BRANCH_RULES, list = [[stock.hq, R.hqWeight], ...(stock.branches || []).map(b => [b.c, R.branchWeight])];
@@ -241,6 +242,7 @@ function processCityEconomyQuarterly() {
     if (!getAllCities().some(c => 'uni' in c)) initCityUniversities();
     updateCityUniversities();
     ensureStockOffices();
+    assignInstituteCities();
     updateCityCapacities();
     updateCityEmissionDev();
     updateCityClasses();
@@ -538,4 +540,17 @@ function getCityReitOccupancyAdj(type) {
     if (type === 'residential') return CITY_REIT_RULES.housingOcc * getOpenCities().filter(c => hasCityPolicy(c, 'housing')).reduce((t, c) => t + getCityResidents(c), 0) / pop;
     if (type === 'retail') return -CITY_REIT_RULES.retailOcc * getOpenCities().reduce((t, c) => t + getCityResidents(c) * Math.max(0, (c.retail?.area || 0) / Math.max(1e-9, getCityRetailNeed(c)) - 1), 0) / pop;
     return 0;
+}
+
+/** G6: instytuty badawcze i szpital kliniczny dostają miasto (UnG nad morzem, pozostałe w miastach z uczelnią); szpitale miasta = obiekty z pojemności. */
+function assignInstituteCities() {
+    const uniCities = getOpenCities().filter(c => c.uni);
+    for (const s of stocks) {
+        if (s.isBankrupt || s.hq || s.assetType !== 'ResearchInstitute') continue;
+        const coast = uniCities.find(c => getCityDefs(getStartCountry()).find(d => d.id === c.id)?.coast);
+        s.hq = (s.symbol === 'UnG' && coast ? coast : uniCities.length ? pickWeighted(uniCities, c => getCityResidents(c)) : city).id;
+    }
+    const clinic = typeof getClinicalHospital === 'function' ? getClinicalHospital() : null;
+    if (clinic && !clinic.hq) clinic.hq = getCapitalId();
+    for (const c of getOpenCities()) c.hospitals = (getCityCapacityRows(c).find(r => r.k === 'hospital')?.n || 0) + (clinic && clinic.hq === c.id ? 1 : 0);
 }
