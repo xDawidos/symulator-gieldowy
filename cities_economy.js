@@ -246,6 +246,7 @@ function processCityEconomyQuarterly() {
     updateCityClasses();
     updateCityRetail();
     processBranchesQuarterly();
+    payOfficeReitRent();
     updateCityOfficeMeans();
 }
 
@@ -507,4 +508,34 @@ function commissionCityMall(c) {
     c.retail.area += R.tenderShare * getCityRetailNeed(c); c.retail.tenderQ = macro.quarter; c.bld = c.bld || {}; c.bld.mall = (Number(c.bld.mall) || 0) + 1;
     if (typeof addMacroLog === 'function') addMacroLog(`${c.name}: przetarg na galerię handlową (${b.name}).`);
     return true;
+}
+
+// ---------------------------------------------------------------------------------
+// G5: REIT z najmu — czynsz z popytu miast. Szpitale: najem z wydatków Ministerstwa Zdrowia (placówki publiczne);
+// biura (i portfele mieszane): utrzymanie oddziałów spółek; mieszkania: mieszkańcy i polityka „Budownictwo mieszkaniowe”; galerie: pokrycie handlu.
+// ---------------------------------------------------------------------------------
+const CITY_REIT_RULES = { healthYield: 0.032, healthShareMax: 0.12, officeShare: 0.6, housingOcc: 0.02, retailOcc: 0.04 };
+
+/** Najem szpitali od państwa: najwyżej 12% wydatków MZ na placówki publiczne, do 3,2% wartości portfela REIT-ów zdrowia rocznie. Zwraca listę wypłat (z puli placówek). */
+function payHealthReitRent(pool) {
+    const R = CITY_REIT_RULES, list = stocks.filter(s => s.assetType === 'REIT' && !s.isBankrupt && s.reit?.type === 'health');
+    const want = list.reduce((t, s) => t + s.reit.portfolioValue * R.healthYield / 4, 0), pay = Math.min(want, Math.max(0, pool) * R.healthShareMax);
+    if (!(pay > 0)) return [];
+    return list.map(s => { const a = pay * s.reit.portfolioValue * R.healthYield / 4 / want; s.reit.cityRent = (Number(s.reit.cityRent) || 0) + a; recordPayment('external:skarb-panstwa', s, a, 'Ministerstwo Zdrowia: najem szpitali'); return { symbol: s.symbol, amount: Math.round(a) }; });
+}
+/** Najem biur: 60% utrzymania oddziałów spółek trafia do REIT-ów biurowych i mieszanych (według wartości portfela); reszta to koszty własne biur. */
+function payOfficeReitRent() {
+    const list = stocks.filter(s => s.assetType === 'REIT' && !s.isBankrupt && ['office', 'mixed'].includes(s.reit?.type));
+    const pool = stocks.reduce((t, s) => t + (s.branches?.length ? getBranchUpkeep(s) : 0), 0) * CITY_REIT_RULES.officeShare, tot = list.reduce((t, s) => t + s.reit.portfolioValue, 0);
+    if (!(pool > 0) || !(tot > 0)) return 0;
+    for (const s of list) s.reit.cityRent = (Number(s.reit.cityRent) || 0) + pool * s.reit.portfolioValue / tot;
+    return pool;
+}
+/** Obłożenie docelowe z miast: mieszkania z polityką „Budownictwo mieszkaniowe” (udział mieszkańców), galerie z pokryciem handlu (nadmiar powierzchni obniża obłożenie). */
+function getCityReitOccupancyAdj(type) {
+    const pop = Number(society?.population) || 0;
+    if (!(pop > 0) || typeof getOpenCities !== 'function') return 0;
+    if (type === 'residential') return CITY_REIT_RULES.housingOcc * getOpenCities().filter(c => hasCityPolicy(c, 'housing')).reduce((t, c) => t + getCityResidents(c), 0) / pop;
+    if (type === 'retail') return -CITY_REIT_RULES.retailOcc * getOpenCities().reduce((t, c) => t + getCityResidents(c) * Math.max(0, (c.retail?.area || 0) / Math.max(1e-9, getCityRetailNeed(c)) - 1), 0) / pop;
+    return 0;
 }

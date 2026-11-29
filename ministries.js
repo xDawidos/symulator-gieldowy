@@ -197,6 +197,7 @@ function payServiceRecipients(id, spent) {
         list.push({ symbol: stock.symbol, amount });
         left -= amount;
     }
+    if (id === 'health' && typeof payHealthReitRent === 'function') for (const r of payHealthReitRent(left)) { left -= r.amount; list.push(r); } // 0.19.2b G5: placówki publiczne płacą najem szpitali REIT-om
     society.ministries[id].recipients = [...list, { symbol: null, amount: left }];
 }
 function payMinistryProgram(m, alloc, available) {
