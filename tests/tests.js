@@ -19504,3 +19504,52 @@ group('0.19.2a C8 Okno „Miasta” (makiety 47–50, 53)', () => {
         society.infra = society.infra || initInfraState(); society.infra.lastUpkeep = 1_000_000; const alloc = processCityStateQuarterly(); box.innerHTML = renderCityUpkeepKv(); const tot = getOpenCities().reduce((t, c) => t + c.miAlloc, 0); assertNear(tot + alloc.province, 300_000, '30%', 20); assert(/Razem w miastach/.test(box.textContent));
     });
 });
+
+group('0.19.2b G1 Siedziby i oddziały', () => {
+    const fresh = (n = 6) => { resetWorld(Array.from({ length: n }, (_, i) => makeCompany('HQ' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.cash = 1e9; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } ensureStockOffices(); };
+    const setLevel = (s, ex) => { s.exchange = ex; };
+    test('każda krajowa spółka ma siedzibę w otwartym mieście; spółka miejska „EkoGdańsk” w Gdańsku', () => {
+        fresh(); assert(stocks.every(s => s.hq && getCityById(s.hq)?.open), 'siedziby');
+        const m = stocks[0]; m.isMunicipal = true; m.name = "Sortownia Odpadów 'EkoGdańsk'"; assignStockHq(m); assertEq(m.hq, 'gda');
+    });
+    test('limit oddziałów 1 / 3 / 6 według giełdy i najwyżej 1 oddział w mieście; spadek poziomu nie zamyka oddziałów, tylko blokuje nowe', () => {
+        fresh(); const s = stocks[0];
+        for (const [ex, lim] of [['JUNK', 1], ['BRONZE', 1], ['SILVER', 3], ['GOLD', 3], ['PLATINUM', 6], ['RUBY', 6]]) { setLevel(s, ex); assertEq(getBranchLimit(s), lim, ex); }
+        setLevel(s, 'PLATINUM'); const others = getOpenCities().filter(c => c.id !== s.hq && cityAllowsEmitter(c, s));
+        for (const c of others.slice(0, 6)) assert(openBranch(s, c), c.id);
+        assertEq(s.branches.length, 6); assert(!canOpenBranch(s, others[6]).ok, 'ponad limit');
+        assert(!canOpenBranch(stocks[1], getCityById(stocks[1].hq)).ok, 'nie w mieście siedziby');
+        setLevel(s, 'BRONZE'); assertEq(s.branches.length, 6, 'zostają'); assertEq(canOpenBranch(s, others[6]).why, 'limit');
+    });
+    test('otwarcie: koszt 3/4/5% rocznego przychodu (−30% przy „Przyciąganiu inwestorów”), przychód +3–6%, utrzymanie 10% przychodu oddziału w kosztach', () => {
+        fresh(); const s = stocks[0]; setLevel(s, 'PLATINUM'); const pow = getOpenCities().find(c => c.tier === 3 && c.id !== s.hq && cityAllowsEmitter(c, s));
+        setCityPolicies(pow, ['infrastructure', 'housing']); const ann = getAnnualRevenue(s), cash = s.cash, rev = s.fundamentals.revenue;
+        assertNear(getBranchOpenCost(s, pow), ann * 0.03, 'powiatowe 3%', 1); assert(openBranch(s, pow)); assertNear(cash - s.cash, ann * 0.03, 'z kasy', 1);
+        assertNear(s.fundamentals.revenue, rev * 1.03, 'przychód +3%', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.003, 'utrzymanie', 1);
+        const woj = getOpenCities().find(c => c.tier === 2 && c.id !== s.hq); setCityPolicies(woj, ['investors', 'housing']); assertNear(getBranchOpenCost(s, woj), getAnnualRevenue(s) * 0.04 * 0.7, 'Przyciąganie inwestorów', 1);
+    });
+    test('Kurort bez oddziałów emitentów powyżej średniej', () => {
+        fresh(); const [a] = stocks; setLevel(a, 'PLATINUM'); const orig = getStockEmissionFactor; getStockEmissionFactor = s => s === a ? 0.9 : 0.1;
+        try { a.hq = 'waw'; assertEq(canOpenBranch(a, cities.zak).why, 'spa'); for (let i = 0; i < 20; i++) { assignStockHq(a); assert(a.hq !== 'zak', 'siedziba poza Kurortem'); } } finally { getStockEmissionFactor = orig; }
+    });
+    test('przejęcia: córka zachowuje siedzibę; wchłonięcie w tym samym mieście daje konsolidację 4–6 kw. z utrzymaniem 120%; oddziały ponad limit blokują nowe', () => {
+        fresh(); const [p, c] = stocks; setLevel(p, 'GOLD'); c.isSubsidiaryOf = p.symbol; const hq0 = c.hq; ensureStockOffices(); assertEq(c.hq, hq0, 'córka');
+        p.hq = 'waw'; c.hq = 'waw'; c.branches = ['krk', 'gda', 'kat'].map(id => ({ c: id, q: 0, pct: 0.045 }));
+        mergeCityOffices(p, c); assertEq(p.consolid.length, 1); const k = p.consolid[0]; assert(k.c === 'waw' && k.untilQ - macro.quarter >= 4 && k.untilQ - macro.quarter <= 6, 'konsolidacja');
+        assertNear(getBranchUpkeep(p) - p.branches.reduce((t, b) => t + getBranchUpkeepOne(p, b), 0), 0.2 * 0.06 * 0.1 * getStockRevenue(p), '120% zamiast 200%', 1);
+        assertEq(p.branches.length, 3); setLevel(p, 'BRONZE'); const q = stocks[2]; mergeCityOffices(p, { branches: [], hq: getOpenCities().find(x => !getStockOfficeCities(p).includes(x.id)).id, name: 'X' });
+        assert(p.branchOverMa && p.branches.length === 4, 'ponad limit'); assertEq(canOpenBranch(p, getOpenCities().find(x => !getStockOfficeCities(p).includes(x.id))).why, 'after-ma');
+        macro.quarter = k.untilQ; const cash = p.cash; resolveConsolidations(p); assertEq(p.consolid.length, 0, 'wybór bota'); assert(p.cash < cash, 'koszt wyboru'); macro.quarter = k.q || macro.quarter;
+    });
+    test('skutki tagów przez biura: średnia ważona przychodem w sektorze 0; przeniesienie siedziby kosztuje 2% i raz na 5 lat', () => {
+        fresh(12); for (const [i, s] of stocks.entries()) { s.sector = ['Przemysł']; s.fundamentals.revenue = 1e6 * (1 + i); } cityEco.q = null;
+        const tot = stocks.reduce((t, s) => t + getCityOfficeAdj(s, 'margin') * getStockRevenue(s), 0) / stocks.reduce((t, s) => t + getStockRevenue(s), 0);
+        assertNear(tot, 0, 'średnia zero', 1e-9); stocks[0].hq = 'ryb'; stocks[1].hq = 'zak'; cityEco.q = null; assert(getCityOfficeAdj(stocks[0], 'margin') > getCityOfficeAdj(stocks[1], 'margin'), 'Zagłębie surowcowe tańsze');
+        const s = stocks[2]; s.hqSinceQ = macro.quarter; assert(!canMoveHq(s, cities.gda), 'przed 5 latach'); s.hqSinceQ = macro.quarter - 20; const cash = s.cash, cost = getHqMoveCost(s);
+        assert(moveStockHq(s, cities.gda) && s.hq === 'gda'); assertNear(cash - s.cash, getAnnualRevenue(s) * 0.02, '2%', 1); assertEq(cost, Math.round(getAnnualRevenue(s) * 0.02));
+    });
+    test('podatek miejski płynie do miasta siedziby według jego polityk', () => {
+        fresh(); const s = stocks[0]; s.hq = 'krk'; s.quarterlyEarnings = 100_000; s.cash = 1e6; const b = cities.krk.budget, bc = city.budget;
+        payCityTaxFromEarnings(s); assertNear(cities.krk.budget - b, 100_000 * getCityTaxRate(cities.krk), 'Kraków', 1e-6); assertEq(city.budget, bc, 'Stolica bez zmian');
+    });
+});
