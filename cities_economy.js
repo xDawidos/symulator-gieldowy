@@ -249,6 +249,8 @@ function processCityEconomyQuarterly() {
     updateCityRetail();
     processBranchesQuarterly();
     payOfficeReitRent();
+    updateCityBroadband();
+    updateCityPower();
     updateCityOfficeMeans();
 }
 
@@ -554,3 +556,78 @@ function assignInstituteCities() {
     if (clinic && !clinic.hq) clinic.hq = getCapitalId();
     for (const c of getOpenCities()) c.hospitals = (getCityCapacityRows(c).find(r => r.k === 'hospital')?.n || 0) + (clinic && clinic.hq === c.id ? 1 : 0);
 }
+
+// ---------------------------------------------------------------------------------
+// G7: prąd miast (udział domowy według mieszkańców i klas, przemysł z biur), lokalny blackout, łącza `broadband`
+// ---------------------------------------------------------------------------------
+const CITY_POWER_RULES = { gridSlack: 1.1, blackoutChance: 0.2, blackoutGapQ: 8, broadband: [0, 80, 60, 35], tecBroadband: 10, bbStep: 25, bbBuildQ: 6, bbCost: 120_000, bbTec: 0.8, bbFrom: 70, bbLife: 0.05 };
+const CITY_CLASS_POWER = [0.7, 0.85, 1, 1.2, 1.5, 2.2]; // zużycie gospodarstw według klasy (względem średniej)
+
+/** Zużycie prądu miasta: { home, firms, total } w jednostkach popytu kraju; prowincja: c = null. Suma miast i prowincji = popyt kraju. */
+function getCityPowerDemand(c) {
+    const e = society?.energy, D = Number(e?.demand) || 0, hs = typeof ENERGY_RULES === 'object' ? ENERGY_RULES.householdShare : 0.25, pop = Number(society?.population) || 1;
+    const hw = x => getCityClassShares(x).reduce((t, s, i) => t + s * CITY_CLASS_POWER[i], 0);
+    const open = getOpenCities(), homeW = open.reduce((t, x) => t + getCityResidents(x) * hw(x), 0) + getProvinceResidents() * hw(null);
+    const ind = getCityIndustryShares(), home = D * hs * (c ? getCityResidents(c) * hw(c) : getProvinceResidents() * hw(null)) / (homeW || pop);
+    const firms = D * (1 - hs) * (c ? ind[c.id] || 0 : ind.province || 0);
+    return { home, firms, total: home + firms };
+}
+/** Udział przemysłu w popycie (biura ważone przychodem × prąd w kosztach); spółki bez biura liczą się w prowincji. */
+function getCityIndustryShares() {
+    if (cityEco.indQ === macro.quarter && cityEco.ind) return cityEco.ind;
+    const out = { province: 0 }, wOf = s => Math.max(0, getStockRevenue(s)) * (0.02 + (typeof POWER_INPUTS === 'object' ? (s.sector || []).reduce((t, x) => t + (POWER_INPUTS[x] || 0), 0) : 0));
+    let tot = 0;
+    for (const s of stocks) {
+        if (s.isBankrupt || s.kind) continue;
+        const w = wOf(s); if (!(w > 0)) continue; tot += w;
+        const list = s.hq && !s.assetType ? [[s.hq, 1], ...(s.branches || []).map(b => [b.c, CITY_BRANCH_RULES.branchWeight])] : [['province', 1]], lw = list.reduce((t, x) => t + x[1], 0);
+        for (const [id, wt] of list) out[id] = (out[id] || 0) + w * wt / lw;
+    }
+    for (const k of Object.keys(out)) out[k] = tot > 0 ? out[k] / tot : 0;
+    if (!(tot > 0)) out.province = 1;
+    cityEco.ind = out; cityEco.indQ = macro.quarter;
+    return out;
+}
+/** Produkcja prądu w mieście: elektrownie spółek z siedzibą (MW według rodzaju). */
+function getCityPowerPlants(c) {
+    const out = {};
+    for (const s of stocks) if (!s.isBankrupt && s.power && s.hq === c.id) out[s.power.type] = (out[s.power.type] || 0) + (Number(s.power.capacity) || 0);
+    return out;
+}
+/** Lokalny blackout: miasto bez elektrowni, sieć miasta (rośnie z infrastrukturą) mniejsza niż popyt, przy napiętej rezerwie kraju. */
+function updateCityPower() {
+    const R = CITY_POWER_RULES, e = society?.energy, q = macro.quarter;
+    if (!e) return;
+    for (const c of getOpenCities()) {
+        const d = getCityPowerDemand(c).total;
+        if (!(c.gridCap > 0)) c.gridCap = d * R.gridSlack;
+        c.gridCap = Math.max(c.gridCap, d * R.gridSlack * clampValue(getCityInfra(c) / Math.max(1, c.infraStart ?? 50), 0.7, 1.3) * 0.96);
+        const plants = Object.keys(getCityPowerPlants(c)).length > 0, tight = typeof getEnergyReserve === 'function' ? getEnergyReserve(e) < 1.05 : false;
+        if (!plants && tight && d > c.gridCap && q - (Number(c.blackoutQ) || -99) >= R.blackoutGapQ && Math.random() < R.blackoutChance) {
+            c.blackoutQ = q; c.blackoutUntil = q + 1;
+            c.events = [...(c.events || []), { q, id: 'grid' }].slice(-8);
+            if (typeof addMacroLog === 'function') addMacroLog(`${c.name}: lokalny blackout, sieć miasta nie nadąża za zużyciem.`);
+        }
+    }
+}
+function isStockLocalBlackout(stock) { const c = stock?.hq && getCityById(stock.hq); return !!(c && c.blackoutUntil >= macro.quarter); }
+
+/** Łącza: start według szczebla (Centrum technologiczne +10); miasto zamawia rozbudowę (+25 pp, 6 kw.) u spółki Telekomunikacji, gdy łącza < 70% i budżet pozwala. */
+function updateCityBroadband() {
+    const R = CITY_POWER_RULES, q = macro.quarter, price = Number(society?.priceLevel) || 1;
+    for (const c of getOpenCities()) {
+        if (!Number.isFinite(c.broadband)) c.broadband = clampValue(R.broadband[c.tier] + ((c.tags || []).includes('tec') ? R.tecBroadband : 0), 0, 100);
+        const b = c.bbBuild;
+        if (b && q >= b.doneQ) { c.broadband = clampValue(c.broadband + R.bbStep, 0, 100); c.bbBuild = null; if (typeof cityStateCache === 'object') cityStateCache.key = null; continue; }
+        if (b || c.broadband >= R.bbFrom) continue;
+        const cost = Math.round(R.bbCost * price * Math.max(0.2, getCityResidents(c) / 1e6) * ((c.tags || []).includes('tec') ? R.bbTec : 1));
+        const firms = stocks.filter(s => !s.assetType && !s.isBankrupt && (s.sector || []).includes('Telekomunikacja')), pool = firms.length ? firms : stocks.filter(s => !s.assetType && !s.isBankrupt && (s.sector || []).includes('Budowlany'));
+        if (!pool.length || !(c.budget > cost * 3)) continue;
+        const to = getRandomElement(pool);
+        c.budget -= cost; adjustCompanyCash(to, cost); adjustBalanceSheet(to, { assets: cost, retainedEarnings: cost }); recordPayment('external:miasto', to, cost, `Łącza: ${c.name}`);
+        c.bbBuild = { startQ: q, doneQ: q + R.bbBuildQ, by: to.symbol };
+    }
+}
+function getCityBroadbandProgress(c) { const b = c?.bbBuild; return b ? clampValue((macro.quarter - b.startQ) / Math.max(1, b.doneQ - b.startQ), 0, 1) : null; }
+/** Łącza w czynniku „informacja” poziomu życia (odchylenie; średnia zero przez tabelę poziomu życia). */
+function getCityBroadbandLife(c) { return CITY_POWER_RULES.bbLife * ((Number(c?.broadband) || 50) - 50); }

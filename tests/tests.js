@@ -19671,3 +19671,26 @@ group('0.19.2b G6 Uczelnie, instytuty i szpitale w miastach', () => {
         cities.krk.uni = false; assertEq(getCityOfficeRaw(cities.krk, 'Badania').growth, 0, 'bez uczelni bez bonusu'); cities.krk.uni = true; assert(getCityOfficeRaw(cities.krk, 'Badania').growth > 0, 'z uczelnią');
     });
 });
+
+group('0.19.2b G7 Prąd miast i łącza', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 5 }, (_, i) => makeCompany('PW' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.power = null; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } ensureStockOffices(); cityEco.indQ = null; society.energy = society.energy || {}; society.energy.demand = 30000; };
+    test('suma zużycia miast i prowincji (domy i spółki) = popyt kraju', () => {
+        fresh(); stocks[0].branches = [{ c: getOpenCities().find(c => c.id !== stocks[0].hq).id, pct: 0.04 }]; cityEco.indQ = null;
+        const tot = getOpenCities().reduce((t, c) => t + getCityPowerDemand(c).total, 0) + getCityPowerDemand(null).total; assertNear(tot, 30000, 'suma', 1e-6);
+        const d = getCityPowerDemand(city); assertNear(d.total, d.home + d.firms, 'razem', 1e-9);
+    });
+    test('lokalny blackout tylko w mieście bez elektrowni, z siecią mniejszą niż popyt i przy napiętej rezerwie', () => {
+        fresh(); const c = cities.ryb, orig = getEnergyReserve, rnd = Math.random; getEnergyReserve = () => 1.0; Math.random = () => 0;
+        try {
+            updateCityPower(); assert(!(c.blackoutUntil >= macro.quarter), 'sieć wystarcza');
+            c.gridCap = 1e-9; c.infraStart = 1e9; updateCityPower(); assert(c.blackoutUntil >= macro.quarter, 'blackout');
+            const d = cities.kon; d.gridCap = 1e-9; d.infraStart = 1e9; stocks[1].hq = 'kon'; stocks[1].power = { type: 'coal', capacity: 100 }; updateCityPower(); assert(!(d.blackoutUntil >= macro.quarter), 'z elektrownią bez blackoutu');
+            stocks[2].hq = 'ryb'; stocks[3].hq = 'waw'; assert(isStockLocalBlackout(stocks[2]) && !isStockLocalBlackout(stocks[3]), 'tylko spółki z miasta');
+        } finally { getEnergyReserve = orig; Math.random = rnd; }
+    });
+    test('łącza: miasto zamawia rozbudowę u spółki (druga strona), po odbiorze rośnie informacja w poziomie życia', () => {
+        fresh(); const t = stocks[0]; t.sector = ['Telekomunikacja']; const c = cities.ryb; c.broadband = 30; c.budget = 1e8; const cash = t.cash, bud = c.budget, q0 = macro.quarter;
+        updateCityBroadband(); assert(c.bbBuild, 'budowa'); assertNear(bud - c.budget, t.cash - cash, 'z budżetu miasta do spółki', 1e-6);
+        cityStateCache.key = null; const i0 = getCityLifeFactors(c).information; macro.quarter = c.bbBuild.doneQ; updateCityBroadband(); assertEq(c.broadband, 55); cityStateCache.key = null; assert(getCityLifeFactors(c).information > i0, 'informacja'); macro.quarter = q0;
+    });
+});

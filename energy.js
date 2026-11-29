@@ -206,7 +206,7 @@ function getPowerResultAdj(stock) {
     const input = POWER_INPUT_SYMBOLS[stock.symbol] ?? getStockSegments(stock).reduce((sum, seg) => sum + (POWER_INPUTS[seg.sector] || 0) * seg.share, 0);
     if (input > 0) {
         marginAdj -= input * deviation * (1 - ENERGY_RULES.pass);
-        if (e.blackoutUntil >= getEnergyQuarter()) revenueFactor -= ENERGY_RULES.blackoutCut;
+        if (e.blackoutUntil >= getEnergyQuarter() || (typeof isStockLocalBlackout === 'function' && isStockLocalBlackout(stock))) revenueFactor -= ENERGY_RULES.blackoutCut; // 0.19.2b G7: także lokalny blackout w mieście siedziby
     }
     if (stock.deposit && stock.deposit.untilQ > getEnergyQuarter()) revenueFactor *= stock.deposit.factor;
     const emission = getStockEmissionFactor(stock);
