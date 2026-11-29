@@ -182,3 +182,4 @@ Okno „Gigant wkracza na scenę” (`giant-event-modal`, `showGiantEventWindow`
 - **K2, PKB (decyzja użytkownika):** niski wzrost PKB z 0.19.1b (ok. 1% rocznie) zostaje do 0.20 i stroi się razem z obiegiem płac.
 - **K5, nazwa OTC:** tylko dla zagregowanej mocy miasto × dobro; spółki miejskie to osobna kategoria (0.19.2d BD5).
 - **K20, rozmowy z 0.17.3 (decyzja użytkownika):** kontrola spisuje, co z 0.17.3 („Rozmowy i Tied”) działa w kodzie (są odwołania m.in. w `tied.js`, `companies.js`, `ai.js`), a brakujące rozmowy i relacje w Tied wchodzą do 0.20.2.
+- **K16, koncern pionowy paliwowy (decyzja użytkownika Q4 2026-11-29, z 0.19.3):** grupa z segmentami Wydobycie (ropa albo gaz) + Rafinerie + dystrybucja to koncern pionowy; podpisuje do 4 umów współpracy ze spółkami innych sektorów: partner płaci o 3–6% mniej za paliwo i transport, koncern dostaje połowę oszczędności jako opłatę. Średnia odchyłek marż 0 ± 0,3 pp.

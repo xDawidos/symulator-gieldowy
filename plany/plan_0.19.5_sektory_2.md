@@ -86,6 +86,12 @@ Stan (`core.js:1836–1905`): 8 grup, 21 sektorów. **Alkohole i Rybołówstwo t
 - **Energia:** umowy na wyłączność na prąd; blok jądrowy w 3 etapach (projekt, budowa przez przetarg do 3 firm, otwarcie); OZE z cyklem pór roku i pogody (startupy); polityki: wsparcie atomu, dopłaty OZE.
 - **Transport:** umowy 4–8 kw. z karą, flota zużywająca pojazdy, statki i samoloty, węzły z miast.
 
+**Ścieżki branżowe (z 0.19.3, decyzja użytkownika Q2 2026-11-29: budowane od razu na nowym drzewie, korzystają z wyboru według zwrotu, skali i wsadu z 0.19.3a PR2–PR4):**
+- **Górnictwo:** działka → poszukiwania (zastępują zlecenia geologa `deposit` i `site`, `energy.js:37`) → odwierty ujawniające **ryzyko złoża 1–5** → kopalnia → rozwój (szyby, automatyzacja, odpylanie). Próg ryzyka spółki z cech prezesa (ostrożny ≤ 2, zwykły ≤ 3, agresywny ≤ 4, poziom 5 tylko agresywny z zapasem gotówki); za ryzykowną działkę spółka sprzedaje bardziej agresywnej. Ryzyko zmienia awarie i wydajność (poziom 1: 0,5% awarii na kw., poziom 5: 4%, wydajność 100% → 70%). **Złoża się nie kończą i nie ma limitów koncesji** (Q3: „w grze złoża na razie się nie kończą”). Nowa kopalnia dodaje zdolność ogniwa Wydobycie; kalibracja `b = 1` z istniejącymi.
+- **Transport i logistyka:** zajezdnia (flota +10%) → magazyn albo terminal (mnożnik zaplecza magazynowego kraju w granicach 0,6–1,6, `chains.js:36`) → centrum logistyczne w mieście z tagiem Węzeł kolejowy albo Port (fracht −2% dla spółek z siedzibą w mieście).
+- **Fabryki:** wariant masowa (koszt −5%, bez zmiany asortymentu), modułowa (zmiana dobra w 2 kw., koszt +3%), precyzyjna (tylko w mieście z nauką ≥ 50, marża +2 pp dla kat. 4); do 3 modułów: odzysk ciepła i surowców (prąd −10%, filar E +3), kontrola jakości i R&D (tempo badań +5%), bocznica (fracht lądowy −5%). Koncern paliwowy z umowami współpracy: 0.20.3 K16 (Q4).
+- **Makiety:** 65 ścieżka górnicza, 66 fabryka, moduły i transport (numery zarezerwowane w 0.19.3).
+
 ## Zdrowie, technologia, obronność, usługi (d)
 
 - **Medycyna:** leki (patenty 20 kw.), sprzęt, szpitale (0.19.2c), biotech (3 fazy kliniczne, mechanika `clinical`), medtech (implanty, diagnostyka, roboty chirurgiczne sprzedawane w przetargach). Ustawa medyczna: prywatne, współfinansowane, państwowe, ubezpieczenie obowiązkowe, miejskie.

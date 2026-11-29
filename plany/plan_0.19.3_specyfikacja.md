@@ -1,18 +1,24 @@
-# 0.19.3 „Usługi i projekty” — specyfikacja (2026-11-29, do zatwierdzenia)
+# 0.19.3 „Usługi i projekty” — specyfikacja (2026-11-29, decyzje dyrygenta i użytkownika z 2026-11-29)
 
 Źródła: szkic w `plan_0.19.md` (sekcja 0.19.3: PR0–PR4, PR7 spółek, PR8, Turystyka, usługi cyfrowe) i dopiski użytkownika z 2026-11-29 (1f14cfe). PR5, PR6 i karta projektu miejskiego są w 0.19.2c. Stan wyjściowy: `zmiany-AI` po scaleniu 0.19.2d (zapis v33). Liczby są startowe; chat kodu stroi je w kalibracji i wpisuje zmiany do raportu.
 
 **Zasady serii:** 900 ms/kw., GIG 20 lat 10–13%, marże 0 ± 0,3 pp, commit po części; **nowa wersja = nowy zapis** (bez migracji i bez testów starych zapisów, numer wersji rośnie); **kontrola prosta** (sprawdza tylko nowe rzeczy); ikony SVG, PLN, ciemny motyw, bez nowych okien modalnych, bez objaśnień mechaniki w interfejsie, kolor nigdy jedynym nośnikiem.
 
-**Propozycja podziału (do decyzji dyrygenta, pytanie P1):**
+## Decyzje użytkownika (2026-11-29)
+
+| Nr | Decyzja |
+|---|---|
+| Q1 (P1) | Podział na osobne wersje. Po Q2–Q4 zostały dwie (J8) |
+| Q2 (P2) | **Ścieżki branżowe razem z Sektorami 2:** górnictwo z ryzykiem złoża, transport, fabryki z wariantami i modułami przechodzą do 0.19.5c (`plan_0.19.5_sektory_2.md`), budowane od razu na nowym drzewie |
+| Q3 (P3) | „W grze złoża na razie się nie kończą”: **bez wyczerpywania złóż i bez limitów koncesji** |
+| Q4 (P4) | Koncern paliwowy do 0.20.3 jako „koncern pionowy” (K16 w `plan_0.20_korporacje_2.md`) |
 
 | Wersja | Zakres | Zapis |
 |---|---|---|
 | **0.19.3a Projekty spółek** | PR0–PR4, PR7 spółek, granty ESG (E1), strojenia (T1–T2), kontrola | v34 |
-| **0.19.3b Ścieżki branżowe** | górnictwo (ryzyko złoża, koncesje), transport, fabryki i koncerny paliwowe, recykling z ziemiami rzadkimi, ceny spot w Łańcuchach | v35 |
-| **0.19.3c Usługi i ludzie** | Turystyka, usługi cyfrowe, wybór pracodawcy przez obywateli | v36 |
+| **0.19.3b Usługi i ludzie** | recykling z ziemiami rzadkimi, ceny spot w Łańcuchach, Turystyka, usługi cyfrowe, wybór pracodawcy | v35 |
 
-Kolejność a → b → c: ścieżki z b korzystają z wyboru według zwrotu, skali i wsadu z grafu (PR2–PR4), a wybór pracodawcy z komfortu pracy z 0.19.2d BD1.
+0.19.3b po 0.19.3a: recykling korzysta ze skali i wsadu z grafu (PR3–PR4), wybór pracodawcy z komfortu pracy z 0.19.2d BD1.
 
 ## Stan w kodzie (`zmiany-AI` 38d2795, 2026-11-29)
 
@@ -24,16 +30,16 @@ Kolejność a → b → c: ścieżki z b korzystają z wyboru według zwrotu, sk
 | Realizacja | `startCompanyInvestment` (8103), wyposażenie po budowie (`onConstructionCompleted`, 8180+), wynik `processOperatingInvestments` (9322) | bez zmian w mechanice, nowe dane |
 | Emoji | 136 pól `icon: '…'` w `companies.js`, 31 w `state.js` | PR1: ikony SVG |
 | Graf | brak popytu inwestycyjnego na stal, tarcicę i maszyny; zapas `z` z celem 0,5 kw. i mnożnikiem magazynów 0,6–1,6 (`chains.js:17, 36`) | PR4, ścieżka transportu |
-| Geolog | zlecenia `deposit` i `site` (`energy.js:37–38`), `stock.energyOrder` (310–361) | wchłania je ścieżka górnicza |
+| Geolog | zlecenia `deposit` i `site` (`energy.js:37–38`), `stock.energyOrder` (310–361) | wchłania je ścieżka górnicza w 0.19.5c (Q2) |
 | ESG | projekty `ESG_PROJECTS` (`esg.js:237`); bot wybiera już według „zysk oceny / koszt” (`pickEsgProject`, 265), szansa roczna z presją i progiem giełdy (`processEsgProjects`, 302); brak grantów | E1 |
 | Bezpieczniki | progi −10 / −13 / −20% od **początku tygodnia** (`checkCircuitBreakers`, `core.js:3279`), raz na tydzień każdy | T1 |
 | Rozwodnienie | emisja nowych akcji tylko w kilku ścieżkach (np. `ma.js:826` −3% przy wymianie akcji, decyzje emisji w `ma.js:1769`) | T1: pomiar, potem korekta |
 | Dominacja | Orzeł Telekom (`ORT`, `companies.js:1841`) startuje na Szmaragdowej z 3,6 mld; jedyna spółka podsektora Telekomunikacja (`listedOnly`); podwykonawcy: kary obciążenia i drift reputacji (`subcontractors.js:21`) | T2 |
-| Koncerny | status `concern` (`companies.js:12347–12420`): górne 15% kapitalizacji z segmentami albo ≥ 2 córkami | koncern paliwowy jako odmiana (P4) |
+| Koncerny | status `concern` (`companies.js:12347–12420`): górne 15% kapitalizacji z segmentami albo ≥ 2 córkami | koncern paliwowy w 0.20.3 K16 (Q4) |
 | Turystyka | sektor z profilem (`core.js:1869`) i elastycznością 1,5 (5543), bez dobra w grafie; REIT `hospitality` (`reits.js:30`) | S1 |
 | Usługi cyfrowe | Media, Gaming i Technologia tylko kupują (papier, chipy) | S2 |
 | Rynek pracy | koszt pracy `getLaborCostIndex` (`companies.js:10628`), rotacja, płace grup, podkupowanie prezesów (10862) i specjalistów, niedobór specjalistów (`core.js:6066`) | S3 |
-| Ceny w Łańcuchach | indeks ceny wewnętrznej dobra „cena ±x%” (`chains_ui.js:30, 88`), bez ceny w PLN | B5 |
+| Ceny w Łańcuchach | indeks ceny wewnętrznej dobra „cena ±x%” (`chains_ui.js:30, 88`), bez ceny w PLN | R2 (0.19.3b) |
 | Kawa | 9. kontrakt (`commodities.js:18`) bez odbiorcy w grafie | 0.19.5b (bez zmian tutaj) |
 
 ---
@@ -45,7 +51,7 @@ Kolejność a → b → c: ścieżki z b korzystają z wyboru według zwrotu, sk
 - **PR1 Katalog:** po 2–4 pozycje dla Alkoholi, Motoryzacji, Rybołówstwa, Nieruchomości, Obronności i podsektorów z grafu 0.18 (Hutnictwo, Maszyny, Stocznie, Chemia polimerowa, Papiernie, Baterie, Lotnictwo). Przegląd nonsensów: pozycja bez związku z sektorem, dublująca się albo z premią bez utrzymania jest usuwana (lista w raporcie). Ikony SVG (`uiIcon`) zamiast emoji w katalogach i `state.js`.
 - **PR2 Wybór według zwrotu:** ocena pozycji = (premia przychodu × przychód spółki − utrzymanie) / koszt × potrzeba (niska kondycja → szkolenia i restrukturyzacja; pełna zdolność ogniwa w grafie, b > 1,1 → fabryka nie; niedobór, b < 0,9 → fabryka tak) × cechy prezesa (`wizjoner` ×1,3, `ksiegowy` ×0,8). Warunek gotówki: koszt ≤ gotówka + wolny kredyt. Losowanie ważone oceną; `general` bez przewagi (waga jak sektorowe).
 - **PR3 Skala:** koszt, wartość aktywa, utrzymanie i premie jako udział rocznego przychodu spółki (widełki: koszt 1–25% przychodu, utrzymanie 0,2–2% na kw.) i z inflacją (`society.priceLevel`). Zniżka od poziomu rozwoju 3 zostaje.
-- **PR4 Graf:** projekty z budową mają wsad: stal, tarcica, cement (przez Budowlany), maszyny dla fabryk; to **popyt inwestycyjny** w bilansie dobra. Niedobór stali (b < 0,9) wydłuża budowę o (1 − b) × 100% i podnosi koszt wyposażenia o połowę tego. Obiekty z 0.19.2c i 0.19.2d mają ten sam wsad.
+- **PR4 Graf:** projekty z budową mają wsad: stal, tarcica, cement (przez Budowlany), maszyny dla fabryk; to **popyt inwestycyjny** w bilansie dobra. Niedobór stali (b < 0,9) wydłuża budowę o (1 − b) × 100% i podnosi koszt wyposażenia o połowę tego. Obiekty z 0.19.2c i 0.19.2d mają ten sam wsad, a ścieżki branżowe z 0.19.5c korzystają z PR2–PR4.
 - **PR7 Karta projektu spółki:** koszt, czas, wsad z grafu, premia słowem i liczbą, utrzymanie, zwrot (lata), stan; wpis w Gazecie przy starcie i odbiorze dużych projektów (≥ 10% przychodu).
 - **E1 Granty ESG (decyzja użytkownika 2026-11-29):** UEiE z poziomu ≥ 3 płaci **grant 25% kosztu** projektu ESG, który podniósł ocenę o ≥ 1 stopień, z puli 10% budżetu UEiE na kwartał (kolejka według wzrostu oceny). Spółka poniżej progu ESG giełdy, na którą by awansowała, ma szansę projektu ×2 (dziś `gateChance`). Grant zmniejsza koszt w ocenie `pickEsgProject`, więc boty wybierają projekty częściej bez nowej reguły. Progi giełd bez zmian.
 - **T1 Bezpieczniki i rozwodnienie (decyzja użytkownika):** najpierw pomiar przyczyny w PR0. Propozycja: próg 1. stopnia od **wartości z poprzedniego tygodnia z wygładzeniem** (średnia 2 tygodni) zamiast od początku tygodnia; cel ≤ 2 poza krachem w 20 latach. Rozwodnienie: emisje spółek (kapitał na inwestycje, ratunek) zmniejszają udział akcjonariuszy proporcjonalnie, a cena reaguje według wyceny; cel: rozwodnienie > 0 w ≥ 50% gier, GIG ±0,3 pp.
@@ -68,49 +74,28 @@ Kolejność a → b → c: ścieżki z b korzystają z wyboru według zwrotu, sk
 
 ---
 
-# 0.19.3b Ścieżki branżowe
+# 0.19.3b Usługi i ludzie
 
 ## Model
 
-- **B1 Górnictwo (wieloetapowe):** koncesja (0,5% rocznego przychodu, 1 kw.) → poszukiwania (1%, 2–4 kw.; zastępują zlecenia `deposit` i `site` z `energy.js:37`) → odwierty (1%, 2 kw.) ujawniające **ryzyko złoża 1–5** → kopalnia (8–15%, 6–10 kw., wsad z PR4) → rozwój (szyby, automatyzacja, odpylanie: moduły jak w B3). **Próg ryzyka spółki:** ostrożny prezes ≤ 2, zwykły ≤ 3, agresywny ≤ 4, poziom 5 tylko agresywny z gotówką ≥ 2 × koszt; za ryzykowne złoże spółka sprzedaje koncesję bardziej agresywnej spółce (oferta jak zwykła transakcja). Ryzyko złoża zmienia szansę awarii i wydajność (poziom 1: 0,5% awarii na kw., poziom 5: 4%, wydajność 100% → 70%).
-- **Koncesje kraju:** złoża się nie wyczerpują; każdy kraj ma **limit aktywnych koncesji na surowiec** i rozkład ryzyka (propozycja PL: węgiel 6, miedź 3, siarka 2, gaz 2, srebro 2, złoto 1, ropa 1, ziemie rzadkie 1, uran 1, żelazo 2). Po wyczerpaniu limitu spółka czeka albo kupuje koncesję od innej; ekspansja za granicę w 0.23 (P3). Nowa kopalnia dodaje zdolność `c_j` ogniwa Wydobycie kraju; kalibracja `b = 1` na starcie z istniejącymi kopalniami.
-- **B2 Transport i logistyka:** zajezdnia (flota +10%) → magazyn albo terminal (podnosi mnożnik zaplecza magazynowego kraju w granicach `warehouse` 0,6–1,6, czyli cel i pojemność zapasu `z`) → centrum logistyczne w mieście z tagiem Węzeł kolejowy albo Port (fracht −2% dla spółek z siedzibą w mieście).
-- **B3 Fabryki i koncerny paliwowe:** fabryka ma **wariant**: masowa (koszt jednostkowy −5%, bez zmiany asortymentu), modułowa (zmiana produkowanego dobra w 2 kw., koszt +3%), precyzyjna (tylko w mieście z nauką ≥ 50, marża +2 pp dla kat. 4); i do 3 **modułów**: odzysk ciepła i surowców (prąd zakładu −10%, filar E +3), kontrola jakości i R&D (tempo badań +5%), bocznica (fracht lądowy −5%, w mieście z koleją). **Koncern paliwowy:** spółka z segmentami Wydobycie (ropa albo gaz) + Rafinerie + dystrybucja dostaje status koncernu (odmiana `concern`, P4) i może podpisać do 4 umów: partner płaci o 3–6% mniej za paliwo i transport, koncern dostaje połowę oszczędności jako opłatę. Średnia odchyłek marż 0 ± 0,3 pp.
-- **B4 Recykling (Usługi/Recykling):** 3–4 spółki (część państwowych, część prywatnych z dopłatą), każda działa przez oddziały w miastach i obniża zanieczyszczenie miasta o 1–6 punktów (z G2a), kupuje pojazdy (`trucks`), daje wtórną podaż stali, miedzi, papieru i **ziem rzadkich** (2–4% podaży kraju). Przychód: opłata z budżetu miasta (decyzja miasta), dofinansowanie Ministerstwa Infrastruktury i sprzedaż surowca wtórnego.
-- **B5 Ceny spot:** w Państwo → Łańcuchy tabela dóbr **bez kontraktu**: cena w PLN za jednostkę umowną = cena startowa × indeks ceny wewnętrznej (`v.P`), zmiana w kwartale i w roku słowem i liczbą.
-
-## Części 0.19.3b
-
-| Część | Zakres | Test i bramka |
-|---|---|---|
-| **B0** | Baza po 0.19.3a; sonda wydobycia, zapasów i frachtu | raport `raporty/diagnoza_sciezki_0.19.3b.md` |
-| **B1** | Ścieżka górnicza, koncesje kraju | testy: etapy w kolejności; ryzyko ujawnia się dopiero po odwiertach; limit koncesji nieprzekraczalny; seria: `b` wydobycia 0,9–1,1 przez 20 lat |
-| **B2** | Transport | testy: mnożnik magazynów w granicach 0,6–1,6; seria: fracht ±5% od B0 |
-| **B3** | Fabryki, moduły, koncerny paliwowe | testy: precyzyjna tylko przy nauce ≥ 50; ≤ 4 umowy koncernu; seria: marże 0 ± 0,3 pp |
-| **B4** | Recykling | testy: wymaga oddziału w mieście; zanieczyszczenie miasta ≥ 0; masa grafu zachowana |
-| **B5** | Ceny spot | test DOM: każde dobro bez kontraktu ma cenę w PLN |
-| **BK** | UI (makiety 65–67), Akademia, kontrola `raporty/kontrola_0.19.3b.md` | GIG 20 lat 10–13% i ±0,3 pp; marże 0 ± 0,3 pp; wzrost czasu kroku ≤ 20 ms; zapis v35 |
-
----
-
-# 0.19.3c Usługi i ludzie
-
-## Model
-
+- **R1 Recykling (Usługi/Recykling):** 3–4 spółki (część państwowych, część prywatnych z dopłatą), każda działa przez oddziały w miastach i obniża zanieczyszczenie miasta o 1–6 punktów (G2a z 0.19.2b), kupuje pojazdy (`trucks`) i daje wtórną podaż stali, miedzi, papieru i **ziem rzadkich** (2–4% podaży kraju). Przychód: opłata z budżetu miasta (decyzja miasta), dofinansowanie Ministerstwa Infrastruktury i sprzedaż surowca wtórnego.
+- **R2 Ceny spot:** w Państwo → Łańcuchy tabela dóbr **bez kontraktu**: cena w PLN za jednostkę umowną = cena startowa × indeks ceny wewnętrznej (`v.P`), zmiana w kwartale i w roku słowem i liczbą.
 - **S1 Turystyka:** dobro `tourism` (klasa Z; wyjazdy zagraniczne i hotele premium L, jak herbata z klasą według kraju): wsad paliwa (przez transport), żywność, prąd; popyt obywateli z klas (część L mocniej spada w recesji) i z miast (atrakcyjność, zanieczyszczenie obniża popyt, Kurort podnosi). REIT `hospitality` dostaje czynsz z tego popytu.
 - **S2 Usługi cyfrowe:** dobro `digital` (Z; producenci Media, Gaming, Technologia/SI, Telekomunikacja): popyt obywateli (rozrywka, informacja; łącza z 0.19.2b podnoszą popyt miasta) i firm (2–4% kosztów sektorów usługowych i finansowych). Bez zapasu i frachtu, import tylko cyfrowy.
 - **S3 Wybór pracodawcy:** atrakcyjność spółki jako pracodawcy = 0,5 × płaca (`payMult` względem sektora) + 0,3 × komfort pracy (0.19.2d BD1) + 0,2 × opinia i filar S w ESG, liczona względem średniej (średnia zero). Wyższa niż średnia: niższa rotacja i premia płacowa potrzebna do pozyskania specjalistów (do −10% `payMult`), niższa: wyższa rotacja i braki (do +10%). Afery biurowe obniżają ją na 4 kw.
 - Zasada grafu: odchylenie o średniej zero, `b = 1` na starcie.
 
-## Części 0.19.3c
+## Części 0.19.3b
 
 | Część | Zakres | Test i bramka |
 |---|---|---|
-| **S0** | Baza po 0.19.3b; sonda marż Turystyki, Mediów, Gamingu, Technologii, rotacji i płac | raport `raporty/diagnoza_uslugi_0.19.3c.md` |
+| **S0** | Baza po 0.19.3a; sonda marż Turystyki, Mediów, Gamingu, Technologii, rotacji, płac i podaży surowców wtórnych | raport `raporty/diagnoza_uslugi_0.19.3b.md` |
+| **R1** | Recykling | testy: wymaga oddziału w mieście; zanieczyszczenie miasta ≥ 0; masa grafu zachowana (`checkChainMass`) |
+| **R2** | Ceny spot | test DOM: każde dobro bez kontraktu ma cenę w PLN |
 | **S1** | Turystyka, REIT hotele | marże Turystyki ±1 pp; w recesji spadek popytu L ≥ 2 × Z; CAGR REIT `hospitality` ±1 pp od S0 |
 | **S2** | Usługi cyfrowe | marże Mediów, Gamingu, Technologii ±1 pp; łącza podnoszą popyt miasta |
 | **S3** | Wybór pracodawcy | średnia zmiana kosztu pracy 0 ± 0,2 pp; spółka z wysokim komfortem ma rotację niższą od średniej |
-| **SK** | UI (makiety 68–69), Akademia, kontrola `raporty/kontrola_0.19.3c.md` | GIG 20 lat 10–13% i ±0,3 pp; marże 0 ± 0,3 pp; wzrost kroku ≤ 20 ms; zapis v36 |
+| **SK** | UI (makiety 67–69), Akademia, kontrola `raporty/kontrola_0.19.3b.md`, wiersz w mapie | GIG 20 lat 10–13% i ±0,3 pp; marże 0 ± 0,3 pp; wzrost kroku ≤ 20 ms; zapis v35 |
 
 ---
 
@@ -121,28 +106,25 @@ Kolejność a → b → c: ścieżki z b korzystają z wyboru według zwrotu, sk
 | J1 | Koszty projektów jako udział przychodu z widełkami | PR3; absolutne koszty tracą sens w długiej grze |
 | J2 | Grant ESG 25% kosztu, pula 10% budżetu UEiE, tylko po podniesieniu oceny | motywacja bez darmowych punktów; bot reaguje przez istniejący wybór „zysk / koszt” |
 | J3 | Bezpieczniki liczone od wygładzonej wartości tygodniowej, po pomiarze | pomiar ma wskazać przyczynę 8–9 zdarzeń |
-| J4 | Ryzyko złoża zmienia awarie i wydajność, nie istnienie złoża | złoża się nie wyczerpują (dopisek użytkownika) |
-| J5 | Koncern paliwowy oddaje partnerowi połowę oszczędności jako opłatę dla siebie | obie strony mają powód; średnia marż zero |
 | J6 | Atrakcyjność pracodawcy liczona względem średniej | koszt pracy w kraju się nie przesuwa |
 | J7 | Ceny spot w PLN z indeksu `v.P` | bez nowego modelu cen |
+| J8 | Po przeniesieniach (Q2–Q4) recykling i ceny spot łączą się z Turystyką, usługami cyfrowymi i wyborem pracodawcy w **0.19.3b**; dawnej 0.19.3c nie ma, zapis a v34, b v35 | dwie małe części nie uzasadniają osobnej kontroli |
 
 ## Ryzyka
 
-- **GIG:** projekty według zwrotu (PR2), granty ESG i koncerny podnoszą zyski; każda część z serią i bramką ±0,3 pp.
-- **Graf:** popyt inwestycyjny, nowe kopalnie, recykling i dwa nowe dobra zmieniają bilans; kalibracja `b = 1` i `checkChainMass` po każdej części.
-- **Czas kroku:** ścieżki etapowe to kilka pól na spółkę; atrakcyjność pracodawcy liczona raz na kwartał.
-- **Zakres:** 0.19.3b dotyka tych samych branż co 0.19.5c (Sektory 2), stąd P2.
+- **GIG:** projekty według zwrotu (PR2) i granty ESG podnoszą zyski; każda część z serią i bramką ±0,3 pp.
+- **Graf:** popyt inwestycyjny, recykling i dwa nowe dobra zmieniają bilans; kalibracja `b = 1` i `checkChainMass` po każdej części.
+- **Czas kroku:** atrakcyjność pracodawcy i recykling liczone raz na kwartał.
 
 ## Zlecenie dla designu (numery od 64)
 
 | Makieta | Wersja / część | Co pokazuje |
 |---|---|---|
 | **64 Katalog i karta projektu spółki** | a / PR1, PR2, PR7 | katalog w Zarządzaniu (koszt jako udział przychodu, zwrot w latach, wsad z grafu), karta projektu w toku i po odbiorze |
-| **65 Ścieżka górnicza** | b / B1 | etapy z czasem i kosztem, ryzyko złoża 1–5 słowem i liczbą po odwiertach, koncesje kraju na surowiec („2 z 3”), oferta sprzedaży koncesji |
-| **66 Fabryka, moduły i koncern paliwowy** | b / B2, B3 | wariant zakładu, sloty modułów, transport (zajezdnia, magazyn, centrum), umowy koncernu paliwowego z partnerami |
-| **67 Recykling i ceny spot** | b / B4, B5 | recykling w karcie miasta (52, zanieczyszczenie), tabela cen spot w Łańcuchach |
-| **68 Turystyka i usługi cyfrowe** | c / S1, S2 | nowe dobra w Łańcuchach, popyt miasta, REIT hotele |
-| **69 Pracodawca** | c / S3 | w karcie spółki atrakcyjność jako pracodawca (płaca, komfort, opinia), rotacja |
+| ~~65, 66~~ | — | ścieżka górnicza i fabryki przechodzą do 0.19.5c (Q2), numery zostają dla jej makiet; koncern paliwowy w 0.20.3 (Q4) |
+| **67 Recykling i ceny spot** | b / R1, R2 | recykling w karcie miasta (52, zanieczyszczenie), tabela cen spot w Łańcuchach |
+| **68 Turystyka i usługi cyfrowe** | b / S1, S2 | nowe dobra w Łańcuchach, popyt miasta, REIT hotele |
+| **69 Pracodawca** | b / S3 | w karcie spółki atrakcyjność jako pracodawca (płaca, komfort, opinia), rotacja |
 | **70 Granty ESG** | a / E1 | w UEiE pula grantów i przyznane granty; w karcie spółki grant przy projekcie ESG |
 
 ## Polecenie dla chatu kodu
@@ -155,11 +137,6 @@ Kolejność a → b → c: ścieżki z b korzystają z wyboru według zwrotu, sk
 >
 > Weryfikacja: po każdej części `tests/tests.html` (0 błędów, nowe testy z kolumny „Test i bramka”). Po PR2, PR3, PR4, E1, T1 i T2 seria 24 × 6,5 roku w `tests/przebiegi.html`, na końcu także 10 × 20 lat. Bazę PR0 i nową wersję mierzysz po kolei, w tych samych warunkach. Kontrola prosta: sprawdzasz tylko nowe rzeczy. Raport `plany/raporty/kontrola_0.19.3a.md`, wiersz w `plany/plan_0.13-0.16_mapa.md`. W raporcie końcowym: gałąź, hash, odchylenia.
 
-Dla 0.19.3b: gałąź `claude/impl-0193b-sciezki` od `zmiany-AI` po scaleniu 0.19.3a, kolejność B0 → B5 → BK, zapis v35, makiety 65–67, decyzje J4, J5, J7. Dla 0.19.3c: gałąź `claude/impl-0193c-uslugi` po scaleniu 0.19.3b, S0 → S3 → SK, zapis v36, makiety 68–69, decyzja J6.
+Dla 0.19.3b: gałąź `claude/impl-0193b-uslugi` od `zmiany-AI` po scaleniu 0.19.3a, kolejność S0 → R1 → R2 → S1 → S2 → S3 → SK, zapis v35, makiety 67–69, decyzje J6–J8. Polecenie dla 0.19.3a bez zmian.
 
-## Pytania do dyrygenta (duże decyzje)
-
-1. **P1 Podział:** (a) trzy wersje a / b / c jak wyżej (rekomendacja); (b) dwie: a = projekty spółek, b = ścieżki z usługami i ludźmi; (c) jedna wersja 0.19.3.
-2. **P2 Ścieżki branżowe a Sektory 2:** (a) ścieżki w 0.19.3b na dzisiejszych kluczach sektorów, a 0.19.5c tylko przenosi je w drzewie (rekomendacja); (b) ścieżki przenieść do 0.19.5c razem z nowym drzewem.
-3. **P3 Koncesje przed 0.23:** (a) limit każdego surowca w kraju startowym ≥ 1, po wyczerpaniu czekanie albo zakup koncesji, ekspansja za granicę w 0.23 (rekomendacja); (b) już w 0.19.3b uproszczona koncesja w kraju obcym przez spółkę zależną (nowa mechanika).
-4. **P4 Koncern paliwowy:** (a) odmiana istniejącego statusu `concern` w 0.19.3b (rekomendacja); (b) przenieść do 0.20.3 jako typ grupy „koncern pionowy” (K16), żeby nie budować dwa razy.
+Pytania P1–P4 rozstrzygnięte (Q1–Q4).
