@@ -18,7 +18,8 @@ const CITY_BRANCH_RULES = {
     hqWeight: 1, branchWeight: 0.5,       // waga biura w skutkach tagów
     costToMargin: 0.85                    // −1% kosztów ≈ +0,85 pp marży
 };
-const CITY_PRODUCTION_SECTORS = ['Przemysł', 'Chemia', 'Motoryzacja', 'Energia', 'Żywność', 'Budowlany'];
+const CITY_PRODUCTION_SECTORS = ['Przemysł', 'Chemia', 'Energia']; // producenci dóbr kat. 1–2 (M, P)
+const CITY_CLEAN_AIR_COST = 0.02 * 0.5; // Strefa czystego powietrza: +2% kosztów produkcji, produkcja to ok. połowa kosztów spółki
 let cityEco = { q: null, tagMean: {}, rev: {} };
 
 function hasCityOffice(stock) { return !!(stock && !stock.assetType && !stock.isBankrupt && !stock.kind); }
@@ -135,6 +136,7 @@ function processBranchesQuarterly() {
         if (!hasCityOffice(s) || !s.hq) continue;
         if (s.consolid?.length) resolveConsolidations(s);
         if (s.branchOverMa && (s.branches || []).length < getBranchLimit(s)) s.branchOverMa = false;
+        if (!isPlayerControlled(s) && isAdvancedProducer(s) && !cityHasAdvancedProduction(getStockHqCity(s) || city)) relocateAdvancedHq(s); // G3: zaawansowana produkcja przenosi się do miasta z nauką ≥ 50
         if (isPlayerControlled(s) || (s.branches || []).length >= getBranchLimit(s) || (Number(s.financialHealth) || 0) < 0) continue;
         if (Math.random() >= CITY_BRANCH_RULES.botChance) continue;
         const options = getOpenCities().filter(c => canOpenBranch(s, c).ok && s.cash >= 3 * getBranchOpenCost(s, c));
@@ -142,6 +144,13 @@ function processBranchesQuarterly() {
         const best = options.map(c => ({ c, v: scoreBranchCity(s, c) })).sort((a, b) => b.v - a.v)[0];
         openBranch(s, best.c);
     }
+}
+/** Zarząd przenosi siedzibę zaawansowanego producenta do miasta z nauką ≥ 50 (koszt 2% przychodu, bez czekania 5 lat). */
+function relocateAdvancedHq(stock) {
+    const best = getOpenCities().filter(c => cityHasAdvancedProduction(c) && cityAllowsEmitter(c, stock)).sort((a, b) => getCityIndex(b, 'science') - getCityIndex(a, 'science'))[0];
+    if (!best || !(stock.cash >= getHqMoveCost(stock))) return false;
+    stock.hqSinceQ = -1e9;
+    return moveStockHq(stock, best);
 }
 function isPlayerControlled(stock) { return typeof getFundStakePct === 'function' && getFundStakePct(stock) > 0.5; }
 
@@ -231,7 +240,7 @@ function getCityPolicyMarginAdj(stock) {
     if (!stock?.hq || !(stock.sector || []).some(s => CITY_PRODUCTION_SECTORS.includes(s))) return 0;
     const R = CITY_BRANCH_RULES, list = [[stock.hq, R.hqWeight], ...(stock.branches || []).map(b => [b.c, R.branchWeight])];
     let v = 0, w = 0;
-    for (const [id, wt] of list) { const c = getCityById(id); if (!c) continue; if (hasCityPolicy(c, 'clean_air')) v -= 0.02 * R.costToMargin * wt; w += wt; }
+    for (const [id, wt] of list) { const c = getCityById(id); if (!c) continue; if (hasCityPolicy(c, 'clean_air')) v -= CITY_CLEAN_AIR_COST * R.costToMargin * wt; w += wt; }
     return w > 0 ? v / w : 0;
 }
 function getCityMarginAdj(stock) { return getCityOfficeAdj(stock, 'margin') + getCityPolicyMarginAdj(stock) + getCityOverMarginAdj(stock); }
@@ -325,7 +334,7 @@ function getCityOverMarginAdj(stock) {
 // ---------------------------------------------------------------------------------
 // G2a: zanieczyszczenie na miasto (M12) — emisje siedzib i oddziałów z pamięcią 0,9; kraj = średnia ważona mieszkańcami
 // ---------------------------------------------------------------------------------
-const CITY_POLLUTION_RULES = { memory: 0.9, scale: 20, clip: 25, pressureFrom: 60, pressureScale: 1 };
+const CITY_POLLUTION_RULES = { memory: 0.9, scale: 10, clip: 15, pressureFrom: 60, pressureScale: 1 }; // strojenie po serii G7: 20/25 → 10/15 (miasta do 100, za dużo stref czystego powietrza)
 
 /** Odchylenie zanieczyszczenia od emisji biur: udział emisji miasta do udziału mieszkańców; średnia ważona (miasta + prowincja) = 0. */
 function updateCityEmissionDev() {
