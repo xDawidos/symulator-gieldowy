@@ -239,6 +239,7 @@ function getCityGrowthAdj(stock) { return getCityOfficeAdj(stock, 'growth'); }
 function processCityEconomyQuarterly() {
     ensureStockOffices();
     updateCityCapacities();
+    updateCityEmissionDev();
     processBranchesQuarterly();
     updateCityOfficeMeans();
 }
@@ -309,4 +310,39 @@ function getCityOverMarginAdj(stock) {
     let v = 0, w = 0;
     for (const [id, wt] of list) { const c = getCityById(id); if (!c) continue; v += getCityOver(c) * 10 * CITY_CAPACITY_RULES.overWage * wt; w += wt; }
     return w > 0 && v > 0 ? -getLaborShare(stock) * v / w : 0;
+}
+
+// ---------------------------------------------------------------------------------
+// G2a: zanieczyszczenie na miasto (M12) — emisje siedzib i oddziałów z pamięcią 0,9; kraj = średnia ważona mieszkańcami
+// ---------------------------------------------------------------------------------
+const CITY_POLLUTION_RULES = { memory: 0.9, scale: 20, clip: 25, pressureFrom: 60, pressureScale: 1 };
+
+/** Odchylenie zanieczyszczenia od emisji biur: udział emisji miasta do udziału mieszkańców; średnia ważona (miasta + prowincja) = 0. */
+function updateCityEmissionDev() {
+    const R = CITY_POLLUTION_RULES, open = getOpenCities(), pop = Number(society?.population) || 0;
+    if (!open.length || !(pop > 0)) return;
+    const em = Object.fromEntries(open.map(c => [c.id, 0]));
+    let tot = 0;
+    for (const s of stocks) {
+        if (!hasCityOffice(s) || !s.hq) continue;
+        const e = (Number(typeof getStockEmissionFactor === 'function' ? getStockEmissionFactor(s) : 0) || 0) * Math.max(0, getStockRevenue(s));
+        if (!(e > 0)) continue;
+        const list = [[s.hq, CITY_BRANCH_RULES.hqWeight], ...(s.branches || []).map(b => [b.c, CITY_BRANCH_RULES.branchWeight])], w = list.reduce((t, x) => t + x[1], 0);
+        for (const [id, wt] of list) if (id in em) { em[id] += e * wt / w; tot += e * wt / w; }
+    }
+    const raw = c => tot > 0 ? clampValue(R.scale * (em[c.id] / tot / Math.max(1e-6, getCityResidents(c) / pop) - 1), -R.clip, R.clip) : 0;
+    const r = open.map(raw), mean = open.reduce((t, c, i) => t + r[i] * getCityResidents(c), 0) / pop;
+    open.forEach((c, i) => { c.emDev = +(R.memory * (Number(c.emDev) || 0) + (1 - R.memory) * (r[i] - mean)).toFixed(3); });
+    if (typeof cityStateCache === 'object') cityStateCache.key = null;
+}
+/** Dodatek do presji ekologicznej z miast ≥ 60 (ważony mieszkańcami). */
+function getCityEcoPressureExtra() {
+    const R = CITY_POLLUTION_RULES, pop = Number(society?.population) || 0;
+    if (!(pop > 0) || typeof getOpenCities !== 'function') return 0;
+    return getOpenCities().reduce((t, c) => t + Math.max(0, getCityPollution(c) - R.pressureFrom) * getCityResidents(c), 0) / pop * R.pressureScale;
+}
+/** Średnia ważona mieszkańcami (miasta + prowincja) — do testu i karty. */
+function getCitiesPollutionMean() {
+    const pop = Number(society?.population) || 1;
+    return (getOpenCities().reduce((t, c) => t + getCityPollution(c) * getCityResidents(c), 0) + getCityPollution(null) * getProvinceResidents()) / pop;
 }

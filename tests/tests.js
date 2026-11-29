@@ -19578,3 +19578,19 @@ group('0.19.2b G2 Pojemność miasta', () => {
         assert(getStockOfficeCities(s).includes(pickInvestmentCity(s)), 'miasto z biur');
     });
 });
+
+group('0.19.2b G2a Zanieczyszczenie na miasto', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 8 }, (_, i) => makeCompany('PL' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } ensureStockOffices(); cityStateCache.key = null; };
+    test('średnia ważona mieszkańcami (miasta + prowincja) = kraj ± 0,5, także po emisjach biur; start kraju 40 ± 0,5', () => {
+        fresh(); assertNear(getCitiesPollutionMean(), getCountryPollution(), 'start', 0.5); assertNear(getCountryPollution(), 40, 'kraj 40', 0.5);
+        const orig = getStockEmissionFactor; getStockEmissionFactor = s => s === stocks[0] ? 2 : 0.05; stocks[0].hq = 'ryb';
+        try { for (let i = 0; i < 30; i++) updateCityEmissionDev(); } finally { getStockEmissionFactor = orig; }
+        assert(cities.ryb.emDev > 5, 'Rybnik brudniejszy: ' + cities.ryb.emDev); assertNear(getCitiesPollutionMean(), getCountryPollution(), 'po emisjach', 0.5);
+    });
+    test('zanieczyszczone miasto obniża poziom życia u siebie, prowincja bez zmiany; presja ekologiczna rośnie od miast ≥ 60', () => {
+        fresh(); const l0 = getCityLife(cities.ryb), prov = getCityLife(null), extra0 = getCityEcoPressureExtra();
+        cities.ryb.emDev = 25; cityStateCache.key = null;
+        assert(getCityLife(cities.ryb) < l0 - 0.5, 'Rybnik ' + (getCityLife(cities.ryb) - l0)); assertNear(getCityLife(null), prov, 'prowincja', 0.3);
+        assert(getCityPollution(cities.ryb) >= 60 && getCityEcoPressureExtra() > extra0, 'presja');
+    });
+});

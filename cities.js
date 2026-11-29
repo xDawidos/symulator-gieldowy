@@ -504,10 +504,9 @@ let cityStateCache = { key: null, map: null };
 
 /** Odchylenie zanieczyszczenia miasta: tagi (M12) + polityka i zdarzenia, po odjęciu średniej ważonej (kraj bez przesunięcia). */
 function getCityPollution(c) {
-    if (!c) return getCountryPollution();
-    const own = x => (hasCityPolicy(x, 'clean_air') ? CITY_STATE_RULES.cleanAir : 0) + (Number(x.pollutionAdj) || 0) + (x.capOver > 0 ? CITY_CAPACITY_RULES.overPollution : 0); // 0.19.2b G2
+    const own = x => (hasCityPolicy(x, 'clean_air') ? CITY_STATE_RULES.cleanAir : 0) + (Number(x.pollutionAdj) || 0) + (x.capOver > 0 ? CITY_CAPACITY_RULES.overPollution : 0) + (Number(x.emDev) || 0); // 0.19.2b G2 (pojemność), G2a (emisje biur)
     const pop = Number(society?.population) || 1, mean = getOpenCities().reduce((t, x) => t + own(x) * getCityResidents(x), 0) / pop;
-    return clampValue(getCountryPollution() + getCityTagPollution(c) + own(c) - mean, 0, 100);
+    return clampValue(getCountryPollution() + getCityTagPollution(c) + (c ? own(c) : 0) - mean, 0, 100); // c = null: prowincja (średnia ważona miast i prowincji = kraj)
 }
 /** Bezpieczeństwo miasta = kraj ± polityka „Bezpieczeństwo” (policja +1 poziom) ± szczebel. */
 function getCitySecurity(c) {

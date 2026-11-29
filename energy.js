@@ -473,7 +473,7 @@ function getEcoPressure(e = society?.energy) {
     if (!Number.isFinite(e.pressure)) e.pressure = getEcoPressureTarget(e);
     return e.pressure;
 }
-function getEcoPressureTarget(e) { return clampValue(((Number(e.pollution) || 0) - ECO_PRESSURE_RULES.from) * ECO_PRESSURE_RULES.scale, 0, 100); }
+function getEcoPressureTarget(e) { return clampValue(((Number(e.pollution) || 0) - ECO_PRESSURE_RULES.from) * ECO_PRESSURE_RULES.scale + (typeof getCityEcoPressureExtra === 'function' && e === society?.energy ? getCityEcoPressureExtra() : 0), 0, 100); } // 0.19.2b G2a: dodatek z miast ≥ 60
 function bumpEcoPressure(e, id) { const b = ECO_PRESSURE_RULES.bumps[id]; if (b && e) e.pressure = clampValue(getEcoPressure(e) + b, 0, 100); }
 /** Co kwartał (po zanieczyszczeniu i zdarzeniach): presja dąży do celu, przy wysokiej możliwy strajk ekologiczny. */
 function processEcoPressure(e) {
