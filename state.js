@@ -1163,7 +1163,7 @@ function renderProjectBondForm(project) {
     if (!playerFund) return '';
     const own = getProjectBonds().filter(b => b.projectId === project.id).reduce((sum, b) => sum + b.principal, 0);
     const room = Math.max(0, Math.min(project.cost * PROJECT_BOND_MAX_SHARE - getProjectBondTotal(project), getFundAssets() * PROJECT_BOND_FUND_LIMIT - getFundProjectBondsValue()));
-    return `<p class="text-xs text-muted">📜 Obligacje projektowe: ${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}% rocznie od konsorcjum, +${formatNumberPl((PROJECT_BOND_PREMIUM * 100), 0)}% przy ukończeniu, upadek w budowie = odzysk 50%.${own ? ` Twoje: ${formatZl(own, 0)}.` : ''}</p>
+    return `<p class="text-xs text-muted">${typeof uiIcon === 'function' ? uiIcon('raport', 12) : ''} Obligacje projektowe: ${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}% rocznie od konsorcjum, +${formatNumberPl((PROJECT_BOND_PREMIUM * 100), 0)}% przy ukończeniu, upadek w budowie = odzysk 50%.${own ? ` Twoje: ${formatZl(own, 0)}.` : ''}</p>
         ${room >= 100 ? `<div class="bank-card-form"><input type="text" inputmode="numeric" id="bond-amt-${project.id}" value="${Math.floor(room)}" aria-label="Kwota obligacji">
         <button class="btn-secondary" onclick="buyProjectBond('${project.id}', parseFloat(document.getElementById('bond-amt-${project.id}').value)); renderCitySpecialProjects();">Kup obligacje (fundusz)</button></div>` : ''}`;
 }
