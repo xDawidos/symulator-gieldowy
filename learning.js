@@ -2279,5 +2279,25 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Jaki jest limit wsparcia?', a: ['1% aktywów funduszu łącznie', '1% na każde miasto', 'bez limitu'], c: 0 },
             { q: 'Kiedy są wybory samorządowe?', a: ['w połowie kadencji Sejmu', 'razem z wyborami do Sejmu', 'co roku'], c: 0 }
         ]
+    },
+    siedziby: { // 0.19.2b
+        title: 'Siedziby i oddziały', get icon() { return academyIcon('miasto'); },
+        text: 'Każda spółka krajowa ma siedzibę w jednym z miast i może otwierać oddziały: na Giełdzie Śmieciowej i Brązowej 1, na Srebrnej i Złotej 3, na Platynowej i elitarnych 6, najwyżej jeden w mieście. Oddział kosztuje 3–5% rocznego przychodu, ma utrzymanie co kwartał i dokłada 3–6% przychodu oraz specjalizację miasta. Biura zajmują pojemność miasta; miasto ponad pojemność ma wyższe płace, podatek i zanieczyszczenie. Po fuzji dwa biura w tym samym mieście przechodzą konsolidację.',
+        example: () => { const s = typeof stocks === 'object' ? stocks.find(x => x.branches?.length) : null; return s ? `${s.name}: siedziba ${getStockHqCity(s)?.name}, oddziały ${s.branches.length} z ${getBranchLimit(s)}.` : ''; },
+        quiz: [
+            { q: 'Ile oddziałów może mieć spółka z Giełdy Złotej?', a: ['3', '1', '6'], c: 0 },
+            { q: 'Co dzieje się z oddziałami po spadku na niższą giełdę?', a: ['zostają, ale nowych nie można otworzyć', 'są zamykane', 'stają się siedzibami'], c: 0 },
+            { q: 'Do którego miasta płynie podatek miejski spółki?', a: ['do miasta siedziby', 'zawsze do Stolicy', 'do skarbu państwa'], c: 0 }
+        ]
+    },
+    gospodarkaMiasta: { // 0.19.2b
+        title: 'Gospodarka miasta', get icon() { return academyIcon('koszyk'); },
+        text: 'Karta miasta ma zakładkę Gospodarka: pojemność w punktach infrastruktury, usługi lokalne (bezpieczeństwo, komunalne, opieka), naukę i zdrowie, handel i prąd. Dobra codzienne sprzedają się w dużej części przez galerie i sieci; gdy miastu brakuje powierzchni handlowej, popyt na te dobra spada i rosną szanse przetargu na galerię. Zaawansowana produkcja (półprzewodniki, leki, sprzęt medyczny) działa tylko w miastach z indeksem nauki co najmniej 50.',
+        example: () => typeof getCityRetailCoverage === 'function' && city.id ? `${city.name}: powierzchnia handlowa ${Math.round(getCityRetailCoverage(city) * 100)}%, indeks nauki ${Math.round(getCityIndex(city, 'science'))}.` : '',
+        quiz: [
+            { q: 'Co się dzieje przy braku powierzchni handlowej?', a: ['spada popyt na dobra codzienne w mieście', 'spółki płacą karę', 'nic'], c: 0 },
+            { q: 'Gdzie działa zaawansowana produkcja?', a: ['w miastach z nauką ≥ 50', 'tylko w Stolicy', 'wszędzie'], c: 0 },
+            { q: 'Co zajmuje punkty pojemności miasta?', a: ['siedziby, oddziały, zakłady, magazyny, galerie, szpitale, osiedla', 'tylko mieszkańcy', 'tylko galerie'], c: 0 }
+        ]
     }
 });
