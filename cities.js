@@ -537,7 +537,8 @@ function getCityLifeTable() {
         health: -0.2 * (getCityPollution(c) - P),
         safety: 0.8 * (getCitySecurity(c) - S),
         education: (c.tags || []).includes('uni') ? CITY_STATE_RULES.uniEdu : 0,
-        information: 0.1 * (getCityInfra(c) - infraMean)
+        information: 0.1 * (getCityInfra(c) - infraMean) + (typeof getCityBroadbandLife === 'function' ? getCityBroadbandLife(c) : 0), // 0.19.2b G7: łącza
+        ...(typeof getCityCoverageMean === 'function' ? { consumption: 20 * wage * (R.tierWage[c.tier] + (c.tags || []).reduce((t, x) => t + (R.tagWage[x] || 0), 0)) + 0.1 * getCityCoverageMean(c) } : {}) // 0.19.2b G3: usługi lokalne (średnia zero przez D)
     });
     const devs = Object.fromEntries(open.map(c => [c.id, dev(c)])), D = {};
     for (const k of LIFE_FACTOR_IDS) D[k] = open.reduce((t, c) => t + devs[c.id][k] * getCityResidents(c), 0) / pop;

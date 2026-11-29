@@ -19613,3 +19613,22 @@ group('0.19.2b W1 Klasy na miasto', () => {
         assertEq(el.querySelectorAll('.cq-cls li').length, 6); assert(/Mieszkańcy/.test(el.textContent) && el.querySelector('.cq-cls .meter b'), 'kraj');
     });
 });
+
+group('0.19.2b G3 Usługi lokalne i zaawansowana produkcja', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 6 }, (_, i) => makeCompany('AD' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } initCityUniversities(); ensureStockOffices(); cityStateCache.key = null; cityEco.advQ = null; };
+    test('pokrycie usług lokalnych 0–100% w każdym otwartym mieście; komunalne ze spółek miejskich albo z budżetu miasta', () => {
+        fresh(); for (const c of getOpenCities()) { const v = getCityCoverage(c); for (const k of ['security', 'municipal', 'care']) assert(v[k] >= 0 && v[k] <= 100, c.id + k); }
+        assertEq(getCityCoverage(city).municipalSrc, 'companies'); assertEq(getCityCoverage(cities.ryb).municipalSrc, 'budget');
+    });
+    test('na start 3 miasta z uczelnią; średnia ważona indeksów nauki i zdrowia miast i prowincji = kraj ± 0,5', () => {
+        fresh(); assertEq(getAllCities().filter(c => c.uni).length, 3); society.science = { index: 55 }; society.health = { index: 60 };
+        for (const k of ['science', 'health']) assertNear((getOpenCities().reduce((t, c) => t + getCityIndex(c, k) * getCityResidents(c), 0) + getCityIndex(null, k) * getProvinceResidents()) / society.population, society[k].index, k, 0.5);
+    });
+    test('spółka zaawansowanej produkcji z siedzibą w mieście z nauką < 50 nie wnosi zdolności do grafu; nowa siedziba tylko w mieście z nauką ≥ 50', () => {
+        fresh(); society.science = { index: 50 }; const s = stocks[0]; s.sector = ['Technologia']; s.segments = [{ sector: 'Technologia', subsector: 'Półprzewodniki', share: 1 }];
+        assert(isAdvancedProducer(s), 'producent'); const bad = getOpenCities().find(c => !cityHasAdvancedProduction(c)); assert(bad, 'miasto z nauką < 50');
+        s.hq = bad.id; cityEco.advQ = null; assertNear(getCityAdvancedShocks()[`Technologia/Półprzewodniki|${getStartCountry()}`], 0, 'bez zdolności', 1e-9);
+        assert(getChainShocks()[`Technologia/Półprzewodniki|${getStartCountry()}`] === 0, 'szok w grafie');
+        for (let i = 0; i < 10; i++) { s.hq = null; assignStockHq(s); assert(cityHasAdvancedProduction(getCityById(s.hq)), 'siedziba'); }
+    });
+});

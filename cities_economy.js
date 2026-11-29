@@ -53,6 +53,7 @@ function assignStockHq(stock) {
     const open = getOpenCities().filter(c => cityAllowsEmitter(c, stock));
     if (!open.length) return null;
     let pool = open;
+    if (typeof isAdvancedProducer === 'function' && isAdvancedProducer(stock) && open.some(cityHasAdvancedProduction)) pool = open.filter(cityHasAdvancedProduction); // G3: zaawansowana produkcja w miastach z nauką ≥ 50
     if (stock.isMunicipal) pool = [open.find(c => c !== city && String(stock.name).includes(c.name)) || city]; // H7: spółki miejskie w Stolicy, „EkoGdańsk” w Gdańsku
     else if (stock.isSubsidiaryOf) pool = open.filter(c => c.tier === 2).length ? open.filter(c => c.tier === 2) : open;
     stock.hq = pickWeighted(pool, c => getHqWeight(stock, c)).id;
@@ -237,6 +238,8 @@ function getCityGrowthAdj(stock) { return getCityOfficeAdj(stock, 'growth'); }
 
 /** Co kwartał (z processCityQuarterly): siedziby nowych spółek, oddziały, średnie skutków. */
 function processCityEconomyQuarterly() {
+    if (!getAllCities().some(c => 'uni' in c)) initCityUniversities();
+    updateCityUniversities();
     ensureStockOffices();
     updateCityCapacities();
     updateCityEmissionDev();
@@ -393,3 +396,64 @@ function updateCityClasses() {
         if (Math.abs(m) > 0.05) for (const c of open) c.classesAdj[i] -= m;
     }
 }
+
+// ---------------------------------------------------------------------------------
+// G3: kategorie dóbr na mapie — usługi lokalne (kat. 0), indeks nauki miasta i wymóg nauki ≥ 50 dla zaawansowanej produkcji (zdolność ogniwa w grafie)
+// G6: indeksy zdrowia i nauki na miasto (średnia ważona = kraj), uczelnie
+// ---------------------------------------------------------------------------------
+const CITY_INDEX_RULES = { uniScience: 14, tierScience: [0, 6, 1, -4], tierHealth: [0, 6, 2, -3], hospitalHealth: 4, scienceMin: 50 };
+const CITY_ADVANCED_UNITS = ['Technologia/Półprzewodniki', 'Chemia/Farmacja', 'Medycyna/Biotechnologia', 'Medycyna/Sprzęt medyczny']; // „zaawansowana produkcja kat. 4”: technologia, farmacja
+const CITY_START_UNI = { PL: ['waw', 'krk', 'gda'], later: { PL: ['wro', 'lod', 'gli'] } }; // M9: uczelnie na start i po otwarciu
+
+/** Uczelnie (M9): na start Stolica i dwa największe miasta akademickie; Wrocław, Łódź, Gliwice (i odpowiedniki) wnoszą swoją po otwarciu. Najwyżej 1 na miasto. */
+function initCityUniversities() {
+    const cc = getStartCountry(), list = CITY_START_UNI[cc] || getAllCities().filter(c => c.open && (c.tags || []).includes('uni')).sort((a, b) => b.share - a.share).slice(0, 3).map(c => c.id);
+    for (const c of getAllCities()) c.uni = list.includes(c.id);
+}
+function updateCityUniversities() {
+    const cc = getStartCountry(), later = CITY_START_UNI.later[cc] || null;
+    for (const c of getOpenCities()) if (!c.uni && (later ? later.includes(c.id) : (c.tags || []).includes('uni') && c.tier <= 2) && c.openedQ > 0) c.uni = true;
+}
+function getCityIndexDev(c, kind) {
+    const R = CITY_INDEX_RULES;
+    if (kind === 'science') return (c.uni ? R.uniScience : 0) + R.tierScience[c.tier] + ((c.tags || []).includes('uni') ? 3 : 0);
+    return R.tierHealth[c.tier] + R.hospitalHealth * (Number(c.hospitals) || 0);
+}
+/** Indeks nauki albo zdrowia miasta (c = null: prowincja): kraj + odchylenie, średnia ważona mieszkańcami = kraj. */
+function getCityIndex(c, kind) {
+    const base = Number(society?.[kind]?.index) || 50, pop = Number(society?.population) || 1;
+    const mean = getOpenCities().reduce((t, x) => t + getCityIndexDev(x, kind) * getCityResidents(x), 0) / pop;
+    return clampValue(base + (c ? getCityIndexDev(c, kind) : 0) - mean, 0, 100);
+}
+function cityHasAdvancedProduction(c) { return getCityIndex(c, 'science') >= CITY_INDEX_RULES.scienceMin; }
+function isAdvancedProducer(stock) { return getStockSegments(stock).some(seg => CITY_ADVANCED_UNITS.includes(getChainUnitKey(seg.sector, seg.subsector))); }
+
+/** Zdolność ogniw zaawansowanej produkcji z miast z nauką < 50 nie wchodzi do grafu: mnożnik = udział przychodu z siedzib w miastach z nauką ≥ 50. */
+function getCityAdvancedShocks() {
+    if (cityEco.advQ === macro.quarter && cityEco.adv) return cityEco.adv;
+    const home = getStartCountry(), acc = {};
+    for (const s of stocks) {
+        if (!hasCityOffice(s) || !s.hq) continue;
+        const ok = cityHasAdvancedProduction(getCityById(s.hq) || city), rev = getStockRevenue(s);
+        for (const seg of getStockSegments(s)) { const k = getChainUnitKey(seg.sector, seg.subsector); if (!CITY_ADVANCED_UNITS.includes(k)) continue; const a = acc[k] || (acc[k] = [0, 0]); a[0] += rev * seg.share * (ok ? 1 : 0); a[1] += rev * seg.share; }
+    }
+    cityEco.advQ = macro.quarter;
+    return (cityEco.adv = Object.fromEntries(Object.entries(acc).filter(([, a]) => a[1] > 0 && a[0] < a[1]).map(([k, a]) => [`${k}|${home}`, a[0] / a[1]])));
+}
+
+/** Usługi lokalne (kat. 0): pokrycie potrzeb miasta 0–100% — bezpieczeństwo (policja), komunalne (spółki miejskie albo budżet miasta), opieka (szpitale). */
+function getCityCoverage(c) {
+    const mun = getCityMunicipalCount(c), budgetOk = (Number(c.budget) || 0) > 0 ? 8 : -10;
+    return {
+        security: Math.round(clampValue(getCitySecurity(c) + 30, 0, 100)),
+        municipal: Math.round(clampValue(55 + Math.min(3, mun) * 10 + 0.4 * (getCityInfra(c) - 50) + budgetOk, 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget',
+        care: Math.round(clampValue(getCityIndex(c, 'health') + 20, 0, 100))
+    };
+}
+/** Spółki miejskie w mieście (H7): niewprowadzone na giełdę należą do Stolicy (EkoGdańsk do Gdańska), notowane według siedziby. */
+function getCityMunicipalCount(c) {
+    const listed = stocks.filter(s => s.isMunicipal && !s.isBankrupt && s.hq === c.id).length;
+    const own = (typeof municipalCompanies === 'object' ? municipalCompanies : []).filter(m => (m.cityId || getCapitalId()) === c.id).length;
+    return listed + own;
+}
+function getCityCoverageMean(c) { const v = getCityCoverage(c); return (v.security + v.municipal + v.care) / 3; }

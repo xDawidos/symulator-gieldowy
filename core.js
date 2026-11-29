@@ -6582,6 +6582,7 @@ function getChainShocks() {
         if (ev.id === 'strike') mul(`Przemysł/Wydobycie|${home}`, 0.85);
         if (ev.id === 'embargo') { mul('Energia/Rafinerie|*', 0.9); mul('import|*', 0.8); }
     }
+    if (typeof getCityAdvancedShocks === 'function' && typeof getOpenCities === 'function') for (const [k, m] of Object.entries(getCityAdvancedShocks())) mul(k, m); // 0.19.2b G3: zaawansowana produkcja z miast z nauką < 50 poza grafem
     return Object.keys(out).length ? out : null;
 }
 function processChainsQuarterly() {
