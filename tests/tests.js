@@ -19737,3 +19737,14 @@ group('0.19.2b G8 Zapis v31', () => {
         const s0 = snap.stocks.find(x => x.symbol === stocks[0].symbol); assert(s0.hq && s0.branches[0].c === 'krk', 'siedziba i oddział'); assertEq(snap.cities.krk.broadband, 61); assertEq(snap.cities.krk.retail.area, 0.05);
     });
 });
+
+group('0.19.2b W2 Skutki polityk działają albo są ukryte', () => {
+    test('druga polityka działa jak pierwsza (Infrastruktura); Spółki miejskie w Gdańsku zasilają tylko „EkoGdańsk” z budżetu miasta; miasto bez spółek miejskich nie pokazuje skutku', () => {
+        resetWorld([makeCompany('WA1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
+        const c = cities.ryb; setCityPolicies(c, ['housing', 'infrastructure']); const i0 = c.infrastructureLevel; runMayorPolicy(c); assertNear(c.infrastructureLevel - i0, 0.05, 'infrastruktura jako druga', 1e-9);
+        municipalCompanies = [{ name: "Sortownia Odpadów 'EkoGdańsk'", budget: 0 }, { name: 'Wodociągi Miejskie', budget: 0 }]; const g = cities.gda; g.budget = 1e6; setCityPolicies(g, ['housing', 'municipal']); runMayorPolicy(g);
+        assertEq(municipalCompanies[0].budget, 10000); assertEq(municipalCompanies[1].budget, 0, 'Stolicy bez zmian'); assertEq(g.budget, 1e6 - 10000, 'z budżetu Gdańska');
+        setCityPolicies(c, ['municipal', 'housing']); const el = document.createElement('div'); renderCityCard(el, c); assert(/—/.test(el.querySelector('.po li').textContent), 'bez skutku');
+        assert(!/turystyka \+/.test(CITY_POLICY_META.tourism.effect), 'turystyka ukryta');
+    });
+});

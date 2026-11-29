@@ -466,9 +466,10 @@ function getCityCoverage(c) {
     };
 }
 /** Spółki miejskie w mieście (H7): niewprowadzone na giełdę należą do Stolicy (EkoGdańsk do Gdańska), notowane według siedziby. */
+function getMunicipalCityId(m) { const c = getOpenCities().find(x => x !== city && String(m?.name || '').includes(x.name)); return c ? c.id : getCapitalId(); }
 function getCityMunicipalCount(c) {
     const listed = stocks.filter(s => s.isMunicipal && !s.isBankrupt && s.hq === c.id).length;
-    const own = (typeof municipalCompanies === 'object' ? municipalCompanies : []).filter(m => (m.cityId || getCapitalId()) === c.id).length;
+    const own = (typeof municipalCompanies === 'object' ? municipalCompanies : []).filter(m => getMunicipalCityId(m) === c.id).length;
     return listed + own;
 }
 function getCityCoverageMean(c) { const v = getCityCoverage(c); return (v.security + v.municipal + v.care) / 3; }

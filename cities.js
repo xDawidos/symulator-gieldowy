@@ -249,7 +249,7 @@ const CITY_POLICY_META = {
     housing:        { icon: 'blok', effect: 'atrakcyjność +3', parties: ['people', 'state'] },
     investors:      { icon: 'magnes', effect: 'oddziały −30% kosztu', parties: ['market', 'tech'] },
     security:       { icon: 'odznaka', effect: 'policja +1 · budżet −5%', parties: ['state', 'people'] },
-    tourism:        { icon: 'slonce', effect: 'festyn · turystyka +', parties: ['people', 'green'] }
+    tourism:        { icon: 'slonce', effect: 'festyn', parties: ['people', 'green'] } // 0.19.2b W2: „turystyka +” od 0.19.3 (popyt Turystyki), do tego czasu ukryte
 };
 const LOCAL_ELECTION_RULES = { afterSejmQ: 8, maxCandidates: 3, fundLimit: 0.01, favorBid: 1.05, favorQ: 16, sejmBonus: 1, incumbent: 5 };
 let localElection = { nextQ: null, campaign: null, last: null, bonus: null };

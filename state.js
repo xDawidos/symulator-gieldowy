@@ -151,11 +151,12 @@ function runMayorPolicy(c = city) {
     const policy = c.mayor.policy;
     c.mayor.taxModifier = MAYOR_POLICIES[policy].taxModifier;
 
-    if (policy === 'infrastructure') {
+    if (hasCityPolicy(c, 'infrastructure')) { // 0.19.2b W2: także jako druga polityka
         c.infrastructureLevel += 0.05;
         if (c === city) commissionCityTender();
         else if (cityOtherTendersLeft > 0 && commissionCityTender(c)) cityOtherTendersLeft--;
-    } else if (policy === 'business') {
+    }
+    if (hasCityPolicy(c, 'business')) {
         // Program wsparcia lokalnego biznesu: kilka spółek dostaje dotację i lepszy sentyment.
         const candidates = stocks.filter(s => !s.assetType && !s.isBankrupt && !s.isStateOwned);
         for (let i = 0; i < 3 && candidates.length; i++) {
@@ -173,9 +174,10 @@ function runMayorPolicy(c = city) {
     }
     if (hasCityPolicy(c, 'security')) c.budget -= Math.max(0, c.budget) * 0.05; // 0.19.2a C4: policja miejska
     if (hasCityPolicy(c, 'tourism') && c.budget > 0) { const cost = c.budget * 0.02; c.budget -= cost; c.festivalQ = macro.quarter; } // festyn w mieście
-    if (policy === 'municipal' && c === city) { // spółki miejskie należą do Stolicy (H7)
-        municipalCompanies.forEach(company => { const add = Math.min(10000, Math.max(0, c.budget)); c.budget -= add; company.budget += add; }); // 0.19.2b: z budżetu miasta (drugą stroną jest miasto)
-        if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
+    if (hasCityPolicy(c, 'municipal')) { // spółki miejskie swojego miasta (H7: Stolica, „EkoGdańsk” w Gdańsku); 0.19.2b W2: także jako druga polityka
+        const own = municipalCompanies.filter(company => (typeof getMunicipalCityId === 'function' ? getMunicipalCityId(company) : getCapitalId()) === (c.id || getCapitalId()));
+        own.forEach(company => { const add = Math.min(10000, Math.max(0, c.budget)); c.budget -= add; company.budget += add; }); // 0.19.2b: z budżetu miasta (drugą stroną jest miasto)
+        if (own.length && c === city && typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
     }
 }
 
