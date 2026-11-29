@@ -44,7 +44,7 @@ Serie bez interfejsu szły po 6 naraz, więc ich ms/kw. nie służy do bramki cz
 | GIG 20 lat wobec G0 | ±0,3 pp | −0,44 pp (SE 0,68) | **poza co do średniej, w szumie** (0,6 SE) |
 | GIG 6,5 roku wobec G0 | ±0,3 pp | +0,83 pp (SE 1,09) | poza co do średniej, w szumie |
 | Marże 6,5 roku | 0 ± 0,3 pp | −0,21 pp (SE 0,28), 17 sektorów | OK |
-| Marże 20 lat | 0 ± 0,3 pp | **−1,38 pp (SE 0,63)**, 8 sektorów (Chemia −3,8, Energia −3,5) | **poza, 2,2 SE**. Seria pośrednia g8a (przed W2 i najmem MZ 30%) dała +0,57 (SE 0,79); różnica obu serii to 1,9 SE. `earningsIndexCagr` −1,76 pp (SE 0,80). Do decyzji: patrz niżej |
+| Marże 20 lat | 0 ± 0,3 pp | **−1,38 pp (SE 0,63)** w 10 grach; z serią dodatkową 30 gier **−1,34 pp (SE 0,34)** | **poza** (4 SE); przyczyna nieustalona — diagnoza niżej |
 | Marże Technologii i Farmacji (G3) | ±1 pp | 6,5 roku: Technologia +0,32, Medycyna −1,09, Chemia +0,90 (SE ok. 1,1); 20 lat SE > 2 pp | w szumie |
 | Oddziały (G1) | 20–40% spółek z ≥ 1 oddziałem po 20 latach | 33,6% (27,9–41,0) | OK |
 | Pojemność (G2) | ≤ 3 miasta ponad pojemność w 80% kwartałów; start 60–80% | 100% kwartałów (maks. 2 miasta), start 70% | OK |
@@ -61,10 +61,35 @@ Serie bez interfejsu szły po 6 naraz, więc ich ms/kw. nie służy do bramki cz
 | Komunikaty | ≤ 3 maile polityczne na kwartał | maks. 3 | OK |
 | Błędy | 0 w 34 grach | 0 błędów JS, 0 naruszeń niezmienników, 0 ujemnej gotówki | OK |
 
-### Do decyzji dyrygenta
+### Do decyzji dyrygenta (decyzje z 2026-11-29 i diagnoza marż 20 lat)
 
-1. **REIT zdrowia ≥ 4%.** Najem szpitali płynie z puli placówek publicznych Ministerstwa Zdrowia (bez nowego wydatku skarbu). Pula to ok. 2–9 mln PLN na kwartał, a portfel HOR ma 1,9–2,8 mld PLN; nawet 30% puli daje 0,2–0,7% portfela rocznie, a do +3 pp potrzeba ok. 15 mln PLN na kwartał. W 6,5 roku zysk +1,4 pp (SE 1,7), w 20 latach brak. Cel wymaga albo większego budżetu MZ (nowy wydatek skarbu — zakaz z polecenia), albo czynszu z niczego (jak dzisiejszy model najmu REIT), albo mniejszego portfela HOR. Nie stroiłem dalej.
-2. **Marże 20 lat −1,38 pp.** 6,5 roku w normie; 20 lat poza o 2,2 SE, ale poprzednia seria tego samego modelu bez W2 dała +0,57. Kandydaci: W2 (druga polityka „Infrastruktura” i „Biznes” działa, więcej przetargów i dotacji, zmiana cen spółek), Strefa czystego powietrza w produkcji (Chemia, Energia). Rozstrzygnięcie wymaga dłuższej serii (20 gier × 20 lat) — nie puszczałem jej.
+1. **REIT zdrowia ≥ 4% — decyzja dyrygenta: bramka przeniesiona do 0.19.2c (D7, szpitale z finansowaniem), kod bez zmian.** Najem szpitali płynie z puli placówek publicznych MZ (bez nowego wydatku skarbu): pula 2–9 mln PLN na kwartał przy portfelu HOR 1,9–2,8 mld PLN daje 0,2–0,7% portfela rocznie, a +3 pp wymagałoby ok. 15 mln PLN na kwartał.
+2. **Czas kroku 20 lat +73 ms (SE 36) — decyzja dyrygenta: szum** (w 0.19.2a ta sama miara −75 ms, SE 36), bez działań.
+3. **Marże 20 lat — dodatkowa seria i diagnoza (polecenie dyrygenta).** Nowe ziarna 2010–2029, 20 × 20 lat na 43faa63 i na `_baza` (36fec4e), po kolei; razem z dotychczasowymi 10 grami:
+
+| Porównanie (20 lat) | Marże sektorów | `earningsIndexCagr` | GIG |
+|---|---|---|---|
+| 0.19.2b wobec G0, 30 gier | **−1,34 pp (SE 0,34)**, 17 sektorów, spadek w prawie wszystkich | −1,46 pp (SE 0,45) | −0,62 pp (SE 0,45) |
+| G0 (0.19.2a) wobec bazy 0.19.1b (16 gier `k20`, `f20` z worktree 0.19.1b), 30 gier | +0,20 pp (SE 0,40) | +0,06 pp (SE 0,40) | +0,25 pp (SE 0,49) |
+| 0.19.2b wobec 0.19.1b | −1,38 pp (SE 0,40) | −1,40 pp (SE 0,39) | −0,37 pp (SE 0,45) |
+
+   Wniosek 1: **„schodzenie” marż przez 0.19.1c–0.19.2a to szum** (0.19.2a wobec 0.19.1b +0,20 pp); **spadek −1,3 pp przynosi 0.19.2b** i nie jest szumem (4 SE).
+
+   Ramiona diagnostyczne na tych samych ziarnach (wobec bazy, przełączniki tymczasowe przez `--patch`, poza commitem):
+
+| Ramię | Gry | Marże sektorów |
+|---|---|---|
+| 0.19.2b bez zmian (43faa63) | 20 | −1,22 pp (SE 0,42) |
+| bez drugiej polityki W2 | 10 | −1,33 pp (SE 0,82) |
+| bez Strefy czystego powietrza | 10 / 20 | −0,43 (SE 0,63) / −0,58 pp (SE 0,42) |
+| bez utrzymania oddziałów | 10 | +1,26 pp (SE 0,68) |
+| utrzymanie oddziału 5% zamiast 10% (b492c4d) | 20 | −1,19 pp (SE 0,42) — brak poprawy, **cofnięte w d6bf136** |
+| bez oddziałów (boty nie otwierają) | 20 | −0,89 pp (SE 0,41) |
+| bez oddziałów i bez Strefy | 20 | −0,95 pp (SE 0,41) |
+
+   Wniosek 2: **ani W2, ani oddziały, ani Strefa czystego powietrza nie tłumaczą spadku** — wyłączenie oddziałów i Strefy naraz zostawia −0,95 pp (różnice między ramionami w granicach 1 SE; wynik „bez utrzymania” z 10 gier był szumem). Około −0,9 pp pochodzi z części wspólnej dla wszystkich ramion. Trop z sondy polityki (20 gier, w szumie): w 0.19.2b częściej rządzą Ludowcy (9–11% kwartałów wobec 6%), a ustawy idą w stronę wyższych kosztów pracy (płaca minimalna 0,50 → 0,65–0,75 poziomu, świadczenia 0,70 → 1,20). Kanał możliwy przez W1: poparcie w mieście z klas → wybory samorządowe → premia +1 pp w Sejmie; do sprawdzenia ramieniem bez wpływu klas na poparcie i bez premii sondażowej. Pozostali kandydaci (nie mierzone osobno): podatek mieszkańców ze skarbu (drobne 2), podatek miejski według polityk miasta siedziby, rozkład zanieczyszczenia i presja z miast ≥ 60.
+
+   Kod gry: bez zmian wobec 43faa63 (poprawka b492c4d cofnięta). Bramka marż 20 lat **poza** (−1,34 pp, SE 0,34).
 
 ## Decyzje i liczby zmienione wobec specyfikacji
 
