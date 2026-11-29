@@ -288,6 +288,14 @@ const bankInvestments = {
 // --- 1. PULE DANYCH ---
 const maleFirstNames = ["Jan", "Piotr", "Krzysztof", "Marek", "Andrzej", "Tomasz", "Paweł", "Marcin", "Michał", "Adam", "Dariusz", "Grzegorz", "Stanisław", "Cezary", "Rafał", "Jacek", "Artur", "Sebastian", "Robert", "Mariusz", "Mateusz", "Wojciech", "Zbigniew", "Kamil"];
 const femaleFirstNames = ["Anna", "Maria", "Katarzyna", "Elżbieta", "Małgorzata", "Agnieszka", "Barbara", "Ewa", "Joanna", "Magdalena", "Monika", "Grażyna", "Justyna", "Beata", "Izabela", "Karolina", "Aleksandra", "Patrycja", "Natalia", "Weronika"];
+/** H29 (0.19.2a): imię i nazwisko z puli prezesów; forma żeńska nazwisk na -ski i -cki. Kolejność losowań jak w dawnych trzech kopiach. */
+function drawPersonName() {
+    const isFemale = Math.random() < 0.3;
+    const firstName = isFemale ? getRandomElement(femaleFirstNames) : getRandomElement(maleFirstNames);
+    let lastName = getRandomElement(ceoLastNames);
+    if (isFemale && (lastName.endsWith('ski') || lastName.endsWith('cki'))) lastName = lastName.slice(0, -1) + 'a';
+    return { isFemale, firstName, lastName, name: `${firstName} ${lastName}` };
+}
 const ceoLastNames = ["Kowalski", "Nowak", "Wiśniewski", "Dąbrowski", "Lewandowski", "Wójcik", "Kamiński", "Zieliński", "Szymański", "Woźniak", "Kozłowski", "Jankowski", "Mazur", "Kwiatkowski", "Wojciechowski", "Krawczyk", "Zając", "Król", "Walczak", "Stępień", "Górski", "Pawlak", "Michalski", "Sikora", "Ostrowski", "Baran", "Duda", "Piotrowski", "Grabowski"];
 const companyDescriptors = { // składnia „X to … w sektorze Y”; bez słów o kursie, bo o kursie mówi podpowiedź
     leader: ["potentat", "numer jeden", "wyznacznik standardów", "hegemon", "dominator", "czołowy gracz", "pionier", "lider", "kluczowy gracz"],
@@ -403,14 +411,7 @@ function ensureCeoIds() {
 function generateCEO(stock, isReplacement = false) {
     if (stock.ceo && typeof stock.ceo === 'object' && !isReplacement) return;
 
-    const isFemale = Math.random() < 0.3;
-    const firstName = isFemale ? getRandomElement(femaleFirstNames) : getRandomElement(maleFirstNames);
-    let lastName = getRandomElement(ceoLastNames);
-
-    if (isFemale) {
-        if (lastName.endsWith('ski')) lastName = lastName.slice(0, -1) + 'a';
-        else if (lastName.endsWith('cki')) lastName = lastName.slice(0, -1) + 'a';
-    }
+    const { isFemale, firstName, lastName } = drawPersonName();
     
     let age, tenure;
     if (stock.assetType === 'Startup') {
@@ -644,14 +645,7 @@ function assembleDescription(stock) {
 }
 
 function generateCeoCandidate(stock) {
-    const isFemale = Math.random() < 0.3;
-    const firstName = isFemale ? getRandomElement(femaleFirstNames) : getRandomElement(maleFirstNames);
-    let lastName = getRandomElement(ceoLastNames);
-
-    if (isFemale) {
-        if (lastName.endsWith('ski')) lastName = lastName.slice(0, -1) + 'a';
-        else if (lastName.endsWith('cki')) lastName = lastName.slice(0, -1) + 'a';
-    }
+    const { isFemale, firstName, lastName } = drawPersonName();
     
     const age = stock.assetType === 'Startup' ? getRandomIntInRange(20, 40) : getRandomIntInRange(40, 60);
     const tenure = getRandomIntInRange(5 * 4, 15 * 4); // Staż w kwartałach (5-15 lat doświadczenia)
@@ -3769,19 +3763,15 @@ function updateVolatilityAfterReport(stock) {
 /** Raport kwartalny: podatek miejski od dodatniego zysku. */
 function payCityTaxFromEarnings(stock) {
     if (stock.quarterlyEarnings > 0 && !stock.isBankrupt) {
-        let cityTaxRate = 0.005; // 0.5%
-        
-        // Sprawdź modyfikator podatkowy burmistrza
-        if (city.mayor.taxModifier) {
-            cityTaxRate += city.mayor.taxModifier; // np. +0.01 lub -0.01
-        }
-        
+        const cityTaxRate = typeof getCityTaxRate === 'function' ? getCityTaxRate(city) : 0.005 + (city.mayor.taxModifier || 0); // 0.19.2a M13: 1% ± polityki Stolicy (H27)
+
         if (cityTaxRate > 0) {
              const cityTax = stock.quarterlyEarnings * cityTaxRate;
              if (stock.cash >= cityTax) {
                  adjustCompanyCash(stock, -cityTax);
                  adjustBalanceSheet(stock, { assets: -cityTax, retainedEarnings: -cityTax });
                  city.budget += cityTax;
+                 city.corpYear = (Number(city.corpYear) || 0) + cityTax; // 0.19.2a: karta miasta (podatek od spółek)
              }
              // Nie logujemy tego, żeby nie spamować
         }

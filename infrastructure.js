@@ -14,7 +14,10 @@ const INFRA_TYPES = {
     airport: { name: 'Lotnisko',                          mode: 'air',  gain: 0.15, cost: 2_800_000, quarters: [8, 12], limit: 2, legacy: 'airport',
                firstBonus: { sectors: ['Transport i logistyka', 'Turystyka'], growth: 0.010, valuation: 0.05, health: 0.4 } },
     rail:    { name: 'Magistrala kolejowa',               mode: 'land', gain: 0.10, cost: 2_000_000, quarters: [6, 10], limit: 4 },
-    highway: { name: 'Autostrada',                        mode: 'land', gain: 0.08, cost: 1_600_000, quarters: [4, 8],  limit: 6, segments: [2, 5] }
+    highway: { name: 'Autostrada',                        mode: 'land', gain: 0.08, cost: 1_600_000, quarters: [4, 8],  limit: 6, segments: [2, 5] },
+    // 0.19.2a C2: odcinki między miastami (bez trybu: nie zmieniają przepustowości kraju, H15); ogłasza je plan MI (cities.js)
+    road_link: { name: 'Droga ekspresowa', link: true, cost: 900_000, quarters: [4, 6], limit: 60 },
+    rail_link: { name: 'Linia kolejowa',   link: true, cost: 1_400_000, quarters: [5, 8], limit: 60 }
 };
 // poziomy Ministerstwa Infrastruktury: wydatki (% wpływów na kwartał), zużycie przepustowości na rok, szansa projektu na rok
 const INFRA_LEVELS = [
@@ -87,7 +90,7 @@ function pickInfraType() {
 function infraSegmentDays(def) { return Math.max(1, Math.round(rangeIntCommodity(def.quarters) * INFRA_DAYS_PER_QUARTER * INFRA_RULES.timeMult)); }
 
 /** Państwo ogłasza projekt (przetarg albo przetargi odcinków) i ofertę PPP na 25% kosztu. */
-function announceInfraProject(type = pickInfraType(), reason = '') {
+function announceInfraProject(type = pickInfraType(), reason = '', link = null) {
     const def = INFRA_TYPES[type];
     if (!def || countInfraObjects(type) >= def.limit) return null;
     const inf = ensureInfra();
@@ -95,7 +98,7 @@ function announceInfraProject(type = pickInfraType(), reason = '') {
     const segs = Array.from({ length: n }, (_, i) => ({
         n: i + 1, cost: Math.round(def.cost / n * (n > 1 ? getRandomInRange(0.9, 1.1) : 1)), days: infraSegmentDays(def), status: 'wait'
     }));
-    const p = { id: `infra_${inf.next++}`, type, status: 'tender', cost: segs.reduce((s, x) => s + x.cost, 0), ppp: 0, segs, q: macro.quarter };
+    const p = { id: `infra_${inf.next++}`, type, status: 'tender', cost: segs.reduce((s, x) => s + x.cost, 0), ppp: 0, segs, q: macro.quarter, ...(link ? { link } : {}) };
     inf.projects.push(p);
     inf.stats.announced++;
     openInfraTenders(p);
@@ -298,7 +301,8 @@ function onInfraProjectCompleted(project) {
         p.status = 'done'; p.doneQ = macro.quarter;
         inf.stats.done[p.type] = (inf.stats.done[p.type] || 0) + 1;
         if (inf.stats.firstQ?.[p.type] === undefined) (inf.stats.firstQ = inf.stats.firstQ || {})[p.type] = macro.quarter;
-        if (def.energy) logSociety(`🏗️ Ukończono: ${def.name}, ${onEnergyProjectCompleted(def)} MW nowej mocy.`);
+        if (def.link) { if (typeof onCityLinkBuilt === 'function') onCityLinkBuilt(p); }
+        else if (def.energy) logSociety(`🏗️ Ukończono: ${def.name}, ${onEnergyProjectCompleted(def)} MW nowej mocy.`);
         else logSociety(`🏗️ Ukończono: ${def.name} — przepustowość (${FREIGHT_MODES[def.mode].name.toLowerCase()}) ${formatNumberPl(inf.cap[def.mode], 2)}.`);
         if (def.firstBonus && countInfraDone(p.type) === 1) applyInfraFirstBonus(p, def);
     }

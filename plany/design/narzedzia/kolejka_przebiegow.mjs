@@ -20,6 +20,7 @@ function start() {
         if (job.noui) args.push('--noui');
         if (job.target) args.push(`--target=${job.target}`);
         if (job.patch) args.push(`--patch=${job.patch}`);
+        if (job.seed) args.push(`--seed=${job.seed}`); // 0.19.2a: te same ziarna w porównaniu par
         const env = { ...process.env, SIM_PORT: String(9400 + n), SIM_CDP: String(9900 + n) };
         const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
         running++;

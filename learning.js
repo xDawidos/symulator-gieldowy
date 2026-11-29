@@ -2248,5 +2248,36 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Kiedy rząd kraju częściej się zmienia?', a: ['przy słabej koniunkturze', 'przy boomie', 'losowo co tydzień'], c: 0 },
             { q: 'Na co wpływa nastawienie kraju?', a: ['cenę biletu i zgodę na przejęcie', 'CIT w Polsce', 'ceny surowców'], c: 0 }
         ]
+    },
+    // 0.19.2a C8: miasta, tagi, wybory samorządowe
+    miasta: {
+        title: 'Miasta i prowincja', get icon() { return academyIcon('miasto'); },
+        text: 'Kraj ma Stolicę, 6 miast wojewódzkich i 12 powiatowych; w miastach mieszka ok. 55% ludzi, reszta to prowincja. Na start otwartych jest 11 miast. Zamknięte miasto otwiera się, gdy Ministerstwo Infrastruktury zbuduje do niego drogę albo kolej i miasto urośnie (najwyżej jedno nowe miasto na rok). Ludzie przenoszą się do miast o wyższej atrakcyjności: płace, poziom życia, czyste powietrze, mieszkania i bezpieczeństwo.',
+        example: () => typeof getOpenCities === 'function' && city.id ? `Otwarte miasta: ${getOpenCities().length} z ${getAllCities().length}; w Stolicy (${city.name}) mieszka ${formatNumberPl(getCityResidents(city) / 1e6, 2)} mln osób.` : '',
+        quiz: [
+            { q: 'Co otwiera nowe miasto?', a: ['połączenie z otwartym miastem i wzrost', 'darowizna gracza', 'wybory do Sejmu'], c: 0 },
+            { q: 'Ile nowych miast może się otworzyć w roku?', a: ['najwyżej jedno', 'trzy', 'bez limitu'], c: 0 },
+            { q: 'Dokąd przenoszą się mieszkańcy?', a: ['do miast o wyższej atrakcyjności', 'losowo', 'zawsze na prowincję'], c: 0 }
+        ]
+    },
+    tagiMiast: {
+        title: 'Specjalizacje miast', get icon() { return academyIcon('etykieta'); },
+        text: 'Miasto ma 1–3 specjalizacje, np. Port, Zagłębie surowcowe, Centrum finansowe albo Kurort. Specjalizacja zmienia zanieczyszczenie miasta, a dla spółek z siedzibą w mieście koszty, fracht albo wzrost. Skutki liczy się względem średniej kraju, więc jedno miasto zyskuje kosztem innego. Kurort nie przyjmuje brudnego przemysłu. Odkrycie złoża dodaje miastu Zagłębie surowcowe.',
+        example: () => typeof getOpenCities === 'function' && city.id ? `${city.name}: ${city.tags.map(t => CITY_TAGS[t][0]).join(', ')}.` : '',
+        quiz: [
+            { q: 'Ile specjalizacji może mieć miasto powiatowe?', a: ['1–2', 'dokładnie 3', 'żadnej'], c: 0 },
+            { q: 'Czego nie przyjmuje Kurort?', a: ['brudnego przemysłu', 'banków', 'turystów'], c: 0 },
+            { q: 'Co dodaje odkrycie złoża?', a: ['Zagłębie surowcowe', 'Centrum finansowe', 'Port'], c: 0 }
+        ]
+    },
+    wyboryLokalne: {
+        title: 'Wybory samorządowe', get icon() { return academyIcon('glosowanie'); },
+        text: 'W połowie kadencji Sejmu wszystkie otwarte miasta wybierają burmistrzów naraz. Kandydaci pochodzą z partii na scenie; zwycięzca bierze jedną politykę ze swojego programu i drugą według stanu miasta. Możesz wspierać kandydatów z konta prywatnego, łącznie do 1% aktywów funduszu. Wsparty zwycięzca daje przychylność miasta w przetargach miejskich. Partia, która wygra w co najmniej połowie miast, zyskuje 1 pkt proc. w wyborach do Sejmu.',
+        example: () => typeof localElection === 'object' && Number.isFinite(localElection.nextQ) ? `Najbliższe wybory samorządowe: ${formatQuarterDate(localElection.nextQ)}.` : '',
+        quiz: [
+            { q: 'Skąd płacisz za wsparcie kandydata?', a: ['z konta prywatnego', 'z kasy funduszu', 'ze spółki'], c: 0 },
+            { q: 'Jaki jest limit wsparcia?', a: ['1% aktywów funduszu łącznie', '1% na każde miasto', 'bez limitu'], c: 0 },
+            { q: 'Kiedy są wybory samorządowe?', a: ['w połowie kadencji Sejmu', 'razem z wyborami do Sejmu', 'co roku'], c: 0 }
+        ]
     }
 });

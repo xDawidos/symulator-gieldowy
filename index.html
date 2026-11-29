@@ -751,44 +751,23 @@
     <header class="bank-hero city-hero">
         <div class="bank-emblem" aria-hidden="true"><svg class="ic" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l5-3v16M10 21V10h9v11M13 13h3M13 16h3"/></svg></div>
         <div>
-            <div class="bank-hero-kicker">Ratusz · budżet · inwestycje miejskie</div>
-            <h2 class="bank-hero-title">Miasto</h2>
+            <div class="bank-hero-kicker">Mapa kraju · ratusze · wybory samorządowe</div>
+            <h2 class="bank-hero-title">Miasta</h2>
         </div>
     </header>
     <div class="bank-ticker" id="city-ticker"></div>
     
     <div class="bank-tabs">
-        <button id="tab-btn-city-main" class="bank-tab-btn active" onclick="switchCityTab('main')">Przegląd</button>
+        <button id="tab-btn-city-main" class="bank-tab-btn active" onclick="switchCityTab('main')">Mapa</button>
+        <button id="tab-btn-city-card" class="bank-tab-btn" onclick="switchCityTab('card')">Karta miasta</button>
         <button id="tab-btn-city-municipal" class="bank-tab-btn" onclick="switchCityTab('municipal')">Spółki miejskie</button>
         <button id="tab-btn-city-private" class="bank-tab-btn" onclick="switchCityTab('private')">Firmy prywatne</button>
         <button id="tab-btn-city-ppp" class="bank-tab-btn" onclick="switchCityTab('ppp')">Projekty PPP</button>
         <button id="tab-btn-city-airport" class="bank-tab-btn" onclick="switchCityTab('airport')">Lotnisko</button>
-        <button id="tab-btn-city-election" class="bank-tab-btn" onclick="switchCityTab('election')" style="display: none;">Wybory</button> </div>
+        <button id="tab-btn-city-election" class="bank-tab-btn" onclick="switchCityTab('election')" style="display: none;">Wybory samorządowe</button> </div>
 
-    <div id="city-content-main" class="bank-tab-content">
-        <div class="bank-section">
-            <h4>Gospodarka miejska</h4>
-            <p hidden>Budżet: <strong id="city-budget-display">0</strong> PLN · Populacja: <strong id="city-population-display">0</strong></p><!-- 07 P1.7: te same dane są w pasku KPI okna -->
-            <p>Poziom infrastruktury: <strong id="city-infra-level">1,0</strong></p>
-            <p>Następny festyn za: <strong id="next-festival-countdown">—</strong></p>
-        </div>
-        <div class="bank-section">
-            <h4>Obecny zarząd (wybory za <span id="city-election-timer">4 lata</span>)</h4>
-            <p>Prezydent: <strong id="city-mayor-name">...</strong></p>
-            <p>Polityka: <strong id="city-mayor-policy">...</strong></p>
-            <p>Poparcie: <strong id="city-mayor-support">—</strong></p>
-        </div>
-        <div class="bank-section">
-            <h4>Twój wkład (z portfela prywatnego)</h4>
-            <p>Całkowity wkład: <strong id="city-total-donated">0.00</strong> PLN</p>
-            <p>Status: <strong id="city-unlock-status">Zablokowane (Cel: 10 000 PLN)</strong></p>
-            <div>
-                <label for="city-donation-amount">Kwota datku:</label>
-                <input type="number" id="city-donation-amount" placeholder="Wpisz kwotę…">
-                <button onclick="donateToCity(document.getElementById('city-donation-amount').valueAsNumber)">Przekaż datek</button>
-            </div>
-        </div>
-    </div>
+    <div id="city-content-main" class="bank-tab-content p19 cq"></div>
+    <div id="city-content-card" class="bank-tab-content p19 cq" style="display: none;"></div>
 
     <div id="city-content-ppp" class="bank-tab-content" style="display: none;"></div>
     <div id="city-content-airport" class="bank-tab-content" style="display: none;"></div>
@@ -813,7 +792,7 @@
         </table>
     </div>
     
-    <div id="city-content-election" class="bank-tab-content" style="display: none;">
+    <div id="city-content-election" class="bank-tab-content p19 cq" style="display: none;">
          </div>
 
     <div id="city-content-festival" style="display: none;">
@@ -1595,6 +1574,8 @@
 <script src="player.js"></script>
 <script src="finance.js"></script>
 <script src="state.js"></script>
+<script src="cities_data.js"></script>
+<script src="cities.js"></script>
 <script src="ma.js"></script>
 <script src="learning.js"></script>
 <script src="events.js"></script>
@@ -1629,6 +1610,7 @@
 <script src="exchange_clock.js"></script>
 <script src="ui.js"></script>
 <script src="politics_ui.js"></script>
+<script src="cities_ui.js"></script>
 <script src="debug.js"></script>
 <script src="flags.js"></script>
 <script src="currency_ui.js"></script>

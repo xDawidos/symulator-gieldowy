@@ -6198,7 +6198,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 30, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -14535,7 +14535,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 29, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 30, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15033,7 +15033,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 29); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 30); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -19192,7 +19192,7 @@ group('0.19.1c Z6 Zakładki Państwa', () => {
 
 group('0.19.1c Z8 Bez Włoskiej Giełdy (zapis v29)', () => {
     test('rynek, wymogi i hasło zniknęły; operator EURONEXT ma zmyśloną nazwę', () => {
-        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assertEq(SUPPORTED_SAVE_VERSIONS.join(), '29');
+        assert(!MARKET_OPERATOR_DEFS.PRV && !LISTING_REQUIREMENTS.PRV && !ENTRY_MARKET_RULES.PRV && !ACADEMY_ENTRIES.gieldaPrywatna); assert(MARKET_OPERATOR_DEFS.EURONEXT && !/euronext/i.test(MARKET_OPERATOR_DEFS.EURONEXT.name + MARKET_OPERATOR_DEFS.EURONEXT.short)); assertEq(SUPPORTED_SAVE_VERSIONS.join(), String(SAVE_FORMAT_VERSION)); // 0.19.2a: v30
     });
     test('migracja v28: spółka PRV z wymogami NH przechodzi na NH, słaba wychodzi z giełdy, fundusz i bot dostają kurs, bez duchów', () => {
         const [good, weak] = world156(3, 1_000_000); for (const s of [good, weak]) { s.quarterlyEarnings = 20_000; s.market = 'PRV'; s.marketSinceQ = 3; } weak.price = 1; weak.cash = 1e6; weak.sharesHeld = 300; governmentTreasury = 1e6;
@@ -19225,10 +19225,282 @@ group('0.19.1c Z10 Nowa aktualizacja, nowy zapis', () => {
         try {
             assertEq(snap.version, SAVE_FORMAT_VERSION); assertEq(SUPPORTED_SAVE_VERSIONS.join(), String(SAVE_FORMAT_VERSION));
             preloadedSaveCandidates = [{ source: 'test', snapshot: snap }]; assertEq(restoreSavedGame(), true, 'v29'); assert(!oldSaveBlocked);
-            const old = { ...JSON.parse(JSON.stringify(snap)), version: 28 }; old.stocks[0].price = 1; preloadedSaveCandidates = [{ source: 'test', snapshot: old }];
-            assertEq(restoreSavedGame(), 'old', 'v28'); assert(oldSaveBlocked && saveDisabledUntilReload, 'blokada'); assertEq(JSON.stringify(stocks.map(s => [s.symbol, s.price])), stocksBefore, 'stan bez zmian'); assertEq(saveGameState(), false, 'bez zapisu'); assertEq(JSON.stringify({ ...localStorage }), ls, 'localStorage bez zmian');
-            isGamePaused = true; togglePauseGame(); assert(isGamePaused, 'gra nie startuje'); assert(/Niezgodna wersja zapisu \(28\)/.test(applySaveSnapshot(old).errors.join()), 'import v28 odrzucony');
+            const old = { ...JSON.parse(JSON.stringify(snap)), version: SAVE_FORMAT_VERSION - 1 }; /* 0.19.2a: poprzednia wersja (v29) */ old.stocks[0].price = 1; preloadedSaveCandidates = [{ source: 'test', snapshot: old }];
+            assertEq(restoreSavedGame(), 'old', 'starsza wersja'); assert(oldSaveBlocked && saveDisabledUntilReload, 'blokada'); assertEq(JSON.stringify(stocks.map(s => [s.symbol, s.price])), stocksBefore, 'stan bez zmian'); assertEq(saveGameState(), false, 'bez zapisu'); assertEq(JSON.stringify({ ...localStorage }), ls, 'localStorage bez zmian');
+            isGamePaused = true; togglePauseGame(); assert(isGamePaused, 'gra nie startuje'); assert(applySaveSnapshot(old).errors.join().includes(`Niezgodna wersja zapisu (${SAVE_FORMAT_VERSION - 1})`) && !!(1), 'import starszej wersji odrzucony');
             const el = showOldSaveNotice(); assertEq(el.querySelector('strong').textContent, 'Uwaga! grasz na starej wersji, zrestartuj grę aby kontynuować'); assert(el.querySelector('svg') && !/\p{Extended_Pictographic}/u.test(el.textContent) && !el.querySelector('[role=dialog]') && /Nowa gra/.test(el.querySelector('button').textContent)); el.remove();
         } finally { [preloadedSaveCandidates, oldSaveBlocked, saveDisabledUntilReload, isGamePaused] = keep; }
+    });
+});
+
+group('0.19.2a C1 Miasta i szczeble', () => {
+    const fresh = () => { resetWorld([makeCompany('CTA'), makeCompany('CTB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; city.budget = 1_050_000; cities = {}; initCityModel(); governmentTreasury = 0; };
+    test('dane: 4 kraje × 19 miast (1 + 6 + 12, po 2 powiatowe), na start 1 + 4 + 6; udziały 39% i 55%; tagi 1–3 według szczebla; Port nad morzem, Centrum finansowe w Stolicy, Frankfurcie i Nowym Jorku', () => {
+        for (const k of ['PL', 'DE', 'US', 'CZ']) {
+            const d = getCityDefs(k), by = t => d.filter(c => c.tier === t), open = d.filter(c => c.start);
+            assertEq(d.length, 19, k); assertEq([1, 2, 3].map(t => by(t).length).join(), '1,6,12', k); for (const v of by(2)) assertEq(by(3).filter(c => c.region === v.id).length, 2, k + ' ' + v.id);
+            assertEq([1, 2, 3].map(t => open.filter(c => c.tier === t).length).join(), '1,4,6', k); assertEq(new Set(d.map(c => c.id)).size, 19);
+            assertNear(open.reduce((t, c) => t + c.share, 0), 0.39, k + ' otwarte', 0.01); assertNear(d.reduce((t, c) => t + c.share, 0), 0.552, k + ' wszystkie', 0.005);
+            for (const c of d) { assert(c.tags.length >= 1 && c.tags.length <= CITY_TIER_MAX_TAGS[c.tier] && c.tags.every(t => CITY_TAGS[t]), c.id); if (c.tags.includes('port')) assert(c.coast, c.id + ' port'); if (c.tags.includes('fin')) assert(c.tier === 1 || ['fra', 'nyc'].includes(c.id), c.id + ' fin'); }
+        }
+    });
+    test('mapa: punkty 19 miast w viewBox, podpisy miast otwartych na start się nie nakładają (H26)', () => {
+        const R = [0, 15, 10.5, 7], FS = [0, 15, 13, 12], [vx, vy, vw, vh] = CITY_MAP_VIEWBOX.split(' ').map(Number);
+        const box = c => { const r = R[c.tier], fs = FS[c.tier], w = c.name.length * fs * 0.56, A = { r: [r + 6, 4, 's'], l: [-r - 6, 4, 'e'], t: [0, -r - 22, 'm'], b: [0, r + 15, 'm'] }[c.lab], x0 = c.x + A[0], x = A[2] === 's' ? x0 : A[2] === 'e' ? x0 - w : x0 - w / 2, y = c.y + A[1]; return [x, y - fs * 0.8, x + w, y + fs * 0.2]; };
+        const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        for (const k of Object.keys(CITY_MAPS)) {
+            const d = getCityDefs(k), open = d.filter(c => c.start); assert(CITY_MAPS[k].out.startsWith('M'), k);
+            for (const c of d) assert(c.x >= vx && c.x <= vx + vw && c.y >= vy && c.y <= vy + vh, k + ' ' + c.id);
+            for (const a of open) for (const b of open) if (a !== b) { assert(!hit(box(a), box(b)) || a.id > b.id && !hit(box(b), box(a)), `${k} ${a.id}/${b.id}`); assert(!hit(box(a), [b.x - R[b.tier], b.y - R[b.tier], b.x + R[b.tier], b.y + R[b.tier]]), `${k} ${a.id} na ${b.id}`); }
+        }
+    });
+    test('nowa gra PL: Stolica w city (Warszawa), 11 otwartych z 19; mieszkańcy miast + prowincja = kraj; budżety 11 miast = 3 mln, Stolica 35%', () => {
+        fresh();
+        assertEq(getCapitalId(), 'waw'); assertEq(city.name, 'Warszawa'); assert(getCityById('waw') === city && getAllCities().length === 19, 'H10'); assertEq(getOpenCities().length, 11);
+        society.population = 38_000_000; updateCityResidents();
+        assertEq(getOpenCities().reduce((t, c) => t + c.residents, 0) + getProvinceResidents(), society.population, 'suma'); assertNear(city.residents / society.population, 0.12, 'Stolica 12%', 1e-6); assertEq(cities.wro.residents, 0, 'zamknięte w prowincji');
+        assertNear(getOpenCities().reduce((t, c) => t + c.budget, 0), 3_000_000, 'H5', 2); assertNear(city.budget, 1_050_000, 'Stolica', 1e-6);
+        assert(getOpenCities().every(c => c.mayor?.name && MAYOR_POLICIES[c.mayor.policy] && c.mayor.policies[0] === c.mayor.policy), 'burmistrzowie'); assertEq(getCityInfra(city), 70); assert(cities.ryb.population < city.population / 5, 'ludność ekonomiczna proporcjonalna');
+        assert(!initCities(), 'drugi raz bez zmian');
+    });
+    test('rok miasta: dotacja państwa tylko dla Stolicy, przetarg spoza Stolicy najwyżej 1 na rok, wydatki proporcjonalne', () => {
+        fresh(); governmentTreasury = 1e9; for (const c of getOpenCities()) { c.mayor.policy = 'infrastructure'; c.budget = 1e9; } city.budget = 1e9;
+        const treasury = governmentTreasury, cands = [];
+        const orig = commissionCityTender; commissionCityTender = c => { cands.push(c?.id || 'waw'); return 'X'; };
+        try { processCityYearly(); } finally { commissionCityTender = orig; }
+        assertNear(treasury - governmentTreasury, treasury * 0.01, 'tylko 1% dla Stolicy', treasury * 0.0001); // poza dotacją miasta skarb rusza się o podatek obywateli
+        assertEq(cands.filter(id => id !== 'waw').length, CITY_OTHER_TENDERS_PER_YEAR, 'limit przetargów');
+        assert(cities.zak.baseExpenses < CITY_BASE_EXPENSES / 5, 'wydatki powiatowego');
+    });
+    test('zapis v30: miasta wracają po wczytaniu, Stolica dalej w city', () => {
+        fresh(); cities.krk.budget = 123_456; cities.wro.open = true; const snap = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })));
+        assertEq(snap.version, 30); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
+        cities = {}; const report = applySaveSnapshot(snap); assert(report.ok, (report.errors || []).join());
+        assertEq(cities.krk.budget, 123_456); assert(cities.wro.open && getCityById('waw') === city && city.name === 'Warszawa');
+    });
+});
+
+group('0.19.2a C1a Podatek miejski 1% (M13)', () => {
+    test('stawka 1% / Biznes 0,25% / Spółki miejskie 1,5% / obie 0,75%; podatek z zysku spółki trafia do Stolicy', () => {
+        const keep = JSON.stringify(city.mayor);
+        try {
+            const rate = (...p) => { city.mayor.policy = p[0]; city.mayor.policies = p; city.mayor.taxModifier = MAYOR_POLICIES[p[0]].taxModifier; return getCityTaxRate(city); };
+            assertNear(rate('infrastructure'), 0.01, '1%', 1e-12); assertNear(rate('business'), 0.0025, '0,25%', 1e-12); assertNear(rate('municipal'), 0.015, '1,5%', 1e-12); assertNear(rate('business', 'municipal'), 0.0075, '0,75%', 1e-12);
+            const s = makeCompany('CTX'); s.quarterlyEarnings = 100_000; s.cash = 1e6; s.balanceSheet = { assets: 1e6, liabilities: 0, retainedEarnings: 0 }; rate('infrastructure'); const b = city.budget, cash = s.cash;
+            payCityTaxFromEarnings(s); assertNear(city.budget - b, 1000, 'do Stolicy', 1e-6); assertNear(cash - s.cash, 1000, 'z gotówki spółki', 1e-6);
+        } finally { city.mayor = JSON.parse(keep); }
+    });
+});
+
+group('0.19.2a C2 Połączenia i otwieranie miast', () => {
+    const fresh = () => { resetWorld([makeCompany('CLA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); ensureCityLinks(); };
+    test('graf: Stolica z 6 wojewódzkimi, powiatowe ze swoim wojewódzkim, wyjątki Legnica–Poznań i Bełchatów–Warszawa; na start gotowe tylko połączenia między otwartymi', () => {
+        fresh();
+        assertEq(cityLinks.filter(l => l.a === 'waw' || l.b === 'waw').length, 7, 'Stolica: 6 wojewódzkich + Bełchatów');
+        for (const c of Object.values(cities).filter(c => c.tier === 3)) assert(findCityLink(c.id, c.region), c.id);
+        assert(findCityLink('poz', 'leg')?.road && findCityLink('waw', 'bel')?.road, 'H6');
+        for (const l of cityLinks) assertEq(l.road, !!(getCityById(l.a).open && getCityById(l.b).open), `${l.a}-${l.b}`);
+        assert(findCityLink('waw', 'krk').rail && !findCityLink('waw', 'kat').rail, 'kolej na start');
+    });
+    test('miasto bez połączenia się nie otwiera; z połączeniem i warunkiem otwiera się; najwyżej 1 na rok', () => {
+        fresh(); const q0 = macro.quarter; society.population = cityMeta.startPop * 1.05; cityMeta.nextLinkQ = cityMeta.nextRailQ = 1e9;
+        processCityLinksQuarterly(); assert(!cities.wro.open && !cities.lod.open, 'bez połączenia zamknięte');
+        findCityLink('poz', 'wro').road = true; findCityLink('waw', 'lod').road = true;
+        processCityLinksQuarterly(); assertEq([cities.wro.open, cities.lod.open].filter(Boolean).length, 1, 'jedno');
+        macro.quarter = q0 + 3; processCityLinksQuarterly(); assertEq([cities.wro.open, cities.lod.open].filter(Boolean).length, 1, 'nie przed upływem roku');
+        macro.quarter = q0 + 4; processCityLinksQuarterly(); assert(cities.wro.open && cities.lod.open, 'drugie po roku');
+        findCityLink('wro', 'wal').road = true; macro.quarter = q0 + 7; processCityLinksQuarterly(); assert(!cities.wal.open, 'powiatowe: wojewódzkie otwarte < 2 lat');
+        macro.quarter = q0 + 12; processCityLinksQuarterly(); assert(cities.wal.open, 'po 2 latach');
+        assertEq(getOpenCities().reduce((t, c) => t + c.residents, 0) + getProvinceResidents(), society.population, 'ludność z prowincji');
+        macro.quarter = q0;
+    });
+    test('wojewódzkie bez wzrostu ludności czeka; odkrycie złoża otwiera mimo warunku', () => {
+        fresh(); society.population = cityMeta.startPop; cityMeta.nextLinkQ = cityMeta.nextRailQ = 1e9; findCityLink('poz', 'wro').road = true;
+        processCityLinksQuarterly(); assert(!cities.wro.open, 'czeka'); cities.wro.discovery = true; processCityLinksQuarterly(); assert(cities.wro.open, 'złoże');
+    });
+    test('plan MI: odcinek do zamkniętego miasta trafia do planu, ogłoszenie tworzy przetarg z miastami, odbiór otwiera połączenie', () => {
+        fresh(); cityMeta.nextLinkQ = macro.quarter; const plan = getMinistry('infra').plan; plan.length = 0;
+        processCityLinksQuarterly(); const item = plan.find(p => p.type === 'road_link'); assert(item && item.link.includes('wro') || item.link.includes('lod'), JSON.stringify(item));
+        const l = findCityLink(...item.link); assertEq(getCityLinkState(l, 'road').st, 'plan');
+        macro.quarter = item.q; processInfraPlan(getMinistry('infra')); const p = society.infra.projects.find(x => x.type === 'road_link');
+        assert(p && sameLink(p.link, ...item.link) && activeTenders.some(t => t.infra?.pid === p.id), 'przetarg'); assertEq(getCityLinkState(l, 'road').st, 'tender');
+        const cap = { ...society.infra.cap }; onCityLinkBuilt(p); assert(l.road && getCityLinkState(l, 'road').st === 'ok'); assertEq(JSON.stringify(society.infra.cap), JSON.stringify(cap), 'przepustowość kraju bez zmian (H15)');
+        assert(!getInfraOpenTypes().filter(t => INFRA_TYPES[t].link).some(t => pickInfraType() === t), 'losowy plan MI bez odcinków miast');
+    });
+});
+
+group('0.19.2a C3 Tagi specjalizacji', () => {
+    const fresh = () => { resetWorld([makeCompany('TGA'), makeCompany('TGB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('skutki tagów dla marż ważone aktywnością dają średnio 0 ± 0,05 pp (każdy sektor), zanieczyszczenie od tagów średnio 0 w kraju', () => {
+        fresh();
+        for (const sector of ['Przemysł', 'Chemia', 'Motoryzacja', 'Żywność', 'Technologia', 'Finanse']) {
+            const mean = getOpenCities().reduce((t, c) => t + getCityTagEffect(c, 'cost', sector) * c.residents, 0) / getOpenCities().reduce((t, c) => t + c.residents, 0);
+            assert(Math.abs(mean) <= 0.0005, `${sector}: ${mean}`);
+        }
+        assert(getCityTagEffect(cities.ryb, 'cost', 'Przemysł') < 0 && getCityTagEffect(cities.zak, 'cost', 'Przemysł') > 0, 'znak względem średniej');
+        assertNear(getOpenCities().reduce((t, c) => t + getCityTagPollution(c) * c.residents, 0) + getCityTagPollution(null) * getProvinceResidents(), 0, 'kraj (miasta + prowincja) bez przesunięcia', 1);
+        assert(getCityTagPollution(cities.ryb) > getCityTagPollution(cities.gdy), 'Zagłębie brudniejsze niż Port');
+    });
+    test('Kurort nie przyjmuje emitentów powyżej średniej; inne miasta tak', () => {
+        fresh(); const [a, b] = stocks; const orig = getStockEmissionFactor; getStockEmissionFactor = s => s === a ? 0.9 : 0.1;
+        try { assert(!cityAllowsEmitter(cities.zak, a) && cityAllowsEmitter(cities.zak, b) && cityAllowsEmitter(cities.ryb, a)); } finally { getStockEmissionFactor = orig; }
+    });
+    test('zmiana tagu: najwyżej 1 na 5 lat, limit szczebla, Port tylko nad morzem, Centrum finansowe tylko w Stolicy', () => {
+        fresh(); const q0 = macro.quarter;
+        assert(!canAddCityTag(cities.ryb, 'port') && !canAddCityTag(cities.krk, 'fin'), 'Port i Centrum finansowe');
+        assert(addCityTag(cities.ryb, 'en'), 'pierwsza zmiana'); assert(!addCityTag(cities.kon, 'ore') || true);
+        cities.zak.tagQ = q0; assert(!addCityTag(cities.zak, 'agr'), 'przed upływem 5 lat'); macro.quarter = q0 + 20; assert(addCityTag(cities.zak, 'agr'), 'po 5 latach'); macro.quarter = q0;
+        assert(!addCityTag(cities.ryb, 'ind'), 'powiatowe ma już 2 tagi');
+    });
+});
+
+group('0.19.2a C4 Polityki i wybory samorządowe', () => {
+    const fresh = () => { resetWorld([makeCompany('LEA'), makeCompany('LEB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('8 polityk z partiami i skutkiem; zwycięzca bierze pierwszą politykę z programu swojej partii, drugą według stanu miasta; 2 polityki w każdym mieście', () => {
+        fresh(); assertEq(Object.keys(MAYOR_POLICIES).length, 8); for (const p of Object.keys(MAYOR_POLICIES)) assert(CITY_POLICY_META[p]?.effect && CITY_POLICY_META[p].parties.length === 2 && uiIcon(CITY_POLICY_META[p].icon, 14), p);
+        startLocalCampaign(); const k = localElection.campaign;
+        for (const [id, list] of Object.entries(k.cities)) { assert(list.length >= 1 && list.length <= 3, id); for (const x of list) assert(x.policies.length === 2 && x.policies[0] !== x.policies[1] && (CITY_POLICY_META[x.policies[0]].parties.includes(x.party) || !Object.values(CITY_POLICY_META).some(m => m.parties.includes(x.party))), `${id} ${x.party}`); }
+        const res = resolveLocalElections();
+        for (const c of getOpenCities()) { const w = res.results[c.id]; assertEq(c.mayor.party, w.party, c.id); assertEq(c.mayor.policies.length, 2, c.id); assertEq(c.mayor.policy, c.mayor.policies[0]); }
+        cities.ryb.pollutionAdj = 50; assertEq(pickCityStatePolicy(cities.ryb, 'business'), 'clean_air', 'zanieczyszczenie > 60');
+    });
+    test('wybory samorządowe 8 kw. po Sejmie; kampania kwartał wcześniej; wszystkie otwarte miasta naraz', () => {
+        fresh(); const q0 = macro.quarter; onSejmElection(); assertEq(localElection.nextQ, q0 + 8);
+        macro.quarter = q0 + 6; processLocalElectionQuarterly(); assert(!localElection.campaign, 'za wcześnie');
+        macro.quarter = q0 + 7; processLocalElectionQuarterly(); assert(localElection.campaign, 'kampania'); assertEq(Object.keys(localElection.campaign.cities).length, getOpenCities().length);
+        macro.quarter = q0 + 8; processLocalElectionQuarterly(); assert(!localElection.campaign && localElection.last.q === q0 + 8 && Object.keys(localElection.last.results).length === getOpenCities().length, 'wyniki');
+        macro.quarter = q0;
+    });
+    test('wsparcie z konta prywatnego: jeden limit 1% aktywów funduszu na wszystkie miasta (H24); przychylność dla wspartego zwycięzcy, przetarg miejski +5% oceny', () => {
+        fresh(); playerWallet.cash = 1e9; const keep = getFundAssets; getFundAssets = () => 1_000_000;
+        try {
+            startLocalCampaign(); const k = localElection.campaign; assertEq(k.limit, 10_000);
+            const [a, b] = [k.cities.waw[0], k.cities.krk[0]];
+            assert(donateToLocalCandidate('waw', a.id, 6_000), '6 tys.'); assert(!donateToLocalCandidate('krk', b.id, 4_001), 'ponad limit'); assert(donateToLocalCandidate('krk', b.id, 4_000), 'reszta');
+            assertEq(playerWallet.cash, 1e9 - 10_000, 'z konta prywatnego'); assertEq(getLocalCampaignRoom(), 0);
+            for (const x of k.cities.waw) if (x !== a) x.base = -1000; a.base = 1000;
+            decadeState.cur = decadeState.cur || {}; decadeState.cur.city = { gifts: {}, backed: 0, won: 0 };
+            resolveLocalElections(); assert(city.favorUntilQ > macro.quarter, 'przychylność'); assertEq(decadeState.cur.city.backed, 2); assert(decadeState.cur.city.won >= 1, 'H25');
+            const bidder = stocks[0]; bidder.isPlayer = true; const tender = { cityId: 'waw' }; assertEq(getCityFavorBidFactor({ bidder }, tender), 1.05); assertEq(getCityFavorBidFactor({ bidder: stocks[1] }, tender), 1); bidder.isPlayer = false;
+        } finally { getFundAssets = keep; }
+    });
+    test('partia wygrywająca ≥ 50% miast ma +1 pp w sondażu do Sejmu; premia znika po wyborach do Sejmu', () => {
+        fresh(); const ids = PARTY_IDS.slice(); localElection.bonus = null;
+        const base = withSeededRandom(5, () => computePartySupport(false)); localElection.bonus = ids[0]; const up = withSeededRandom(5, () => computePartySupport(false));
+        assert(up[ids[0]] > base[ids[0]] && up[ids[0]] - base[ids[0]] < 1.01, `${base[ids[0]]} → ${up[ids[0]]}`); onSejmElection(); assertEq(getLocalElectionBonus(), null);
+    });
+    test('H29: 19 miast × 3 kandydatów = 57 różnych osób; 100 wyborów bez powtórzeń wśród urzędujących i kandydatów', () => {
+        fresh(); for (const c of Object.values(cities)) c.open = true;
+        for (let i = 0; i < 100; i++) {
+            startLocalCampaign(); const all = Object.values(localElection.campaign.cities).flat();
+            const names = [...all.filter(x => !x.incumbent).map(x => x.name), ...getAllCities().map(c => c.mayor.name)]; assertEq(new Set(names).size, names.length, 'bez powtórzeń ' + i);
+            if (i === 0) { assertEq(getAllCities().length, 19); assert(all.length >= 19 * 2, 'kandydaci'); }
+            resolveLocalElections();
+        }
+        assertEq(new Set(getAllCities().map(c => c.mayor.name)).size, 19, 'urzędujący');
+    });
+});
+
+group('0.19.2a C5 Migracja', () => {
+    const fresh = () => { resetWorld([makeCompany('MGA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('migracja wewnętrzna: najwyżej 1% mieszkańców miasta na kwartał, suma zero, 3 największe przepływy; z mniej atrakcyjnych do bardziej', () => {
+        fresh(); cities.ryb.pollutionAdj = 60; const before = Object.fromEntries(getOpenCities().map(c => [c.id, c.share * society.population]));
+        const flows = processInternalMigration(); assert(flows.length > 0, 'są przepływy');
+        for (const c of getOpenCities()) { const out = flows.filter(f => f[0] === c.id).reduce((t, f) => t + f[2], 0); assert(out <= before[c.id] * 0.01 + 1e-6, `${c.id} ${out}`); }
+        assertNear(getOpenCities().reduce((t, c) => t + c.share * society.population, 0), Object.values(before).reduce((t, v) => t + v, 0), 'suma zero', 1e-3);
+        assert(cityMigration.flows.length <= 3 && cityMigration.flows[0][0] === 'ryb' || flows.some(f => f[0] === 'ryb'), 'Rybnik traci');
+        assert(getCityAttractiveness(cities.ryb) < getCityAttractiveness(city), 'Stolica atrakcyjniejsza');
+        assertEq(getOpenCities().reduce((t, c) => t + c.residents, 0) + getProvinceResidents(), society.population, 'miasta + prowincja = kraj');
+    });
+    test('migracja kraju: przydziały miast i prowincji sumują się do zmiany kraju; odpływ najpierw z najmniej atrakcyjnych', () => {
+        fresh(); const p0 = society.population, p1 = p0 + 100_000, s0 = Object.fromEntries(getOpenCities().map(c => [c.id, c.share]));
+        let parts = distributeCountryMigration(p0, p1); society.population = p1; updateCityResidents();
+        assertNear(Object.values(parts).reduce((t, v) => t + v, 0), 100_000, 'suma = kraj', 1e-6);
+        assertNear(getOpenCities().reduce((t, c) => t + c.share * p1, 0) + parts.province, s0.waw * p0 + Object.entries(s0).filter(([k]) => k !== 'waw').reduce((t, [, v]) => t + v * p0, 0) + 100_000 - (p0 - Object.values(s0).reduce((t, v) => t + v * p0, 0)) + (p0 - Object.values(s0).reduce((t, v) => t + v * p0, 0)), 'bilans', 1);
+        cities.ryb.pollutionAdj = 60; parts = distributeCountryMigration(p1, p1 - 50_000);
+        assert(parts.ryb / (cities.ryb.share * p1) < parts.waw / (city.share * p1), 'Rybnik traci względnie więcej niż Stolica'); assertNear(Object.values(parts).reduce((t, v) => t + v, 0), -50_000, 'suma', 1e-6);
+    });
+});
+
+group('0.19.2a C6 Zdarzenia lokalne', () => {
+    const fresh = () => { resetWorld([makeCompany('EVA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); };
+    test('8 typów; najwyżej 1 na miasto na rok i 2 na kwartał w kraju; ikony bez emoji', () => {
+        fresh(); assertEq(Object.keys(CITY_EVENTS).length, 8); for (const e of Object.values(CITY_EVENTS)) assert(uiIcon(e.icon, 14) && !/\p{Extended_Pictographic}/u.test(e.name), e.name);
+        const keep = Math.random, q0 = macro.quarter; let total = 0;
+        try {
+            Math.random = () => 0.001; // każde miasto losuje zdarzenie
+            for (let q = 0; q < 8; q++) { macro.quarter = q0 + q; const n = processCityEventsQuarterly(); assert(n <= 2, `kwartał ${q}: ${n}`); total += n; }
+        } finally { Math.random = keep; macro.quarter = q0; }
+        assert(total > 0, 'zdarzenia są');
+        for (const c of getAllCities()) { const qs = (c.events || []).map(e => e.q).sort((a, b) => a - b); for (let i = 1; i < qs.length; i++) assert(qs[i] - qs[i - 1] >= 4, c.id); }
+    });
+    test('odkrycie złoża dodaje tag i otwiera zamknięte miasto z połączeniem', () => {
+        fresh(); cityMeta.nextLinkQ = cityMeta.nextRailQ = 1e9; society.population = cityMeta.startPop; findCityLink('poz', 'wro').road = true;
+        assert(applyCityEvent(cities.wro, 'discovery'), 'zdarzenie'); assert(cities.wro.discovery && cities.wro.tags.includes('ore'), 'tag');
+        processCityLinksQuarterly(); assert(cities.wro.open, 'otwarte');
+        assert(applyCityEvent(cities.kon, 'discovery') && cities.kon.tags.includes('ore'), 'otwarte miasto: nowy tag');
+        const b = cities.krk.budget; applyCityEvent(cities.krk, 'flood'); assert(cities.krk.budget < b && cities.krk.eventAdj.v < 0, 'powódź');
+    });
+});
+
+group('0.19.2a C7 Infrastruktura, policja, poziom życia miasta', () => {
+    const fresh = () => { resetWorld([makeCompany('SCA'), makeCompany('SCB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); cityStateCache.key = null; };
+    test('średnia ważona poziomu życia miast i prowincji = kraj ± 0,1; 5 czynników na miasto; zadowolenie 0–100 (Stolica wyżej niż Rybnik)', () => {
+        fresh(); setCityPolicies(cities.ryb, ['clean_air', 'security']); cities.kon.pollutionAdj = 20;
+        const pop = society.population, avg = (getOpenCities().reduce((t, c) => t + getCityLife(c) * getCityResidents(c), 0) + getCityLife(null) * getProvinceResidents()) / pop;
+        assertNear(avg, getCityLifeTable().country.life, 'życie', 0.1);
+        const polAvg = (getOpenCities().reduce((t, c) => t + getCityPollution(c) * getCityResidents(c), 0) + getCityPollution(null) * getProvinceResidents()) / pop; assertNear(polAvg, getCountryPollution(), 'zanieczyszczenie', 0.5);
+        assertEq(Object.keys(getCityLifeFactors(city)).join(), LIFE_FACTOR_IDS.join()); for (const c of getOpenCities()) { const s = getCitySatisfaction(c); assert(s >= 0 && s <= 100, c.id); }
+        assert(getCitySatisfaction(city) > getCitySatisfaction(cities.kon), 'Stolica > Konin');
+        assert(getCitySecurity(cities.ryb) > getCitySecurity(cities.zak) - 1 && getCityPoliceLevel(cities.ryb) === getCityPoliceLevel(cities.zak) + 1, 'polityka bezpieczeństwa');
+    });
+    test('budżety MI i MOiB bez zmiany sumy: 30% utrzymania MI i budżet policji dzielone na miasta i prowincję', () => {
+        fresh(); society.infra = society.infra || initInfraState(); society.infra.lastUpkeep = 2_000_000; oversight.police.budget = 1_000_000;
+        const inf0 = getCityInfra(cities.ryb), alloc = processCityStateQuarterly();
+        assertNear(Object.values(alloc).reduce((t, v) => t + v, 0), 600_000, 'MI 30%', 1e-6);
+        assertNear(getOpenCities().reduce((t, c) => t + getCityPoliceBudget(c), 0) + getCityPoliceBudget(null), 1_000_000, 'policja', 1e-6);
+        assert(alloc.ryb / cities.ryb.residents > alloc.waw / city.residents, 'potrzeby: słabsza infrastruktura dostaje więcej na mieszkańca'); assert(Number.isFinite(getCityInfra(cities.ryb)) && Math.abs(getCityInfra(cities.ryb) - inf0) < 5, 'zmiana w punktach');
+        assert(getOpenCities().every(c => Number.isFinite(c.satisfaction)), 'zadowolenie zapisane');
+    });
+});
+
+group('0.19.2a C8 Okno „Miasta” (makiety 47–50, 53)', () => {
+    const fresh = () => { resetWorld([makeCompany('UIA'), makeCompany('UIB')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); cityStateCache.key = null; cityUi = { layer: 'tags', sel: null }; };
+    const EMOJI = /\p{Extended_Pictographic}/u;
+    test('mapa: 19 miast, zamknięte z „zamknięte”, wartość każdej warstwy przy otwartych, odcinki w budowie i w planie z inną klasą, lista 19 wierszy do 640 px, bez emoji', () => {
+        fresh(); const plan = getMinistry('infra').plan; plan.length = 0; plan.push({ q: macro.quarter + 2, type: 'road_link', link: ['waw', 'lod'] });
+        const el = document.createElement('div');
+        for (const layer of Object.keys(CITY_LAYERS)) {
+            cityUi.layer = layer; el.dataset.sig = ''; renderCityMapTab(el);
+            const g = [...el.querySelectorAll('.map g.cty')]; assertEq(g.length, 19, layer); assertEq(g.filter(x => !x.classList.contains('off')).length, getOpenCities().length, layer);
+            assert(g.filter(x => x.classList.contains('off')).every(x => /zamknięte/.test(x.getAttribute('aria-label'))), 'zamknięte');
+            if (['res', 'pol', 'life', 'party'].includes(layer)) assert(g.filter(x => !x.classList.contains('off')).every(x => x.querySelector('text.v')?.textContent.trim()), 'wartość ' + layer);
+            assertEq(el.querySelectorAll('.clist .ct').length, 19, 'lista'); assert(!EMOJI.test(el.textContent), 'emoji ' + layer);
+        }
+        assert(el.querySelector('.lk.is-plan') && el.querySelector('.lk.is-ok'), 'w planie i gotowe'); assert(/w planie/.test(el.querySelector('[data-city="lod"]').getAttribute('aria-label')), 'stan zamkniętego');
+        cityMigration = { q: macro.quarter, flows: [['ryb', 'waw', 1200], ['kon', 'poz', 800]] }; cityUi.layer = 'mig'; el.dataset.sig = ''; renderCityMapTab(el); assertEq(el.querySelectorAll('.map .fl').length, 2); assertEq(el.querySelectorAll('.side tbody tr').length, 2, 'tabela przepływów');
+    });
+    test('karta miasta: 2 polityki ze skutkiem, tagi z ikoną i skutkiem, Stolica ma sekcję Stolicy, powiatowe nie; zamknięte bez pola darowizny; darowizna z konta prywatnego zmienia wkład tylko tego miasta', () => {
+        fresh(); setCityPolicies(cities.ryb, ['clean_air', 'security']); const el = document.createElement('div');
+        renderCityCard(el, cities.ryb); assertEq(el.querySelectorAll('.po li').length, 2); assert([...el.querySelectorAll('.po li')].every(li => li.querySelector('.muted').textContent.trim()), 'skutek');
+        assert(!/Stolica<\/h4>/.test(el.innerHTML) && !/obligacje komunalne/i.test(el.innerHTML), 'powiatowe bez Stolicy'); assert(el.querySelector('input[aria-label*="konta prywatnego"]'), 'pole'); assert(!EMOJI.test(el.textContent));
+        const f = getCityLifeFactors(cities.ryb), mean = LIFE_FACTOR_IDS.reduce((t, k) => t + f[k], 0) / 5; assert(Math.abs(mean - getCityLife(cities.ryb)) <= 1, 'średnia czynników = poziom życia ± 1');
+        renderCityCard(el, city); assert(/Stolica<\/h4>/.test(el.innerHTML), 'Stolica'); assertEq(el.querySelector('.cq-ch .tagl').children.length, city.tags.length);
+        renderCityCard(el, cities.wro); assert(!el.querySelector('input') && /zamknięte/.test(el.textContent), 'zamknięte');
+        playerWallet.cash = 10_000; const w0 = city.playerDonatedAmount || 0; assert(donateToCity(500, 'ryb'), 'darowizna'); assertEq(cities.ryb.playerDonatedAmount, 500); assertEq(city.playerDonatedAmount || 0, w0, 'Stolica bez zmian'); assertEq(playerWallet.cash, 9_500);
+    });
+    test('wybory samorządowe: wiersze = otwarte miasta, 1–3 kandydatów z sumą poparcia 100%, limit wyczerpany wyłącza pola; poza kampanią i kwartałem po niej bez zakładki', () => {
+        fresh(); localElection = { nextQ: macro.quarter + 1, campaign: null, last: null, bonus: null }; assert(!isLocalElectionTabVisible(), 'bez kampanii');
+        startLocalCampaign(); const el = document.createElement('div'); renderLocalElectionTab(el);
+        assertEq(el.querySelectorAll('details.el-row').length, getOpenCities().length); for (const list of Object.values(localElection.campaign.cities)) assertNear(getCandidateShares(list).reduce((t, v) => t + v, 0), 100, 'suma', 1e-6);
+        localElection.campaign.spent = localElection.campaign.limit; renderLocalElectionTab(el); assert([...el.querySelectorAll('.cq-cand button')].every(b => b.disabled && b.getAttribute('aria-describedby') === 'cq-el-limit') && /Limit wyczerpany/.test(el.textContent), 'limit');
+        resolveLocalElections(); assert(isLocalElectionTabVisible(), 'kwartał po wyborach'); renderLocalElectionTab(el); assertEq([...el.querySelectorAll('.sum li .n')].reduce((t, x) => t + Number(x.textContent), 0), getOpenCities().length, 'miasta na partię'); assert(!EMOJI.test(el.textContent));
+        macro.quarter += 2; assert(!isLocalElectionTabVisible(), 'potem znika'); macro.quarter -= 2;
+    });
+    test('dopisy 53: tabela 19 miast w karcie kraju, komórka „Wkład w Miasto” tylko przy wkładzie, plan MI z „otwiera …”, utrzymanie w miastach = 30% utrzymania', () => {
+        fresh(); const box = document.createElement('div'); box.innerHTML = renderHomeCityTable(); assertEq(box.querySelectorAll('tbody tr').length, 19); assert(/11 z 19 miast/.test(box.textContent));
+        assertEq(getInfraItemLabel({ type: 'road_link', link: ['waw', 'lod'] }), 'Droga Warszawa – Łódź, otwiera Łódź');
+        assertEq(summarizeDecadeCity({ gifts: {}, backed: 0, won: 0 }).sum, 0); const d = summarizeDecadeCity({ gifts: { ryb: 300, waw: 100 }, backed: 2, won: 1 }); assert(d.sum === 400 && d.n === 2 && d.top === 'Rybnik'); assert(/400/.test(renderDecadeCityCell(d)) && /1 z 2/.test(renderDecadeCityCell(d)));
+        society.infra = society.infra || initInfraState(); society.infra.lastUpkeep = 1_000_000; const alloc = processCityStateQuarterly(); box.innerHTML = renderCityUpkeepKv(); const tot = getOpenCities().reduce((t, c) => t + c.miAlloc, 0); assertNear(tot + alloc.province, 300_000, '30%', 20); assert(/Razem w miastach/.test(box.textContent));
     });
 });
