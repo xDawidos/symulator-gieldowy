@@ -19525,7 +19525,7 @@ group('0.19.2b G1 Siedziby i oddziały', () => {
         fresh(); const s = stocks[0]; setLevel(s, 'PLATINUM'); const pow = getOpenCities().find(c => c.tier === 3 && c.id !== s.hq && cityAllowsEmitter(c, s));
         setCityPolicies(pow, ['infrastructure', 'housing']); const ann = getAnnualRevenue(s), cash = s.cash, rev = s.fundamentals.revenue;
         assertNear(getBranchOpenCost(s, pow), ann * 0.03, 'powiatowe 3%', 1); assert(openBranch(s, pow)); assertNear(cash - s.cash, ann * 0.03, 'z kasy', 1);
-        assertNear(s.fundamentals.revenue, rev * 1.03, 'przychód +3%', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.0015, 'utrzymanie (5% przychodu oddziału)', 1);
+        assertNear(s.fundamentals.revenue, rev * 1.03, 'przychód +3%', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.003, 'utrzymanie', 1);
         const woj = getOpenCities().find(c => c.tier === 2 && c.id !== s.hq); setCityPolicies(woj, ['investors', 'housing']); assertNear(getBranchOpenCost(s, woj), getAnnualRevenue(s) * 0.04 * 0.7, 'Przyciąganie inwestorów', 1);
     });
     test('Kurort bez oddziałów emitentów powyżej średniej', () => {
@@ -19536,7 +19536,7 @@ group('0.19.2b G1 Siedziby i oddziały', () => {
         fresh(); const [p, c] = stocks; setLevel(p, 'GOLD'); c.isSubsidiaryOf = p.symbol; const hq0 = c.hq; ensureStockOffices(); assertEq(c.hq, hq0, 'córka');
         p.hq = 'waw'; c.hq = 'waw'; c.branches = ['krk', 'gda', 'kat'].map(id => ({ c: id, q: 0, pct: 0.045 }));
         mergeCityOffices(p, c); assertEq(p.consolid.length, 1); const k = p.consolid[0]; assert(k.c === 'waw' && k.untilQ - macro.quarter >= 4 && k.untilQ - macro.quarter <= 6, 'konsolidacja');
-        assertNear(getBranchUpkeep(p) - p.branches.reduce((t, b) => t + getBranchUpkeepOne(p, b), 0), 0.2 * 0.06 * CITY_BRANCH_RULES.upkeepOfAct * getStockRevenue(p), '120% zamiast 200%', 1);
+        assertNear(getBranchUpkeep(p) - p.branches.reduce((t, b) => t + getBranchUpkeepOne(p, b), 0), 0.2 * 0.06 * 0.1 * getStockRevenue(p), '120% zamiast 200%', 1);
         assertEq(p.branches.length, 3); setLevel(p, 'BRONZE'); const q = stocks[2]; mergeCityOffices(p, { branches: [], hq: getOpenCities().find(x => !getStockOfficeCities(p).includes(x.id)).id, name: 'X' });
         assert(p.branchOverMa && p.branches.length === 4, 'ponad limit'); assertEq(canOpenBranch(p, getOpenCities().find(x => !getStockOfficeCities(p).includes(x.id))).why, 'after-ma');
         macro.quarter = k.untilQ; const cash = p.cash; resolveConsolidations(p); assertEq(p.consolid.length, 0, 'wybór bota'); assert(p.cash < cash, 'koszt wyboru'); macro.quarter = k.q || macro.quarter;
