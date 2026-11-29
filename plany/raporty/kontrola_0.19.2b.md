@@ -89,7 +89,18 @@ Serie bez interfejsu szły po 6 naraz, więc ich ms/kw. nie służy do bramki cz
 
    Wniosek 2: **ani W2, ani oddziały, ani Strefa czystego powietrza nie tłumaczą spadku** — wyłączenie oddziałów i Strefy naraz zostawia −0,95 pp (różnice między ramionami w granicach 1 SE; wynik „bez utrzymania” z 10 gier był szumem). Około −0,9 pp pochodzi z części wspólnej dla wszystkich ramion. Trop z sondy polityki (20 gier, w szumie): w 0.19.2b częściej rządzą Ludowcy (9–11% kwartałów wobec 6%), a ustawy idą w stronę wyższych kosztów pracy (płaca minimalna 0,50 → 0,65–0,75 poziomu, świadczenia 0,70 → 1,20). Kanał możliwy przez W1: poparcie w mieście z klas → wybory samorządowe → premia +1 pp w Sejmie; do sprawdzenia ramieniem bez wpływu klas na poparcie i bez premii sondażowej. Pozostali kandydaci (nie mierzone osobno): podatek mieszkańców ze skarbu (drobne 2), podatek miejski według polityk miasta siedziby, rozkład zanieczyszczenia i presja z miast ≥ 60.
 
-   Kod gry: bez zmian wobec 43faa63 (poprawka b492c4d cofnięta). Bramka marż 20 lat **poza** (−1,34 pp, SE 0,34).
+   Ostatnie dwa ramiona (polecenie dyrygenta), po 20 × 20 lat na tych samych ziarnach:
+
+| Ramię | Marże sektorów | Ludowcy u władzy | Płaca minimalna (poziom na końcu) | Świadczenia |
+|---|---|---|---|---|
+| baza 0.19.2a | — | 6,4% | 0,50 | 0,70 |
+| 0.19.2b bez zmian | −1,22 pp (SE 0,42) | 8,6% | 0,65 | 1,20 |
+| (A) bez wpływu klas na poparcie w mieście i bez premii +1 pp w Sejmie | −0,92 pp (SE 0,40) | 10,3% | 0,60 | 0,70 |
+| (B) podatek mieszkańców i podatek miejski jak w 0.19.2a (z niczego, do Stolicy według jej polityk) | −1,40 pp (SE 0,39) | 6,9% | 0,40 | 0,65 |
+
+   Wniosek 3: **żadne ramię nie wraca do −0,3…+0,3 pp; trop ustaw jest obalony** — w ramieniu (B) płaca minimalna i świadczenia są niższe niż w bazie, a marże spadają tak samo (−1,40 pp). Polityka z miast i nowe przepływy pieniędzy miast nie są przyczyną. Wszystkie siedem ramion daje −0,6…−1,4 pp, więc spadek nie pochodzi z jednego wyłączonego mechanizmu; zostają niesprawdzone: skutki tagów przez biura (średnia zero ważona przychodem, a bramka liczy średnią sektorów), podatek miejski według polityk (mierzony tylko razem z podatkiem mieszkańców), rozkład zanieczyszczenia i presja z miast ≥ 60, indeksy i zaawansowana produkcja (G3), lokalne blackouty (G7). Zgodnie z poleceniem bez dalszych ramion.
+
+   Kod gry: bez zmian wobec 43faa63 (poprawka b492c4d cofnięta). Bramka marż 20 lat **poza** (−1,34 pp, SE 0,34), przyczyna nieustalona.
 
 ## Decyzje i liczby zmienione wobec specyfikacji
 
