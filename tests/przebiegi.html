@@ -1626,6 +1626,18 @@ const PROBE_CITIES = `(function () {
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.cities = T; return r; };
 })();`;
 
+// 0.19.2b: sonda gospodarki miast — co kwartał miasta ponad pojemność, oddziały, zanieczyszczenie (kraj i średnia ważona), handel, blackouty lokalne, budżety i podatek od spółek miast. Wynik: pole cityEco.
+const PROBE_CITYECO = `(function () {
+    const s = window.__sim, T = s.cityEco = { q: [] };
+    const take = () => { if (typeof getOpenCities !== 'function' || typeof getCityCapacity !== 'function') return; const open = getOpenCities(), dom = stocks.filter(x => !x.assetType && !x.isBankrupt && !x.kind && x.hq);
+        T.q.push({ q: macro.quarter, over: open.filter(c => c.capOver > 0).length, use: +(open.reduce((t, c) => t + (c.capUsed || 0) / Math.max(1, c.capPool || 1), 0) / Math.max(1, open.length)).toFixed(3), br: +(dom.filter(x => (x.branches || []).length).length / Math.max(1, dom.length)).toFixed(3), nb: dom.reduce((t, x) => t + (x.branches || []).length, 0), con: dom.reduce((t, x) => t + (x.consolid || []).length, 0),
+            pol: +getCountryPollution().toFixed(2), polW: typeof getCitiesPollutionMean === 'function' ? +(getCitiesPollutionMean() - getCountryPollution()).toFixed(3) : null, polMax: Math.round(Math.max(...open.map(getCityPollution))), ret: typeof getRetailDemandFactor === 'function' ? +getRetailDemandFactor().toFixed(4) : null, covMin: +Math.min(...open.map(c => typeof getCityRetailCoverage === 'function' ? getCityRetailCoverage(c) : 1)).toFixed(3),
+            bo: open.filter(c => c.blackoutUntil >= macro.quarter).length, bb: Math.round(open.reduce((t, c) => t + (c.broadband || 0), 0) / Math.max(1, open.length)), adv: typeof getCityAdvancedShocks === 'function' ? Object.keys(getCityAdvancedShocks()).length : 0,
+            bud: Math.round(open.reduce((t, c) => t + (c.budget || 0), 0)), budCap: Math.round(city.budget), corp: Math.round(open.reduce((t, c) => t + (c.corpYear || 0), 0)), pres: +(society.energy?.pressure || 0).toFixed(1), green: +(macro.election?.support?.green || 0).toFixed(2) }); };
+    const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
+    const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.cityEco = T; return r; };
+})();`;
+
 async function oneRun(index) {
     localStorage.setItem('gra_inwestycyjna_debug_mode', '1');
     localStorage.setItem('gra_inwestycyjna_skip_intro', '1');
@@ -1642,6 +1654,7 @@ async function oneRun(index) {
     w.eval(PROBE_POLITICS);
     w.eval(PROBE_SOCIETY);
     w.eval(PROBE_CITIES);
+    w.eval(PROBE_CITYECO);
     const quarterMs = 300000 / SPEED;
     const startQ = w.eval('macro.quarter');
     w.eval('__sim.sample()');
