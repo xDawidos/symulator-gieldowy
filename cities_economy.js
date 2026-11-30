@@ -97,7 +97,7 @@ function openBranch(stock, c, who = 'bot') {
     adjustCompanyCash(stock, -cost);
     adjustBalanceSheet(stock, { assets: -cost, retainedEarnings: -cost });
     recordPayment(stock, 'external:oddzial', cost, `Oddział: ${c.name}`);
-    if (stock.fundamentals) stock.fundamentals.revenue *= 1 + pct; // aktywność podsektora +3–6% przychodu
+    if (stock.fundamentals) stock.fundamentals.revenue *= 1 + pct * (1 - CITY_BRANCH_RULES.upkeepOfAct); // aktywność podsektora +3–6% przychodu; 0.19.2c D0a: utrzymanie (10%) odjęte od dopłaty zamiast kosztu stałego
     stock.branches = [...(stock.branches || []), { c: c.id, q: macro.quarter, pct }];
     if (who === 'player' && typeof logEvent === 'function') logEvent(`${stock.name} otwiera oddział: ${c.name} (${formatZl(cost, 0)}).`, 'company');
     return true;
@@ -165,7 +165,8 @@ function mergeCityOffices(parent, child) {
     for (const id of getStockOfficeCities(child)) {
         if (!getCityById(id)) continue;
         if (own.has(id)) { (parent.consolid = parent.consolid || []).push({ c: id, untilQ: q + getRandomIntInRange(...CITY_BRANCH_RULES.consolidQ), from: child.name }); continue; }
-        parent.branches = [...(parent.branches || []), { c: id, q, pct: CITY_BRANCH_RULES.actPct[getCityById(id).tier], from: child.symbol }];
+        const share = Math.min(1, Math.max(0, getStockRevenue(child)) / Math.max(1, getStockRevenue(parent))); // 0.19.2c D0a: oddział z przejęcia ważony przychodem wchłoniętej spółki
+        parent.branches = [...(parent.branches || []), { c: id, q, pct: CITY_BRANCH_RULES.actPct[getCityById(id).tier] * share, from: child.symbol }];
         own.add(id);
     }
     if ((parent.branches || []).length > getBranchLimit(parent)) parent.branchOverMa = true; // oddziały ponad limit zostają, blokują nowe
@@ -222,7 +223,7 @@ function updateCityOfficeMeans() {
     for (const s of stocks) {
         if (!hasCityOffice(s) || !s.hq) continue;
         const rev = Math.max(0, getStockRevenue(s));
-        for (const sec of s.sector || []) { const r = getStockOfficeRaw(s, sec); if (!r) continue; const a = acc[sec] || (acc[sec] = [0, 0, 0]); a[0] += r.margin * rev; a[1] += r.growth * rev; a[2] += rev; }
+        for (const sec of [getMainSector(s)].filter(Boolean)) { /* 0.19.2c D0a: tylko sektor główny (średnia zero w sektorze głównym) */ const r = getStockOfficeRaw(s, sec); if (!r) continue; const a = acc[sec] || (acc[sec] = [0, 0, 0]); a[0] += r.margin * rev; a[1] += r.growth * rev; a[2] += rev; }
     }
     cityEco.tagMean = Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, a[2] > 0 ? [a[0] / a[2], a[1] / a[2]] : [0, 0]]));
     cityEco.q = macro.quarter;
@@ -230,7 +231,7 @@ function updateCityOfficeMeans() {
 function getCityOfficeAdj(stock, kind) {
     if (!stock?.hq || !hasCityOffice(stock)) return 0;
     if (cityEco.q !== macro.quarter) updateCityOfficeMeans();
-    const secs = stock.sector || [];
+    const secs = [getMainSector(stock)].filter(Boolean); // 0.19.2c D0a: skutek tagów tylko dla sektora głównego
     if (!secs.length) return 0;
     const i = kind === 'growth' ? 1 : 0;
     return secs.reduce((t, sec) => { const r = getStockOfficeRaw(stock, sec), m = cityEco.tagMean[sec]; return t + (r ? (i ? r.growth : r.margin) - (m ? m[i] : 0) : 0); }, 0) / secs.length;
@@ -431,7 +432,8 @@ function updateCityUniversities() {
 }
 function getCityIndexDev(c, kind) {
     const R = CITY_INDEX_RULES;
-    if (kind === 'science') return (c.uni ? R.uniScience : 0) + R.tierScience[c.tier] + ((c.tags || []).includes('uni') ? 3 : 0);
+    if (kind === 'science') return (c.uni ? R.uniScience * (typeof getUniversityEffect === 'function' ? getUniversityEffect(getUniversityOf(c)) : 1) : 0) + R.tierScience[c.tier] + ((c.tags || []).includes('uni') ? 3 : 0) + (typeof getCityFacultyScience === 'function' ? getCityFacultyScience(c) + getCitySciGroupScience(c) : 0); // 0.19.2c D7a, D8
+    if (typeof getCityHospitals === 'function' && getCityHospitals(c).length) return R.tierHealth[c.tier] + HOSPITAL_RULES.healthDev * (Math.min(1.5, getCityCareCoverage(c)) - 0.8); // 0.19.2c D7: szpitale z łóżkami
     return R.tierHealth[c.tier] + R.hospitalHealth * (Number(c.hospitals) || 0);
 }
 /** Indeks nauki albo zdrowia miasta (c = null: prowincja): kraj + odchylenie, średnia ważona mieszkańcami = kraj. */
@@ -461,8 +463,8 @@ function getCityCoverage(c) {
     const mun = getCityMunicipalCount(c), budgetOk = (Number(c.budget) || 0) > 0 ? 8 : -10;
     return {
         security: Math.round(clampValue(getCitySecurity(c) + 30, 0, 100)),
-        municipal: Math.round(clampValue(72 + Math.min(3, mun) * 6 + 0.4 * (getCityInfra(c) - 50) + budgetOk, 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget',
-        care: Math.round(clampValue(getCityIndex(c, 'health') + 30, 0, 100))
+        municipal: Math.round(clampValue(72 + Math.min(3, mun) * 6 + 0.4 * (getCityInfra(c) - 50) + budgetOk + (typeof getCityMunicipalObjAdj === 'function' ? getCityMunicipalObjAdj(c) : 0), 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget', // 0.19.2c: spalarnia +10
+        care: Math.round(clampValue(typeof getCityHospitals === 'function' && getCityHospitals(c).length ? getCityCareCoverage(c) * 100 : getCityIndex(c, 'health') + 30, 0, 100)) // 0.19.2c D7: łóżka / potrzeba
     };
 }
 /** Spółki miejskie w mieście (H7): niewprowadzone na giełdę należą do Stolicy (EkoGdańsk do Gdańska), notowane według siedziby. */
@@ -542,8 +544,13 @@ function payOfficeReitRent() {
     const list = stocks.filter(s => s.assetType === 'REIT' && !s.isBankrupt && ['office', 'mixed'].includes(s.reit?.type));
     const tot = list.reduce((t, s) => t + s.reit.portfolioValue, 0), pool = Math.min(tot * CITY_REIT_RULES.officeYieldMax / 4, stocks.reduce((t, s) => t + (s.branches?.length ? getBranchUpkeep(s) : 0), 0) * CITY_REIT_RULES.officeShare); // najwyżej 0,4% portfela rocznie
     if (!(pool > 0) || !(tot > 0)) return 0;
-    for (const s of list) s.reit.cityRent = (Number(s.reit.cityRent) || 0) + pool * s.reit.portfolioValue / tot;
-    return pool;
+    // 0.19.2c (decyzja użytkownika): czynsz płacą spółki z oddziałami, proporcjonalnie do utrzymania swoich oddziałów (z kasy, jako koszt)
+    const payers = stocks.filter(s => s.branches?.length && !s.isBankrupt), up = payers.map(getBranchUpkeep), upTot = up.reduce((a, b) => a + b, 0);
+    let paid = 0;
+    payers.forEach((s, i) => { const a = Math.min(pool * up[i] / Math.max(1e-9, upTot), Math.max(0, Number(s.cash) || 0)); if (!(a > 0)) return; adjustCompanyCash(s, -a); adjustBalanceSheet(s, { assets: -a, retainedEarnings: -a }); paid += a; });
+    if (!(paid > 0)) return 0;
+    for (const s of list) { const a = paid * s.reit.portfolioValue / tot; s.reit.cityRent = (Number(s.reit.cityRent) || 0) + a; recordPayment('external:najemcy-biur', s, a, 'Najem biur oddziałów'); }
+    return paid;
 }
 /** Obłożenie docelowe z miast: mieszkania z polityką „Budownictwo mieszkaniowe” (udział mieszkańców), galerie z pokryciem handlu (nadmiar powierzchni obniża obłożenie). */
 function getCityReitOccupancyAdj(type) {

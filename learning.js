@@ -2290,6 +2290,16 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Do którego miasta płynie podatek miejski spółki?', a: ['do miasta siedziby', 'zawsze do Stolicy', 'do skarbu państwa'], c: 0 }
         ]
     },
+    projektyMiejskie: { // 0.19.2c
+        title: 'Projekty i imprezy miejskie', get icon() { return academyIcon('budownictwo'); },
+        text: 'Miasta zamawiają obiekty z katalogu (lotnisko, dworzec, stadion, wieżowiec, obwodnica, metro i inne) w swoich limitach. Płaci miasto, państwo przez ministerstwo i konsorcjum spółek. Bonus z gotowego obiektu dostają spółki z tego miasta: siedziba w całości, oddział w połowie, przez 20 kwartałów; uczestnik konsorcjum spoza miasta dostaje opłatę z obiektu. Wielka impreza (igrzyska, mistrzostwa, wystawa) wymaga obiektów w terminie, a niezdążenie kosztuje miasto i poparcie. Szpitale mają łóżka i finansujących, uczelnie powołuje Ministerstwo Nauki, a Grupy Naukowe są spółkami Skarbu Państwa.',
+        example: () => typeof cityObjects === 'object' && city.id ? `${city.name}: obiektów gotowych ${cityObjects.filter(o => o.c === city.id && o.state === 'done').length}, w budowie ${cityObjects.filter(o => o.c === city.id && o.state === 'build').length}.` : '',
+        quiz: [
+            { q: 'Kto dostaje bonus z nowego obiektu w mieście?', a: ['spółki z siedzibą (100%) albo oddziałem (50%) w tym mieście', 'tylko konsorcjum', 'wszystkie spółki z kraju'], c: 0 },
+            { q: 'Ile trwa bonus z obiektu?', a: ['20 kwartałów', 'na zawsze', '2 kwartały'], c: 0 },
+            { q: 'Co grozi przy niezdążeniu z obiektami wielkiej imprezy?', a: ['odebranie imprezy, kary dla miast i spadek poparcia', 'nic', 'przesunięcie terminu'], c: 0 }
+        ]
+    },
     gospodarkaMiasta: { // 0.19.2b
         title: 'Gospodarka miasta', get icon() { return academyIcon('koszyk'); },
         text: 'Karta miasta ma zakładkę Gospodarka: pojemność w punktach infrastruktury, usługi lokalne (bezpieczeństwo, komunalne, opieka), naukę i zdrowie, handel i prąd. Dobra codzienne sprzedają się w dużej części przez galerie i sieci; gdy miastu brakuje powierzchni handlowej, popyt na te dobra spada i rosną szanse przetargu na galerię. Zaawansowana produkcja (półprzewodniki, leki, sprzęt medyczny) działa tylko w miastach z indeksem nauki co najmniej 50.',

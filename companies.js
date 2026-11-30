@@ -2999,7 +2999,7 @@ function initializeFundamentals(stock, force = false) {
     // Kalibracja: roczny zysk netto ≈ kapitalizacja / (C/Z sektora × luka wyceny spółki).
     // U3: luka wyceny sprawia, że na starcie są spółki tanie i drogie względem zysków.
     const netAnnual = stock.assetType === 'ResearchInstitute'
-        ? getInstituteQuarterlyIncome() * 4 // 0.14.2 P1: z licencji i grantów, nie z (być może kosmicznej) ceny
+        ? getInstituteQuarterlyIncome() * 4 * (stock.sciGroup && typeof getSciGroupIncomeMult === 'function' ? getSciGroupIncomeMult(stock) : 1) // 0.14.2 P1: z licencji i grantów, nie z (być może kosmicznej) ceny
         : marketCap / (profile.pe * stock.valuationGap);
     const ebtAnnual = netAnnual / (1 - COMPANY_INCOME_TAX_RATE);
     const operatingMargin = Math.max(0.05, profile.margin * (1 + stock.marginAdj) - profile.da);
@@ -3311,7 +3311,7 @@ function computeQuarterResults(stock) {
     // 0.13: marża = marża_bazowa + udział_kosztu_pracy × (1 − indeks); neutralnie (indeks 1,0) bez zmian.
     const controller = stock.deputies ? (1 - getDeputyFactor(stock, 'costs')) * (1 - stabilizedBaseMargin) : 0; // 0.17.3 R3: Kontroler, koszty −0,5%
     const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock) + (typeof getCityMarginAdj === 'function' ? getCityMarginAdj(stock) : 0))); // 0.19.1a A5: polityki sektorowe; 0.19.2b G1: tagi i polityki miast biur
-    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0) + (typeof getBranchUpkeep === 'function' ? getBranchUpkeep(stock) : 0); // 0.19.2b G1: utrzymanie oddziałów
+    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0); // 0.19.2c D0a: utrzymanie oddziałów nie jest już kosztem stałym (odjęte od dopłaty przychodu przy otwarciu)
 
     // Działające inwestycje: kwartalny zysk lub strata (investments.js).
     const investmentResult = typeof processOperatingInvestments === 'function' ? processOperatingInvestments(stock) : 0;
@@ -3820,7 +3820,7 @@ function computeQuarterOperatingResult(stock, marketCap, totalUnlockedTechs) {
 
     } else if (stock.assetType === 'ResearchInstitute') {
         // 🧪 Instytuty
-        quarterlyEarnings = getInstituteQuarterlyIncome(totalUnlockedTechs) * getRandomInRange(0.9, 1.1); // 0.14.2 P1: granty + licencje
+        quarterlyEarnings = getInstituteQuarterlyIncome(totalUnlockedTechs) * getRandomInRange(0.9, 1.1) * (stock.sciGroup && typeof getSciGroupIncomeMult === 'function' ? getSciGroupIncomeMult(stock) : 1); // 0.14.2 P1: granty + licencje; 0.19.2c D8: Grupa = suma instytucji + 10%
     
     // ===>>> NOWA LOGIKA DLA FINANSÓW KONSUMENCKICH <<<===
     } else if (stock.assetType === 'DebtCollector') {
@@ -6406,7 +6406,7 @@ function updateResearchProgress(deltaTime) {
                 }
 
                 // Dodaj punkty postępu
-                stock.research.progress += researchPoints * getScienceResearchFactor() * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
+                stock.research.progress += researchPoints * getScienceResearchFactor() * (typeof getFacultyResearchFactor === 'function' ? getFacultyResearchFactor(stock) : 1) * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
 
                 // Sprawdź, czy badanie zostało ukończone
                 const currentTechCost = technologies[stock.research.currentTech]?.cost;

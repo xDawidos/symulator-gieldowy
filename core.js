@@ -6488,6 +6488,7 @@ function computePartySupport(withNoise = true) {
     }
     if (badTimes && ruling !== 'social' && support.social !== undefined) support.social += SOCIAL_CRISIS_BONUS;
     if (support[ruling] !== undefined && typeof getLifeVoteAdj === 'function') support[ruling] += getLifeVoteAdj(); // 0.17.2 E6
+    if (support[ruling] !== undefined && typeof getBigEventGovPenalty === 'function') support[ruling] -= getBigEventGovPenalty(); // 0.19.2c D6: odebrana wielka impreza
     if (support.green !== undefined) support.green += Math.max(0, (Number(society.energy?.pollution) || 0) - 30) * GREENS_POLLUTION_SUPPORT + (typeof getEcoPressure === 'function' ? getEcoPressure() * ECO_PRESSURE_RULES.greensSupport : 0); // 0.18.6 O5: + presja × 0,05 pp
     const gini = getGini(); // 0.19.1b B1: nierówności
     if (gini > GINI_RULES.high) for (const id of ['people', 'commie']) { if (support[id] !== undefined) support[id] += (gini - GINI_RULES.high) * GINI_RULES.protest; }

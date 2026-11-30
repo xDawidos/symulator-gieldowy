@@ -31,7 +31,7 @@ const LEGACY_SAVE_KEYS = ['gra_inwestycyjna_dawid_save_v2', 'gra_inwestycyjna_da
 // v16: waluty i kantor (kursy, gotówka w walutach), kwity depozytowe GDR. Zapis v15 migruje: kursy startowe, bez walut i GDR.
 // v28 (0.19.1b): society.classTarget, society.income, history.classes/gini (B1); society.health, society.science (B2); society.ministries.health/science (B3). Zapis v27: cel = start, indeksy z czynników poziomu życia, poziomy ministerstw z udziału programów.
 // v29 (0.19.1c): playerPortfolio/playerWallet.portfolio[].sl, tp (Z3); exchangeLinks.intl.name/short, communityName/communityShort/communityQ, countryState[id].linkQ (Z5); bez Włoskiej Giełdy (Z8). Zapis v28: nazwy giełd wspólnych i kwartały połączeń dopisane raz, spółki PRV na NH albo poza giełdę.
-const SAVE_FORMAT_VERSION = 31; // 0.19.2b: stock.hq, stock.branches, stock.consolid, w miastach: bld, capUsed/capPool, retail, broadband, classesAdj, emDev, uni, hospitals, gridCap (bez migracji); v30 0.19.2a: cities (miasta poza Stolicą; Stolica w city); v29 0.19.1a: macro.election.parties, dropWatch, donations według id (A1); kolejne części dopisują: society.ministries (A2, A10), laws.emissionTrading i society.ets (A3, A11), sectorPolicies, playerProfile.lobby (A5), playerProfile.nepotism (A6), stock.shady (A12), countryState[id].pol (A8); v26 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
+const SAVE_FORMAT_VERSION = 32; // 0.19.2c: cityObjects (obiekty miast, szpitale), cityFests, bigEvent, bigEventHistory, universities, universitiesMeta, stock.sciGroup, projekty specjalne z miastem i zamawiającym (bez migracji); v31 0.19.2b: stock.hq, stock.branches, stock.consolid, w miastach: bld, capUsed/capPool, retail, broadband, classesAdj, emDev, uni, hospitals, gridCap (bez migracji); v30 0.19.2a: cities (miasta poza Stolicą; Stolica w city); v29 0.19.1a: macro.election.parties, dropWatch, donations według id (A1); kolejne części dopisują: society.ministries (A2, A10), laws.emissionTrading i society.ets (A3, A11), sectorPolicies, playerProfile.lobby (A5), playerProfile.nepotism (A6), stock.shady (A12), countryState[id].pol (A8); v26 0.18.2 G1: kawa (9. kontrakt; stary zapis: cena średnia), nowe ogniwa i dobra łańcuchów; v25 0.18.1 P1: metale → żelazo i miedź (migracja ceny, ETC, koszyka i pozycji), ogniwa łańcuchów; v24 0.18.0 R2: bez kwitów depozytowych (klucz `giants` zamiast `gdr`); v23 0.17.2: society.energy, society.greens, stock.power, deposit, energyOrder, ecoCut, esg, nuclearUnits, oversight.energy (pola opcjonalne, stare zapisy uzupełnia pierwszy kwartał)
 const SUPPORTED_SAVE_VERSIONS = [SAVE_FORMAT_VERSION]; // 0.19.1c Z10 (decyzja użytkownika 2026-11-26): nowa aktualizacja, nowy zapis; kod migracji starszych wersji zostaje, ale się nie uruchamia
 const OLD_SAVE_MESSAGE = 'Uwaga! grasz na starej wersji, zrestartuj grę aby kontynuować';
 let oldSaveBlocked = false; // zapis z innej wersji: gra stoi, nic się nie zapisuje, dopóki gracz nie wybierze „Nowa gra”
@@ -231,6 +231,7 @@ function buildSaveSnapshot({ compact = 0 } = {}) {
         aiCompetitors: serializeWithStockRefs(aiCompetitors),
         city: serializeWithStockRefs(city),
         cities, cityLinks, cityMeta, localElection, cityMigration, // 0.19.2a C1, C2, C4, C5
+        cityObjects, cityFests, bigEvent, bigEventHistory, universities, universitiesMeta, // 0.19.2c D1, D5, D6, D7
         centralBank: serializeWithStockRefs(centralBank),
         specialists: typeof serializeSubcontractors === 'function' ? serializeSubcontractors() : serializeWithStockRefs(specialists), // 0.15.5 B6: wersja skrócona
         constructionAwardLog, // 0.15.5 B1: okno wygranych przetargów (pole opcjonalne)
@@ -632,6 +633,10 @@ function applySaveSnapshot(snapshot) {
     cityLinks = Array.isArray(snapshot.cityLinks) ? snapshot.cityLinks : []; cityMeta = snapshot.cityMeta && typeof snapshot.cityMeta === 'object' ? snapshot.cityMeta : {}; // C2
     localElection = snapshot.localElection && typeof snapshot.localElection === 'object' ? snapshot.localElection : { nextQ: null, campaign: null, last: null, bonus: null }; // C4
     cityMigration = snapshot.cityMigration && Array.isArray(snapshot.cityMigration.flows) ? snapshot.cityMigration : { q: null, flows: [] }; // C5
+    cityObjects = Array.isArray(snapshot.cityObjects) ? snapshot.cityObjects : []; // 0.19.2c D1
+    cityFests = Array.isArray(snapshot.cityFests) ? snapshot.cityFests : []; // D5
+    bigEvent = snapshot.bigEvent && typeof snapshot.bigEvent === 'object' ? snapshot.bigEvent : null; bigEventHistory = Array.isArray(snapshot.bigEventHistory) ? snapshot.bigEventHistory : []; // D6
+    universities = Array.isArray(snapshot.universities) ? snapshot.universities : []; universitiesMeta = snapshot.universitiesMeta && typeof snapshot.universitiesMeta === 'object' ? snapshot.universitiesMeta : { lastQ: null }; // D7
     if (snapshot.centralBank) centralBank = resolveOther(snapshot.centralBank);
     const savedSpecialists = typeof deserializeSubcontractors === 'function' ? deserializeSubcontractors(snapshot.specialists) : snapshot.specialists;
     if (Array.isArray(savedSpecialists)) specialists = resolveOther(savedSpecialists);
@@ -2143,6 +2148,7 @@ function createNewWorld() {
     initMarketOperators(); // GPW i przyszli operatorzy rynków (markets.js)
     initDefenseSector(); // spółki zbrojeniowe i fundusz Gwardia (defense.js)
     specialProjects = createSpecialProjects(); // projekty specjalne miasta (projects.js)
+    cityObjects = []; cityFests = []; bigEvent = null; bigEventHistory = []; universities = []; universitiesMeta = { lastQ: null }; // 0.19.2c D1, D5, D6, D7
     marketStabilityProject = createMarketStabilityProject();
     ensureAllStockSegments(); // 0.14 T1a: sektory z rejestru i segmenty (przed ETF-ami i zatrudnieniem)
     applyStartSubsectors(); // 0.14 T2: podsektory spółek startowych (tabela)

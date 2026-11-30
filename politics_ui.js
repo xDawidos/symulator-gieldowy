@@ -215,7 +215,7 @@ function renderMinistryProgram(id) {
 }
 function renderMinistryExtras(id) {
     const blocks = [renderMinistryBudget(id), renderMinistryProgram(id)].filter(Boolean);
-    return `${blocks.length ? `<div class="two full">${blocks.join('')}</div>` : ''}${renderMinistryNationalization(id)}`;
+    return `${blocks.length ? `<div class="two full">${blocks.join('')}</div>` : ''}${renderMinistryNationalization(id)}${id === 'science' && typeof renderUniversitiesSection === 'function' && city?.id ? renderUniversitiesSection() : ''}`; // 0.19.2c (56)
 }
 function renderInfraMinistryCard() {
     const m = getMinistry('infra'), def = MINISTRIES.infra, lvl = INFRA_LEVELS[m.level], inf = ensureInfra(), upkeep = inf.lastUpkeep || 0, inst = inf.lastInstallments || 0, MODES = { sea: ['Morska', 'transport-sea'], air: ['Lotnicza', 'transport-air'], land: ['Lądowa', 'transport-land'] }, TYPE_ICON = { port: 'transport-sea', airport: 'transport-air', rail: 'magistrala', highway: 'transport-land' };

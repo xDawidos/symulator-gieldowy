@@ -1411,7 +1411,7 @@ const PROBE_018 = `(function () {
     let first = null;
     // G6 (Z11): wynik REIT-ów (kurs × dywidenda kwartalna, indeks łańcuchowy) według typu portfela
     T.reit = {}; let reitQ = -1;
-    const sampleReits = () => { if (macro.quarter === reitQ) return; reitQ = macro.quarter; for (const x of stocks.filter(y => y.assetType === 'REIT' && !y.isBankrupt)) { const e = T.reit[x.symbol] || (T.reit[x.symbol] = { type: x.reit?.type || '?', idx: 1, p: x.price, n: 0 }); if (e.p > 0 && x.price > 0) { e.idx *= x.price / e.p * (1 + (typeof getTrailingDividendYield === 'function' ? getTrailingDividendYield(x) : 0) / 4); e.n++; } e.p = x.price; } };
+    const sampleReits = () => { if (macro.quarter === reitQ) return; reitQ = macro.quarter; for (const x of stocks.filter(y => y.assetType === 'REIT' && !y.isBankrupt)) { const e = T.reit[x.symbol] || (T.reit[x.symbol] = { type: x.reit?.type || '?', idx: 1, p: x.price, sh: x.totalShares, n: 0 }); const k = e.sh > 0 ? x.totalShares / e.sh : 1, split = k >= 1.5 || k <= 0.67 ? k : 1; /* 0.19.2c: korekta splitu (HOR startuje z kursem > 1000 i dzieli akcje; bez korekty indeks spadał) */ if (e.p > 0 && x.price > 0) { e.idx *= x.price * split / e.p * (1 + (typeof getTrailingDividendYield === 'function' ? getTrailingDividendYield(x) : 0) / 4); e.n++; } e.p = x.price; e.sh = x.totalShares; } };
     const origSample = s.sample; s.sample = function () { sampleReits(); const r = origSample.apply(this, arguments); if (!first && macro.quarter >= (s.startQ ?? 0) + 1) { const u = unitRows(); if (Object.keys(u).length) first = u; } return r; };
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.p018 = { tiers: T.tiers || [], esg: T.esg || [], rstat: typeof ratingState === 'object' ? ratingState.stats : null, qerr: typeof quarterStepErrors === 'object' ? quarterStepErrors : [], knf: typeof knfRules === 'object' ? knfRules.history : [], prof: Object.fromEntries(Object.entries(T.prof).map(([k, v]) => [k, [Math.round(v.ms), v.n]])), start: first, end: unitRows(), chains: T.q, chainMs: T.ms, gain: T.gainRes, reit: Object.fromEntries(Object.entries(T.reit).map(([k, e]) => [k, { type: e.type, cagr: e.n > 3 ? +(Math.pow(e.idx, 4 / e.n) - 1).toFixed(4) : null }])) }; return r; };
 })();`;
@@ -1638,6 +1638,22 @@ const PROBE_CITYECO = `(function () {
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.cityEco = T; return r; };
 })();`;
 
+// 0.19.2c D0: sonda projektów — co kwartał suma bonusów projektów (wzrost i wycena) na spółkach krajowych, projekty ukończone, konsorcja, przepustowość lotnicza, dochód instytutów, obiekty miast i imprezy. Wynik: pole proj.
+const PROBE_PROJ = `(function () {
+    const s = window.__sim, T = s.proj = { q: [] };
+    const take = () => { if (typeof getSpecialProjectGrowth !== 'function') return; const dom = stocks.filter(x => !x.assetType && !x.isBankrupt && !x.kind), sp = typeof specialProjects === 'object' ? specialProjects : { completed: [], active: [] };
+        const g = dom.map(getSpecialProjectGrowth), v = dom.map(x => getSpecialProjectValuation(x) - 1), rev = dom.map(x => Math.max(0, x.fundamentals?.revenue || 0)), rt = rev.reduce((a, b) => a + b, 0) || 1;
+        const objs = typeof cityObjects === 'object' && Array.isArray(cityObjects) ? cityObjects : null, ev = typeof bigEvent === 'object' && bigEvent ? bigEvent : null;
+        T.q.push({ q: macro.quarter, bon: +g.reduce((a, b) => a + b, 0).toFixed(5), bonW: +(g.reduce((a, b, i) => a + b * rev[i], 0) / rt).toFixed(6), val: +v.reduce((a, b) => a + b, 0).toFixed(4), nB: g.filter(x => x > 0).length, maxB: +Math.max(0, ...g).toFixed(4), maxV: +Math.max(0, ...v).toFixed(4),
+            done: sp.completed.length, act: sp.active.length, cons: sp.completed.reduce((t, p) => t + (p.participants || []).length, 0), fee: sp.completed.reduce((t, p) => t + (p.participants || []).filter(m => m.fee).length, 0),
+            air: +(typeof getInfraCapacity === 'function' ? getInfraCapacity('air') : 1).toFixed(3), inst: Math.round(typeof getInstituteQuarterlyIncome === 'function' ? getInstituteQuarterlyIncome() : 0),
+            obj: objs ? objs.filter(o => o.state === 'done').length : null, objB: objs ? objs.filter(o => o.state === 'build').length : null, ev: ev ? (ev.phase || null) : null, evN: typeof bigEventHistory === 'object' && Array.isArray(bigEventHistory) ? bigEventHistory.length : null,
+            evFail: typeof bigEventHistory === 'object' && Array.isArray(bigEventHistory) ? bigEventHistory.filter(e => e.failed || e.lost).length : null, evLost: typeof bigEventHistory === 'object' && Array.isArray(bigEventHistory) ? bigEventHistory.filter(e => e.lost).length : null, uni: typeof universities === 'object' && Array.isArray(universities) ? universities.filter(u => u.state === 'done').length : null,
+            sg: stocks.filter(x => x.sciGroup).length, sgFloat: stocks.filter(x => x.sciGroup && (x.stateOwnershipPct ?? 1) < 1).length, care: typeof getCountryCareCoverage === 'function' ? +getCountryCareCoverage().toFixed(3) : null, mails: typeof politicalMailState === 'object' ? politicalMailState?.count ?? null : null }); };
+    const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
+    const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.proj = T; return r; };
+})();`;
+
 async function oneRun(index) {
     localStorage.setItem('gra_inwestycyjna_debug_mode', '1');
     localStorage.setItem('gra_inwestycyjna_skip_intro', '1');
@@ -1655,6 +1671,7 @@ async function oneRun(index) {
     w.eval(PROBE_SOCIETY);
     w.eval(PROBE_CITIES);
     w.eval(PROBE_CITYECO);
+    w.eval(PROBE_PROJ);
     const quarterMs = 300000 / SPEED;
     const startQ = w.eval('macro.quarter');
     w.eval('__sim.sample()');

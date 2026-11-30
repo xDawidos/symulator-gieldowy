@@ -331,7 +331,7 @@ function changeReputationWithMayor(amount) {
 /** Co kwartał: start festynu, gdy minęło odliczanie (raz w roku). */
 function processCityQuarterly() {
     ensureCityModel();
-    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); if (typeof processCityEconomyQuarterly === 'function') processCityEconomyQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6; 0.19.2b
+    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); if (typeof processCityFestsQuarterly === 'function') processCityFestsQuarterly(); if (typeof processCityEconomyQuarterly === 'function') processCityEconomyQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6; 0.19.2b
     if (!festival && nextFestivalCountdown <= 0) updateCity();
     if (ensurePpp().offers.filter(o => o.payer !== 'state').length < 2) generatePppOffer(); // nowy projekt PPP co kwartał
 }
@@ -735,6 +735,9 @@ const MEGA_PROJECTS = [
     { id: 'offshore',   name: 'Morska farma wiatrowa',         icon: '🌬️', cost: 55e6, quarters: 8, sectors: ['Energia', 'Chemia'],                   bonus: { growth: 0.009, valuation: 0.05, health: 0.4 } }
 ];
 
+const CITY_FESTS_REPLACE_TIMED = true; // 0.19.2c D5: projekty czasowe stały się imprezami miejskimi (city_projects.js) albo projektami miast (dworzec, wały)
+const MEGA_NATIONAL = ['nuclear', 'offshore']; // 0.19.2c D1: zostają krajowe; reszta MEGA_PROJECTS to definicje projektów miejskich (CITY_PROJECTS)
+
 const TIMED_PROJECT_TEMPLATES = [
     { id: 'games',    name: 'Igrzyska akademickie',     icon: '🏅', cost: 6e6, quarters: 3, sectors: ['Usługi', 'Turystyka', 'Media'], bonus: { growth: 0.003, valuation: 0.01, health: 0.1 } },
     { id: 'climate',  name: 'Szczyt klimatyczny',       icon: '🌍', cost: 4e6, quarters: 2, sectors: ['Energia', 'Chemia', 'Usługi'],  bonus: { growth: 0.002, valuation: 0.015, health: 0.1 } },
@@ -771,15 +774,16 @@ function getActiveSpecialBonuses(stock) {
     const quarter = getProjectQuarter();
     return (stock?.specialBonuses || []).filter(b => !b.until || b.until > quarter);
 }
+const SPECIAL_BONUS_CAP = { growth: 0.006, valuation: 0.05 }; // 0.19.2c D3 (H13): suma na spółkę najwyżej +0,6 pp wzrostu na kwartał i +5% wyceny
 
 /** Dodatek do kwartalnego wzrostu przychodów (computeQuarterResults). */
 function getSpecialProjectGrowth(stock) {
-    return getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.growth, 0);
+    return Math.min(SPECIAL_BONUS_CAP.growth, getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.growth, 0));
 }
 
 /** Mnożnik wyceny (getValuationMultiplier). */
 function getSpecialProjectValuation(stock) {
-    return 1 + getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.valuation, 0);
+    return 1 + Math.min(SPECIAL_BONUS_CAP.valuation, getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.valuation, 0));
 }
 
 /** Przejęcie: bonusy celu przechodzą na spółkę przejmującą. */
@@ -843,15 +847,15 @@ function findConsortiumCandidates(project, exclude = []) {
 }
 
 /** Nowy projekt w fazie zapisów (konsorcjum AI + miejsce dla spółki funduszu). */
-function createProject(def, { timed = false, deadline = null } = {}) {
+function createProject(def, { timed = false, deadline = null, cityId = null, orderer = null, ministry = null, fin = null } = {}) {
     const project = {
         id: `sp${specialProjects.nextId++}`, templateId: def.id, name: def.name, icon: def.icon, timed,
         cost: def.cost, quarters: def.quarters, sectors: def.sectors, bonus: def.bonus,
         status: 'signup', signupLeft: CONSORTIUM_SIGNUP_QUARTERS, progress: 0, deadline,
-        participants: [], builder: null
+        participants: [], builder: null, ...(cityId ? { cityId, orderer, ministry, fin } : {}) // 0.19.2c D1: projekt miejski (miasto i zamawiający)
     };
     // Boty dobierają uczestników (max 4 — jedno miejsce zostaje na zapisy).
-    let remaining = project.cost * (1 - BUILDER_SHARE);
+    let remaining = getConsortiumNeed(project);
     for (const stock of findConsortiumCandidates(project).slice(0, 4)) {
         if (remaining <= 0) break;
         const contribution = Math.min(remaining, stock.cash * 0.3, project.cost * MAX_MEMBER_SHARE);
@@ -860,9 +864,13 @@ function createProject(def, { timed = false, deadline = null } = {}) {
         remaining -= contribution;
     }
     specialProjects.active.push(project);
+    if (cityId) { logEvent(`Projekt miejski: ${def.name} (${formatProjectMoney(def.cost)}). Konsorcjum: ${project.participants.map(p => p.name).join(', ') || 'szuka uczestników'}.`, 'city'); return project; }
     logEvent(`🏗️ Miasto ogłasza ${timed ? 'projekt czasowy' : 'megaprojekt'} ${def.icon} ${def.name} (${formatProjectMoney(def.cost)}). Konsorcjum: ${project.participants.map(p => p.name).join(', ') || 'szuka uczestników'}.`, 'city');
     return project;
 }
+
+/** Część kosztu dla konsorcjum (bez wykonawcy); 0.19.2c D2: w projekcie miejskim po odjęciu wkładu miasta i państwa. */
+function getConsortiumNeed(project) { return Math.max(0, project.fin ? project.fin.cons - project.cost * BUILDER_SHARE : project.cost * (1 - BUILDER_SHARE)); }
 
 function formatProjectMoney(value) {
     return `${formatNumberPl(value / getBaseScale() / 1e6, 1)} mln ${getBaseCurrency()}`;
@@ -892,11 +900,12 @@ function joinConsortium(projectId, symbol, amount) {
 /** Start budowy: wpłaty uczestników (gotówka → inwestycja w aktywach), wykonawca. */
 function startProjectBuild(project) {
     const builder = findBuilder(project);
-    const needed = project.cost * (1 - BUILDER_SHARE) - getProjectBondTotal(project);
+    const needed = getConsortiumNeed(project) - getProjectBondTotal(project);
     const funding = project.participants.filter(p => stocks.some(s => s.symbol === p.symbol && s.cash >= p.amount)).reduce((sum, p) => sum + p.amount, 0);
     if (!builder || funding < needed * 0.999) return false;
+    if (project.cityId && typeof payCityProjectShares === 'function' && !payCityProjectShares(project)) return false; // 0.19.2c D2: wkład miasta i państwa
     // Skalowanie wkładów do kosztu (nadwyżka nie jest pobierana).
-    const scale = needed / funding;
+    const scale = funding > 0 ? needed / funding : 0;
     for (const member of project.participants) {
         const stock = stocks.find(s => s.symbol === member.symbol);
         if (!stock || stock.cash < member.amount) { member.amount = 0; continue; }
@@ -908,7 +917,7 @@ function startProjectBuild(project) {
     adjustCompanyCash(builder, -builderShare);
     project.builder = { symbol: builder.symbol, name: builder.name, amount: builderShare };
     // Wykonawca: marża 8% od wpłat konsorcjum jako przychód (reszta to koszty materiałów i podwykonawców).
-    const margin = getProjectFunding(project) * 0.08;
+    const margin = (getProjectFunding(project) + (project.fin ? project.fin.city + project.fin.state : 0)) * 0.08; // 0.19.2c D2: także od wkładu miasta i państwa
     adjustCompanyCash(builder, margin);
     adjustBalanceSheet(builder, { assets: margin, retainedEarnings: margin });
     project.status = 'building';
@@ -922,7 +931,8 @@ function completeProject(project) {
     const total = getProjectFunding(project) + (project.builder?.amount || 0);
     const until = project.timed ? quarter + Math.min(MAX_TIMED_BONUS_QUARTERS, project.bonusQuarters || MAX_TIMED_BONUS_QUARTERS) : null;
     const members = [...project.participants, ...(project.builder ? [{ ...project.builder, builder: true }] : [])];
-    for (const member of members) {
+    if (project.cityId && typeof grantCityProjectBonuses === 'function') grantCityProjectBonuses(project); // 0.19.2c D3: bonus dla spółek z miasta zamiast dla konsorcjum
+    else for (const member of members) {
         const stock = stocks.find(s => s.symbol === member.symbol);
         if (!stock) continue;
         const share = member.amount / Math.max(1, total);
@@ -937,6 +947,7 @@ function completeProject(project) {
     specialProjects.active = specialProjects.active.filter(p => p !== project);
     specialProjects.completed.unshift(project);
     logEvent(`🎉 Ukończono ${project.icon} ${project.name}! Bonusy dla: ${members.map(m => m.name).join(', ')}${project.timed ? ` (do ${MAX_TIMED_BONUS_QUARTERS / 4} lat)` : ''}.`, 'city');
+    if (project.cityId && typeof completeCityObject === 'function') { completeCityObject(project); grantCityProjectFees(project); } // 0.19.2c D1, D2
     createSuperprojectCompany(project);
     if (typeof migrateLegacyInfraMegaProjects === 'function') migrateLegacyInfraMegaProjects(); // 0.17 S5: stare lotnisko / port w budowie → obiekt S5
 }
@@ -953,6 +964,8 @@ const SUPERPROJECT_STATE_SHARE = 0.8;
 
 function createSuperprojectCompany(project) {
     const def = project.timed ? null : SUPERPROJECT_COMPANIES[project.templateId];
+    const have = def && stocks.find(s => s.symbol === def.symbol && !s.isBankrupt);
+    if (have && project.cityId) return growSuperprojectCompany(have, project); // 0.19.2c: kolejny obiekt tego typu powiększa spółkę zamiast tworzyć nową
     if (!def || stocks.some(s => s.symbol === def.symbol)) return null;
     const mega = MEGA_PROJECTS.find(p => p.id === project.templateId);
     const stock = {
@@ -974,6 +987,15 @@ function createSuperprojectCompany(project) {
     stocks.push(stock);
     initializeFundamentals(stock, true);
     logEvent(`🏛️ ${mega.icon} ${def.name} (${def.symbol}) — spółka państwowa z ukończonego projektu — debiutuje na GPW (Skarb Państwa ${Math.round(SUPERPROJECT_STATE_SHARE * 100)}%).`, 'city');
+    return stock;
+}
+
+/** 0.19.2c: kolejny obiekt (szpital, kampus, centrum wystawiennicze) wnosi aktywa (kapitał od państwa = koszt obiektu) i przychód w tej samej proporcji. */
+function growSuperprojectCompany(stock, project) {
+    const assets = Math.max(1, Number(stock.balanceSheet?.assets) || 1), add = Math.max(0, Number(project.cost) || 0), k = add / assets;
+    adjustBalanceSheet(stock, { assets: add, shareCapital: add });
+    if (stock.fundamentals) stock.fundamentals.revenue *= 1 + Math.min(1, k);
+    stock.superObjects = (Number(stock.superObjects) || 1) + 1;
     return stock;
 }
 
@@ -1011,12 +1033,13 @@ function processSpecialProjectsQuarterly() {
     // Oferty czasowe: wygasają po terminie.
     specialProjects.timedOffers = specialProjects.timedOffers.filter(offer => offer.deadline > quarter);
 
-    // Nowe megaprojekty i projekty czasowe.
-    if (specialProjects.active.length < MAX_ACTIVE_PROJECTS && Math.random() < 0.2) {
-        const free = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id));
+    // Nowe megaprojekty krajowe (0.19.2c D1: pozostałe 7 to projekty miejskie, city_projects.js) i projekty czasowe.
+    if (typeof processCityProjectsQuarterly === 'function' && typeof getOpenCities === 'function' && city?.id) { processCityProjectsQuarterly(); processBigEventQuarterly(); processHospitalsQuarterly(); processUniversitiesQuarterly(); processSciGroupsQuarterly(); } // 0.19.2c D1, D6, D7, D8
+    if (specialProjects.active.filter(p => !p.cityId).length < MAX_ACTIVE_PROJECTS && Math.random() < 0.2 * MEGA_NATIONAL.length / MEGA_PROJECTS.length) {
+        const free = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id));
         if (free.length) createProject(getRandomElement(free));
     }
-    if (specialProjects.timedOffers.length < 2 && Math.random() < 0.25) {
+    if (!CITY_FESTS_REPLACE_TIMED && specialProjects.timedOffers.length < 2 && Math.random() < 0.25) {
         const busy = [...specialProjects.timedOffers.map(o => o.templateId), ...specialProjects.active.filter(p => p.timed).map(p => p.templateId)];
         const template = getRandomElement(TIMED_PROJECT_TEMPLATES.filter(t => !busy.includes(t.id)));
         if (template) {
@@ -1025,7 +1048,7 @@ function processSpecialProjectsQuarterly() {
             logEvent(`⏳ Miasto ogłasza projekt czasowy ${template.icon} ${template.name} — realizacja do ${deadline - quarter} kwartałów.`, 'city');
         }
     }
-    // Boty biorą projekty czasowe.
+    // Boty biorą projekty czasowe (0.19.2c D5: nowych ofert nie ma — zastąpiły je imprezy miejskie).
     for (const offer of [...specialProjects.timedOffers]) {
         if (specialProjects.active.length >= MAX_ACTIVE_PROJECTS + 1 || Math.random() > 0.35) continue;
         const template = TIMED_PROJECT_TEMPLATES.find(t => t.id === offer.templateId);
@@ -1037,7 +1060,7 @@ function processSpecialProjectsQuarterly() {
 
 function topUpConsortium(project) {
     const funding = getProjectFunding(project);
-    let remaining = project.cost * (1 - BUILDER_SHARE) - funding;
+    let remaining = getConsortiumNeed(project) - funding;
     if (remaining <= 0 || project.participants.length >= MAX_CONSORTIUM_MEMBERS) return;
     for (const stock of findConsortiumCandidates(project, project.participants.map(p => p.symbol))) {
         if (remaining <= 0 || project.participants.length >= MAX_CONSORTIUM_MEMBERS) break;
@@ -1050,6 +1073,7 @@ function topUpConsortium(project) {
 
 function expireProject(project, reason) {
     specialProjects.active = specialProjects.active.filter(p => p !== project);
+    if (project.cityId && typeof dropCityObject === 'function') dropCityObject(project); // 0.19.2c D1
     redeemProjectBonds(project, false);
     logEvent(`❌ Projekt ${project.icon} ${project.name} nie dojdzie do skutku (${reason}).`, 'city');
 }
@@ -1547,7 +1571,7 @@ function renderCitySpecialProjects() {
         </article>`;
     }).join('');
 
-    const available = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id)).map(p => `<li>${projectIcon(p.icon, 14)} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${formatNumberPl((p.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((p.bonus.valuation * 100), 0)}%</li>`).join('');
+    const available = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id)).map(p => `<li>${projectIcon(p.icon, 14)} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${formatNumberPl((p.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((p.bonus.valuation * 100), 0)}%</li>`).join('');
 
     const completed = specialProjects.completed.map(project => `<li>${projectIcon(project.icon, 14)} <strong>${escapeHtml(project.name)}</strong>${project.timed ? ' (czasowy)' : ''} — ${project.participants.map(p => `${escapeHtml(p.name)}${p.heldBy ? ` → ${escapeHtml(p.heldBy)}` : ''} ${p.share ? `(${formatNumberPl((p.share * 100), 0)}%)` : ''}`).join(', ')}${project.builder ? `; wykonawca ${escapeHtml(project.builder.name)}` : ''}</li>`).join('');
 

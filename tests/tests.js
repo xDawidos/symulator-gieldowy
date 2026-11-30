@@ -141,6 +141,7 @@ function resetWorld(companies) {
     if (typeof LISTING_RULES === 'object') LISTING_RULES.debutRouting = false; // 0.15.6: testy starsze — debiut zawsze na GPW (bez wymogów wejścia)
     if (typeof cooperations !== 'undefined') { cooperations = []; cooperationLog = []; } // 0.14 T5
     constructionProjects = [];
+    if (typeof cityObjects !== 'undefined') { cityObjects = []; cityFests = []; cityLocalCount = { q: null, n: 0 }; bigEvent = null; bigEventHistory = []; universities = []; universitiesMeta = { lastQ: null }; } // 0.19.2c
     paymentJournal = [];
     paymentTotals = { externalIn: 0, externalOut: 0, byPurpose: {} };
     specialists = [
@@ -6198,7 +6199,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 31, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 32, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -14535,7 +14536,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 31, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 32, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15033,7 +15034,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 31); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 32); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -15812,6 +15813,7 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
         resetWorld(builders(1));
         const fake = status => ({ id: `f${Math.random()}`, type: 'airport', status, cost: 1, ppp: 0, segs: [] });
         inf().projects.push(fake('done'), fake('build'));
+        INFRA_TYPES.airport.limit = 2; // 0.19.2c D4: limit kraju 20 (1 na miasto); mechanizm limitu sprawdzany na 2
         assertEq(announceInfraProject('airport'), null, '2 lotniska = limit');
         assert(!getInfraOpenTypes().includes('airport') && getInfraOpenTypes().includes('port'), 'losowanie typu pomija lotnisko');
         inf().projects[1].status = 'cancelled';
@@ -15944,6 +15946,7 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         assert(!isAirportBuilt() && isAirportInProgress(), 'w budowie: bilety jeszcze niedostępne');
         society.infra.projects[0].status = 'done';
         assert(isAirportBuilt() && !isAirportInProgress(), 'ukończone lotnisko S5 sprzedaje bilety');
+        INFRA_TYPES.airport.limit = 20;
     }));
 
     test('S5: pierwsze lotnisko S5 daje premię dawnego megaprojektu Turystyce i Transportowi (drugie już nie)', withInfra(() => {
@@ -15953,9 +15956,10 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         const tur = stocks.find(s => s.symbol === 'TUR'), tec = stocks.find(s => s.symbol === 'TEC');
         assert(tur.specialBonuses?.length === 1 && Math.abs(tur.specialBonuses[0].growth - 0.010) < 1e-12 && tur.specialBonuses[0].valuation === 0.05, 'Turystyka: wzrost +1,0 pkt, wycena +5%');
         assert(!tec.specialBonuses?.length, 'Technologia bez premii');
+        assertNear(getInfraCapacity('air'), 1.1, 'pierwsze lotnisko +0,10 (0.19.2c D4)', 1e-9);
         fire();
         assertEq(tur.specialBonuses.length, 1, 'drugie lotnisko bez premii');
-        assertNear(getInfraCapacity('air'), 1.3, 'dwa lotniska +0,30', 1e-9);
+        assert(getInfraCapacity('air') > 1.1 && getInfraCapacity('air') <= 1.3, 'drugie: część z 0,20 (0.19.2c D4)');
     }));
 
     test('S5: stary zapis — ukończony megaprojekt lotniska / portu morskiego = 1 obiekt S5 (+0,15, licznik limitu 1); w budowie kończy się po staremu', withInfra(() => {
@@ -15963,7 +15967,7 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         assertEq(migrateLegacyInfraMegaProjects(), 2, 'dwa obiekty przeniesione');
         assertEq(migrateLegacyInfraMegaProjects(), 0, 'migracja raz');
         assert(isAirportBuilt() && countInfraDone('airport') === 1 && countInfraDone('port') === 1, 'lotnisko i port S5');
-        assertNear(getInfraCapacity('air'), 1.15, 'lotniczy +0,15', 1e-12); assertNear(getInfraCapacity('sea'), 1.15, 'morski +0,15', 1e-12);
+        assertNear(getInfraCapacity('air'), 1.1, 'lotniczy +0,10 (0.19.2c D4: pierwsze lotnisko)', 1e-12); assertNear(getInfraCapacity('sea'), 1.15, 'morski +0,15', 1e-12);
         society.infra = initInfraState(); specialProjects = createSpecialProjects();
         resetWorld([makeCompany('TUR', { sector: ['Turystyka'] })]);
         const legacy = { id: 'old', templateId: 'airport', timed: false, name: 'Port lotniczy', icon: '', participants: [], builder: null, bonus: { growth: 0.01, valuation: 0.05, health: 0.4 }, status: 'building' };
@@ -15981,7 +15985,7 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         delete snap.society.infra;
         assert(applySaveSnapshot(snap).ok, 'wczytanie');
         assert(isAirportBuilt() && countInfraDone('airport') === 1, 'lotnisko S5 po wczytaniu');
-        assertNear(getInfraCapacity('air'), 1.15, 'przepustowość lotnicza 1,15', 1e-12);
+        assertNear(getInfraCapacity('air'), 1.1, 'przepustowość lotnicza 1,10 (0.19.2c D4)', 1e-12);
     }));
 
     test('S5: łączenie giełd — mnożnik 1 + 2 (pierwsze lotnisko) + 0,5 (drugie) + 0,2 za port + 0,1 za magistralę; autostrady bez wpływu, najwyżej ×4,5', withInfra(() => {
@@ -19274,7 +19278,7 @@ group('0.19.2a C1 Miasta i szczeble', () => {
     });
     test('zapis v30: miasta wracają po wczytaniu, Stolica dalej w city', () => {
         fresh(); cities.krk.budget = 123_456; cities.wro.open = true; const snap = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })));
-        assertEq(snap.version, 31); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
+        assertEq(snap.version, 32); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
         cities = {}; const report = applySaveSnapshot(snap); assert(report.ok, (report.errors || []).join());
         assertEq(cities.krk.budget, 123_456); assert(cities.wro.open && getCityById('waw') === city && city.name === 'Warszawa');
     });
@@ -19525,7 +19529,7 @@ group('0.19.2b G1 Siedziby i oddziały', () => {
         fresh(); const s = stocks[0]; setLevel(s, 'PLATINUM'); const pow = getOpenCities().find(c => c.tier === 3 && c.id !== s.hq && cityAllowsEmitter(c, s));
         setCityPolicies(pow, ['infrastructure', 'housing']); const ann = getAnnualRevenue(s), cash = s.cash, rev = s.fundamentals.revenue;
         assertNear(getBranchOpenCost(s, pow), ann * 0.03, 'powiatowe 3%', 1); assert(openBranch(s, pow)); assertNear(cash - s.cash, ann * 0.03, 'z kasy', 1);
-        assertNear(s.fundamentals.revenue, rev * 1.03, 'przychód +3%', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.003, 'utrzymanie', 1);
+        assertNear(s.fundamentals.revenue, rev * (1 + 0.03 * 0.9), 'przychód +3% minus utrzymanie 10% (0.19.2c D0a)', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.003, 'utrzymanie', 1);
         const woj = getOpenCities().find(c => c.tier === 2 && c.id !== s.hq); setCityPolicies(woj, ['investors', 'housing']); assertNear(getBranchOpenCost(s, woj), getAnnualRevenue(s) * 0.04 * 0.7, 'Przyciąganie inwestorów', 1);
     });
     test('Kurort bez oddziałów emitentów powyżej średniej', () => {
@@ -19733,7 +19737,7 @@ group('0.19.2b G8 Zapis v31', () => {
     test('wersja 31; zapis niesie siedziby, oddziały i stan gospodarki miast', () => {
         resetWorld([makeCompany('SV1'), makeCompany('SV2')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
         for (const s of stocks) { s.hq = null; s.branches = []; } ensureStockOffices(); stocks[0].branches = [{ c: 'krk', q: 1, pct: 0.045 }]; cities.krk.broadband = 61; cities.krk.retail = { area: 0.05 };
-        assertEq(SAVE_FORMAT_VERSION, 31); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 31);
+        assertEq(SAVE_FORMAT_VERSION, 32); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 32);
         const s0 = snap.stocks.find(x => x.symbol === stocks[0].symbol); assert(s0.hq && s0.branches[0].c === 'krk', 'siedziba i oddział'); assertEq(snap.cities.krk.broadband, 61); assertEq(snap.cities.krk.retail.area, 0.05);
     });
 });
@@ -19757,5 +19761,324 @@ group('0.19.2b Poprawki makiety 51 (lista z ba5e15b)', () => {
         assertEq(getStockCityInvestments(s, 'krk')[0][1], 'Dodatkowe biuro'); s.operatingInvestments[0].city = 'waw'; assertEq(getStockCityInvestments(s, 'waw')[0][1], 'Biurowiec');
         const el = document.createElement('div'); el.innerHTML = renderCompanyHqBlock(s, true); assert(/2 z 1/.test(el.textContent) && /po przejęciu/.test(el.textContent), 'ponad limit');
         assert([...el.querySelectorAll('.br.new button')].every(b => b.disabled), 'Otwórz wyłączone');
+    });
+});
+
+// =================================================================================
+// 0.19.2c Projekty i eventy miejskie
+// =================================================================================
+function world192c(n = 4) {
+    const list = Array.from({ length: n }, (_, i) => makeCompany('PC' + i, { cash: 200e6, sector: [['Budowlany', 'Transport i logistyka', 'Usługi', 'Technologia', 'Medycyna', 'Finanse'][i % 6]] }));
+    resetWorld(list); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
+    specialProjects = createSpecialProjects(); cityObjects = [];
+    for (const s of stocks) { s.hq = null; s.branches = []; } ensureStockOffices();
+    return list;
+}
+
+group('0.19.2c D1 Katalog projektów miejskich', () => {
+    test('limity tabelą: po 80 kwartałach żadne miasto nie przekracza limitu; Stolica 2 lotniska i ≤ 4 dworce; w budowie ≤ 1/2/3 i ≤ 8 w kraju; port kosmiczny ukryty bez eureki', () => {
+        world192c(6);
+        assertEq(getCityProjectLimit(city, 'airport'), 2, 'Stolica: 2 lotniska'); assertEq(getCityProjectLimit(cities.krk, 'airport'), 1);
+        assertEq(getCityProjectLimit(city, 'station'), 4); assertEq(getCityProjectLimit(city, 'skyscraper'), 10); assertEq(getCityProjectLimit(cities.zak, 'skyscraper'), 1);
+        assertEq(getCityProjectStatus(city, 'spaceport').st, 'hidden', 'port kosmiczny bez eureki');
+        for (const c of getOpenCities()) c.infrastructureLevel = 3;
+        cityLinks.forEach(l => { l.road = true; l.rail = true; });
+        const old = CITY_PROJECT_RULES.chance; CITY_PROJECT_RULES.chance = 1;
+        let maxB = 0;
+        for (let q = 0; q < 80; q++) {
+            macro.quarter++; for (const s of stocks) s.cash = 200e6;
+            processCityProjectsQuarterly();
+            maxB = Math.max(maxB, countCountryBuilds());
+            for (const c of getOpenCities()) assert(countCityBuilds(c) <= CITY_PROJECT_RULES.buildCap[c.tier], 'w budowie w mieście ' + c.id);
+            if (q % 3 === 2) for (const p of [...specialProjects.active].filter(p => p.cityId)) { p.progress = 1; completeProject(p); }
+        }
+        CITY_PROJECT_RULES.chance = old;
+        assert(maxB <= 8 && cityObjects.length > 20, `w kraju ≤ 8 (${maxB}), obiektów ${cityObjects.length}`);
+        for (const c of getOpenCities()) for (const t of Object.keys(CITY_PROJECTS)) assert(countCityObjects(c, t) <= getCityProjectLimit(c, t), `${c.id} ${t}`);
+        assert(!cityObjects.some(o => o.t === 'spaceport' || o.t === 'airport'), 'port kosmiczny bez eureki; lotniska z planu MI (D4)');
+        assert(cityObjects.every(o => o.state === 'build' || o.doneQ != null), 'stan');
+    });
+    test('nuclear i offshore zostają krajowymi megaprojektami (raz na grę); pozostałe nie losują się jako megaprojekty', () => {
+        world192c();
+        assertEq(MEGA_NATIONAL.join(','), 'nuclear,offshore');
+        const old = Math.random; Math.random = () => 0.001;
+        try { for (let i = 0; i < 6; i++) { macro.quarter++; processSpecialProjectsQuarterly(); } } finally { Math.random = old; }
+        assert(specialProjects.active.filter(p => !p.cityId && !p.timed).every(p => MEGA_NATIONAL.includes(p.templateId)), 'tylko krajowe');
+    });
+    test('pierwszy kampus tworzy spółkę KTE, kolejny ją powiększa (bez nowej spółki)', () => {
+        world192c();
+        const def = MEGA_PROJECTS.find(p => p.id === 'techcampus');
+        const mk = id => ({ id, templateId: 'techcampus', name: 'Kampus', icon: 'serwer', timed: false, cost: def.cost, bonus: def.bonus, participants: [], builder: null, quarters: 6, cityId: 'krk' });
+        completeProject(mk('k1')); const n = stocks.length, kte = stocks.find(s => s.symbol === 'KTE'); assert(kte, 'KTE'); const a = kte.balanceSheet.assets, r = kte.fundamentals.revenue;
+        completeProject(mk('k2')); assertEq(stocks.length, n, 'bez nowej spółki'); assert(kte.balanceSheet.assets > a && kte.fundamentals.revenue > r, 'powiększona');
+    });
+});
+
+group('0.19.2c D2 Zamawiający, finansowanie łączone, opłata z obiektu', () => {
+    test('każdy projekt ma zamawiającego i plan finansowania (suma ≤ koszt); miasto bez pieniędzy odkłada; dług ≤ 2 × roczny budżet', () => {
+        world192c(6);
+        cities.krk.budget = 0; cities.krk.lastYear = { citizen: 0, corp: 0, grant: 0 };
+        assertEq(createCityProject(cities.krk, 'arena'), null, 'odłożony'); assertEq(getCityProjectStatus(cities.krk, 'arena').st, 'budget');
+        city.budget = 1e6; city.lastYear = { citizen: 500000, corp: 0, grant: 0 };
+        const p = createCityProject(city, 'arena'); assert(p && p.orderer === 'city' && p.cityId === city.id, 'zamawiający');
+        const f = p.fin; assert(f.city > 0 && f.city + f.state + f.cons <= p.cost + 1, 'plan');
+        for (const t of Object.keys(CITY_PROJECTS)) assert(['city', 'state', 'company'].includes(CITY_PROJECTS[t].ord), t);
+        p.signupLeft = 1; for (const s of stocks) s.cash = 1e9; assert(startProjectBuild(p), 'budowa'); assert(city.budget >= -getCityDebtLimit(city), 'limit długu');
+    });
+    test('uczestnik z siedzibą w mieście i pasującym sektorem: bonus bez opłaty; spoza miasta: opłata 4–6% rocznie przez 20 kw. z budżetu miasta', () => {
+        const [a, b] = world192c(6); a.sector = ['Turystyka']; b.sector = ['Turystyka']; a.hq = city.id; b.hq = 'krk';
+        const p = { id: 'spF', templateId: 'arena', name: 'Hala', icon: 'gwiazdka', cost: 1e6, quarters: 3, sectors: ['Media', 'Turystyka'], bonus: CITY_PROJECTS.arena.bonus, participants: [{ symbol: a.symbol, name: a.name, amount: 4e5 }, { symbol: b.symbol, name: b.name, amount: 4e5 }], builder: null, cityId: city.id, orderer: 'city', fin: { city: 2e5, state: 0, cons: 8e5, bonds: 0 } };
+        cityObjects.push({ id: 'spF', c: city.id, t: 'arena', lvl: 1, state: 'build', q: 0, doneQ: null, pid: 'spF' });
+        completeProject(p);
+        const ma = p.participants.find(m => m.symbol === a.symbol), mb = p.participants.find(m => m.symbol === b.symbol);
+        assert(!ma.fee && getCityBonusWeight(a, city.id, p.sectors) === 1, 'z miasta: bonus, bez opłaty');
+        assert(mb.fee >= 0.04 && mb.fee <= 0.06 && mb.feeUntil === macro.quarter + 20, 'spoza miasta: opłata');
+        city.budget = 1e6; const cash = b.cash; payCityProjectFees(); assertNear(b.cash - cash, 4e5 * mb.fee / 4, 'opłata kwartalna', 1); assertNear(1e6 - city.budget, 4e5 * mb.fee / 4, 'z budżetu miasta', 1);
+        b.branches = [{ c: city.id, q: 0, pct: 0.03 }]; assertEq(getCityBonusWeight(b, city.id, p.sectors), 0.5, 'oddział 50%');
+    });
+});
+
+group('0.19.2c D3 Bonusy dla spółek z miasta', () => {
+    test('siedziba 100%, oddział 50%, spoza miasta 0; bonus 20 kw.; kolejny obiekt typu w mieście 60%; suma na spółkę ≤ +0,6 pp i +5% wyceny', () => {
+        const [a, b, c] = world192c(6); for (const s of [a, b, c]) s.sector = ['Media']; a.hq = 'krk'; b.hq = city.id; b.branches = [{ c: 'krk', q: 0, pct: 0.03 }]; c.hq = city.id;
+        const mk = id => { cityObjects.push({ id, c: 'krk', t: 'arena', lvl: countCityObjects(cities.krk, 'arena') + 1, state: 'build', q: 0, doneQ: null, pid: id }); return { id, templateId: 'arena', name: 'Hala', icon: 'gwiazdka', cost: 1e6, quarters: 3, sectors: CITY_PROJECTS.arena.sectors, bonus: CITY_PROJECTS.arena.bonus, participants: [], builder: null, cityId: 'krk', orderer: 'city', fin: { city: 0, state: 0, cons: 1e6, bonds: 0 } }; };
+        const g = CITY_PROJECTS.arena.bonus.growth * CITY_BONUS_RULES.scale;
+        completeProject(mk('h1'));
+        assertNear(getSpecialProjectGrowth(a), g, 'siedziba', 1e-12); assertNear(getSpecialProjectGrowth(b), g * 0.5, 'oddział', 1e-12); assertEq(getSpecialProjectGrowth(c), 0, 'spoza miasta');
+        assertEq(a.specialBonuses[0].until, macro.quarter + 20, '20 kw.');
+        completeProject(mk('h2')); assertNear(a.specialBonuses[1].growth, g * 0.6, 'drugi obiekt 60%', 1e-12);
+        a.specialBonuses.push({ growth: 0.02, valuation: 0.2, until: null }); assertEq(getSpecialProjectGrowth(a), 0.006); assertNear(getSpecialProjectValuation(a), 1.05, 'wycena', 1e-12);
+        macro.quarter += 20; a.specialBonuses.pop(); assertEq(getSpecialProjectGrowth(a), 0, 'wygasł');
+    });
+    test('Stadion Narodowy w Stolicy: 30% bonusu dla pasujących spółek z kraju', () => {
+        const [a] = world192c(6); a.sector = ['Media']; a.hq = 'krk';
+        cityObjects.push({ id: 'st1', c: city.id, t: 'stadium', lvl: 1, state: 'build', q: 0, doneQ: null, pid: 'st1' });
+        completeProject({ id: 'st1', templateId: 'stadium', name: 'Stadion Narodowy', icon: 'medal', cost: 1e6, quarters: 3, sectors: CITY_PROJECTS.stadium.sectors, bonus: CITY_PROJECTS.stadium.bonus, participants: [], builder: null, cityId: city.id, orderer: 'city', fin: null });
+        assertNear(getSpecialProjectGrowth(a), CITY_PROJECTS.stadium.bonus.growth * 0.3 * CITY_BONUS_RULES.scale, 'krajowy 30%', 1e-12);
+    });
+});
+
+group('0.19.2c D4 Lotniska w miastach', () => {
+    test('lotnisko dostaje miasto (Stolica najpierw, 2 w Stolicy); pierwsze +0,10, suma przyrostów 20 lotnisk ≤ 0,30, górna granica 1,30; pierwsze odblokowuje bilety', () => {
+        world192c(6); society.infra = initInfraState(); for (const c of getOpenCities()) c.infrastructureLevel = 3;
+        assertNear(getInfraCapUpper('air'), 1.3, 'górna granica', 1e-12);
+        const fire = () => { const p = announceInfraProject('airport'); if (!p) return null; onInfraProjectCompleted({ tender: activeTenders.find(t => t.infra?.pid === p.id) }); return p; };
+        const p1 = fire(); assertEq(p1.cityId, city.id, 'Stolica'); assertNear(p1.gain, 0.1, 'pierwsze 0,10', 1e-12); assert(isAirportBuilt(), 'bilety');
+        assertEq(cityObjects.find(o => o.pid === p1.id).state, 'done');
+        let n = 1, sum = p1.gain; for (let i = 0; i < 30; i++) { const p = fire(); if (!p) break; n++; sum += p.gain; }
+        assertEq(countCityObjects(city, 'airport'), 2, 'Stolica 2'); assert(getOpenCities().every(c => countCityObjects(c, 'airport') <= getCityProjectLimit(c, 'airport')), 'limity miast');
+        assert(sum <= 0.3 + 1e-9 && getInfraCapacity('air') <= 1.3 + 1e-9, `suma ${sum}`);
+        assertNear(getAirportWeightTotal() > 0 ? AIRPORT_RULES.first + AIRPORT_RULES.rest : 0, 0.3, 'łącznie 0,30', 1e-12);
+    });
+});
+
+group('0.19.2c D5 Imprezy miejskie', () => {
+    test('impreza wymaga obiektu albo tagu; ≤ 1 na miasto na 2 lata; razem ze zdarzeniami lokalnymi ≤ 2 na kwartał; bonus Turystyki i Usług w mieście przez 2 kw.; projekty czasowe bez nowych ofert', () => {
+        const [a, b] = world192c(6); a.sector = ['Turystyka']; a.hq = 'gda'; b.sector = ['Turystyka']; b.hq = 'krk';
+        assert(!canCityHostFest(cities.krk, 'fair'), 'bez centrum wystawienniczego'); assert(canCityHostFest(cities.gda, 'regatta'), 'regaty: port');
+        assert(hostCityFest(cities.gda, 'regatta'), 'impreza'); assert(getSpecialProjectGrowth(a) > 0 && getSpecialProjectGrowth(b) === 0, 'bonus tylko w mieście');
+        assertEq(a.specialBonuses.at(-1).until, macro.quarter + 2, '2 kw.');
+        assert(!canCityHostFest(cities.gda, 'regatta'), 'nie częściej niż co 2 lata'); macro.quarter += 8; assert(canCityHostFest(cities.gda, 'regatta'), 'po 2 latach');
+        cityLocalCount = { q: macro.quarter, n: 2 }; assert(!hostCityFest(cities.gda, 'regatta'), 'limit kwartału wspólny z C6');
+        const old = Math.random; Math.random = () => 0.001; try { specialProjects.timedOffers = []; processSpecialProjectsQuarterly(); } finally { Math.random = old; }
+        assertEq(specialProjects.timedOffers.length, 0, 'bez ofert czasowych');
+        cityObjects.push({ id: 'fw', c: 'krk', t: 'floodwall', lvl: 1, state: 'done', q: 0, doneQ: macro.quarter, pid: 'fw' }); assertEq(getCityFloodFactor(cities.krk), 0.3, 'wały');
+    });
+});
+
+group('0.19.2c D6 Wielkie imprezy łączone', () => {
+    test('fazy: kandydatura → wybór → budowa (12–16 kw.) → impreza (2 kw.) → dziedzictwo; współgospodarze; 1 naraz; kolejna kandydatura ≥ 6 lat później', () => {
+        world192c(6); macro.bigEventNextQ = macro.quarter;
+        const ev = startBigEventBid('football'); assert(ev && ev.phase === 'bid', 'kandydatura'); assert(ev.hosts.length >= 2 && ev.hosts.includes(ev.main), 'współgospodarze');
+        assertEq(startBigEventBid('summer'), null, '1 naraz'); assert(ev.rivals.length >= 2 && ev.rivals.length <= 4 && ev.rivals.every(r => r.country !== getStartCountry()), 'konkurenci z zagranicy');
+        const lc = BIG_EVENT_RULES.lose; BIG_EVENT_RULES.lose = { base: 0, slope: 0, min: 0, max: 0 }; macro.quarter = ev.pickQ; try { processBigEventQuarterly(); } finally { BIG_EVENT_RULES.lose = lc; }
+        assertEq(ev.phase, 'build', 'wygrana'); assert(ev.eventQ - macro.quarter >= 12 && ev.eventQ - macro.quarter <= 16, 'termin 12–16 kw.');
+        for (const r of getBigEventReq(ev)) for (let i = countCityObjects(getCityById(r.c), r.t, 'done'); i < r.n; i++) cityObjects.push({ id: 'x' + Math.random(), c: r.c, t: r.t, lvl: 1, state: 'done', q: 0, doneQ: 0, pid: 'x' });
+        macro.quarter = ev.eventQ; processBigEventQuarterly(); assertEq(ev.phase, 'event', 'impreza');
+        macro.quarter = ev.eventQ + 2; processBigEventQuarterly(); assertEq(bigEvent, null, 'dziedzictwo bez obligacji kończy imprezę');
+        const n0 = bigEventHistory.length; macro.bigEventNextQ = undefined; processBigEventQuarterly(); assert(macro.bigEventNextQ >= macro.quarter + 6, 'pierwsza za 6–12 kw.');
+        macro.quarter = macro.bigEventNextQ; processBigEventQuarterly(); assert(bigEventHistory.length === n0 + 1 && macro.bigEventNextQ - macro.quarter >= 24, 'kolejna ≥ 6 lat');
+    });
+    test('niepowodzenie: brak obiektu w terminie odbiera imprezę, burmistrz −5, rząd −5, kary z budżetu miast, ryzyko obligacji ×2', () => {
+        world192c(6);
+        const ev = startBigEventBid('worldexpo'); const lc = BIG_EVENT_RULES.lose; BIG_EVENT_RULES.lose = { base: 0, slope: 0, min: 0, max: 0 }; macro.quarter = ev.pickQ; try { resolveBigEventPick(ev); } finally { BIG_EVENT_RULES.lose = lc; }
+        const c = getCityById(ev.main); c.lastYear = { citizen: 1e6, corp: 0, grant: 0 }; c.budget = 1e6; ev.bonds.push({ amount: 1000, rate: 0.07, dueQ: 999, risk: 1, paid: 0, done: false, c: c.id });
+        const sup = c.mayor.support; macro.quarter = ev.eventQ; failBigEvent(ev);
+        assert(ev.phase === 'failed' && bigEventHistory[0].failed, 'odebrana'); assertEq(c.mayor.support, Math.max(0, sup - 5)); assertEq(getBigEventGovPenalty(), 5); assertEq(c.budget, 1e6 - 250000, 'kara'); assertEq(ev.bonds[0].risk, 2);
+    });
+    test('szansa: słowo według progów; lobbing z konta prywatnego daje najwyżej +0,1 i podejrzenia KNF; obligacje imprezy wpływają do budżetu miasta i płaci je budżet miasta', () => {
+        world192c(6);
+        assertEq(getBigEventChanceWord(0.39), 'niska'); assertEq(getBigEventChanceWord(0.4), 'średnia'); assertEq(getBigEventChanceWord(0.6), 'średnia'); assertEq(getBigEventChanceWord(0.61), 'wysoka');
+        const ev = startBigEventBid('summer'); playerWallet.cash = 1e7; const s0 = getBigEventScore(ev), sus = getRecord('player').suspicion;
+        assert(startBigEventLobby(), 'lobbing'); for (let i = 0; i < 6; i++) payBigEventLobby(ev);
+        assertNear(getBigEventScore(ev) - s0, 0.1, 'lobbing +0,1', 1e-9); assertEq(getRecord('player').suspicion - sus, 4 * LOBBY_RULES.suspicion, 'podejrzenia');
+        const c = getCityById(ev.main), b0 = c.budget, w0 = playerWallet.cash; assert(buyBigEventBond(10000), 'obligacje');
+        assertEq(c.budget - b0, 10000); assertEq(w0 - playerWallet.cash, 10000); assertNear(ev.bonds[0].rate, BIG_EVENT_RULES.bondRate + 0.01, '+1 pp', 1e-12);
+        c.budget = 1e6; c.lastYear = { citizen: 1e6, corp: 0, grant: 0 }; payBigEventBonds(); assertNear(1e6 - c.budget, 10000 * ev.bonds[0].rate / 4, 'kupon z budżetu miasta', 1e-6);
+    });
+});
+
+group('0.19.2c D7 Szpitale i uczelnie', () => {
+    const reitOf = () => { const r = makeCompany('HOR', { cash: 1e8 }); r.assetType = 'REIT'; r.reit = { type: 'health', portfolioValue: 2e9, occupancy: 0.92, rentYield: 0.07, cityRent: 0, buildings: 0 }; r.balanceSheet = { assets: 2.1e9, liabilities: 7e8, shareCapital: 1e9, retainedEarnings: 4e8 }; return r; };
+    test('limity szpitali według szczebla (kliniczny tylko z uczelnią); start pokrycia opieki 70–90%; pokrycie = łóżka / potrzeba', () => {
+        const list = world192c(6); const r = reitOf(); stocks.push(r);
+        assertEq(getCityHospitalLimit(cities.zak, 'hosp_p'), 1); assertEq(getCityHospitalLimit(cities.zak, 'hosp_w'), 0); assertEq(getCityHospitalLimit(cities.krk, 'hosp_p'), 2); assertEq(getCityHospitalLimit(cities.krk, 'hosp_w'), 1);
+        assertEq(getCityHospitalLimit(city, 'hosp_w'), 2); assertEq(getCityHospitalLimit(cities.kat, 'hosp_k'), cities.kat.uni ? 1 : 0, 'kliniczny z uczelnią'); assertEq(getCityHospitalLimit(city, 'hosp_k'), 1);
+        processHospitalsQuarterly();
+        for (const c of getOpenCities()) { const v = getCityCareCoverage(c); assert(v >= 0.69 && v <= 0.91, `${c.id} start ${v}`); assertNear(getCityCoverage(c).care, Math.round(v * 100), 'opieka = łóżka / potrzeba ' + c.id, 1); }
+    });
+    test('MZ zamawia szpital przy braku łóżek; budynek finansuje REIT zdrowia (portfel +koszt), najem płacą finansujący z budżetu i salda (bez skarbu); limit nie jest przekraczany', () => {
+        world192c(6); const r = reitOf(); stocks.push(r); processHospitalsQuarterly();
+        cityObjects = cityObjects.filter(o => o.state !== 'build'); const c = city; for (const o of getCityHospitals(c)) o.beds = 1; c.budget = 1e9; c.lastYear = { citizen: 1e8, corp: 0, grant: 0 };
+        const mz = getMinistry('health'); mz.budget = { balance: 1e9 }; const tre = governmentTreasury, pv = r.reit.portfolioValue;
+        const o = orderCityHospital(c); assert(o && o.state === 'build', 'zamówienie'); assertNear(r.reit.portfolioValue - pv, o.cost, 'REIT finansuje budynek', 1);
+        macro.quarter = o.readyQ; processHospitalsQuarterly(); assertEq(o.state, 'done'); assert(o.beds > 0 && r.reit.cityRent > 0, 'łóżka i najem'); assertEq(governmentTreasury, tre, 'skarb bez zmian');
+        for (let i = 0; i < 10; i++) { const x = orderCityHospital(c); if (x) { macro.quarter = x.readyQ; processHospitalsQuarterly(); } for (const h of getCityHospitals(c)) h.beds = 1; }
+        for (const t of Object.keys(HOSPITAL_TYPES)) assert(getCityHospitals(c).filter(h => h.t === t).length <= getCityHospitalLimit(c, t), 'limit ' + t);
+        mz.budget = { balance: 0 }; const due = getCityHospitals(c).find(h => h.cost && h.t === 'hosp_w'); if (due) { const lp = due.leasePaid; processHospitalsQuarterly(); assertEq(due.leasePaid, lp, 'bez salda MZ — bez najmu (bez skarbu)'); }
+    });
+    test('uczelnie: MN powołuje (koszt z salda MN, miasto ≤ 30%), ≤ 1 nowa na 2 lata; wydziały ≤ 4, nauka miasta ≤ +3, wydział wygasa po 20 kw.; gracz płaci z konta prywatnego', () => {
+        world192c(6); ensureUniversities(); assertEq(universities.length, getOpenCities().filter(c => c.uni).length, 'uczelnie startowe');
+        const mn = getMinistry('science'); mn.level = 2; mn.budget = { balance: 1e10 };
+        const cand = getUniversityCandidates(); assert(cand.length && cand.every(c => !c.uni), 'kandydaci bez uczelni');
+        const c = cand[0]; c.budget = 1e9; const u = foundUniversity(c); assert(u && u.cityPay <= u.cost * 0.3 + 1, 'miasto ≤ 30%');
+        assertEq(foundUniversity(cand[1] || c), null, '≤ 1 na 2 lata'); macro.quarter = u.readyQ; processUniversitiesQuarterly(); assert(c.uni && u.state === 'done', 'otwarta');
+        const sci0 = getCityIndexDev(c, 'science'); playerWallet.cash = 1e9;
+        for (let i = 0; i < 6; i++) sponsorFacultyByPlayer(c.id);
+        assertEq(u.faculties.length, 4, '≤ 4 wydziały'); assertNear(getCityIndexDev(c, 'science') - sci0, 3, 'nauka ≤ +3', 1e-9);
+        assert(c.playerDonatedAmount > 0, 'wkład gracza'); macro.quarter += 20; processUniversitiesQuarterly(); assertEq(u.faculties.length, 0, 'wygasają po 20 kw.');
+        const b = makeCompany('UNB', { sector: ['Badania'], cash: 1e12 }); b.hq = c.id; stocks.push(b); const old = UNI_RULES.faculty.botChance; UNI_RULES.faculty.botChance = 1;
+        try { processFacultyBots(); } finally { UNI_RULES.faculty.botChance = old; }
+        assert(getFacultyResearchFactor(b) === 1.05, 'bot: +5% tempa badań (siedziba)');
+    });
+});
+
+group('0.19.2c D8 Grupy Naukowe', () => {
+    test('powstaje przy ≥ 3 wolnych instytucjach i finansowaniu ≥ 2; ≤ 4 Grupy; instytucja w jednej Grupie; przychód = suma instytucji + 10%; nauka miast +3', () => {
+        world192c(6); for (const id of ['waw', 'krk', 'gda']) getCityById(id).uni = true; ensureUniversities(); getMinistry('science').level = 2;
+        for (const id of ['wro', 'lod', 'gli', 'poz']) universities.push({ c: id, name: 'U ' + id, state: 'done', q: 0, doneQ: 0, cost: 1, cityPay: 0, faculties: [], unfunded: 0 });
+        assert(getFreeInstitutions().length >= 3 && canCreateSciGroup(), 'warunek');
+        const sci0 = getCityIndexDev(city, 'science');
+        const g = createSciGroup(universities.filter(u => u.c === city.id || u.c === 'krk')); assert(g && g.sciGroup.members.length === 2 && g.assetType === 'ResearchInstitute', 'Grupa');
+        assertEq(g.stateOwnershipPct, 1, 'Skarb Państwa 100%'); assert(g.isStateOwned && g.isTradeLocked, 'nienotowana');
+        assertNear(getSciGroupIncome(g), 2 * getInstituteQuarterlyIncome() * 1.1, 'przychód', 1e-6); assertNear(getCityIndexDev(city, 'science') - sci0, 3, 'nauka +3', 1e-9);
+        assertEq(createSciGroup(universities.filter(u => u.c === 'krk' || u.c === 'gda')), null, 'instytucja w jednej Grupie');
+        let n = getSciGroups().length; for (let i = 0; i < 10; i++) { if (createSciGroup()) n++; }
+        assert(getSciGroups().length <= 4, '≤ 4 Grupy'); const seen = new Set(); for (const x of getSciGroups()) for (const m of x.sciGroup.members) { assert(!seen.has(m.c), 'jedna Grupa ' + m.c); seen.add(m.c); }
+        getMinistry('science').level = 1; universities.push({ c: 'zak', name: 'U zak', state: 'done', q: 0, doneQ: 0, cost: 1, cityPay: 0, faculties: [], unfunded: 0 }); assert(!canCreateSciGroup(), 'finansowanie < 2');
+    });
+    test('oferta akcji po ≥ 8 kw. i 4 kw. zysku: zapowiedź, potem do 49%; państwo ≥ 51%; boty handlują Grupą dopiero po ofercie', () => {
+        world192c(6); for (const id of ['waw', 'krk', 'gda']) getCityById(id).uni = true; ensureUniversities(); const g = createSciGroup(universities.slice(0, 2)); g.quarterlyEarnings = 1e5;
+        macro.election.ruling = 'market'; const old = SCI_GROUP_RULES.floatChance.market; SCI_GROUP_RULES.floatChance.market = 1;
+        try { for (let i = 0; i < 12; i++) { macro.quarter++; processSciGroupsQuarterly(); } } finally { SCI_GROUP_RULES.floatChance.market = old; }
+        assert(g.sciGroup.offerQ != null && g.sciGroup.floatQ != null && g.sciGroup.floatQ - g.sciGroup.q >= 8, 'oferta po 8 kw.');
+        assert(g.stateOwnershipPct >= 0.51 && !g.isTradeLocked, 'państwo ≥ 51%');
+    });
+});
+
+group('0.19.2c D9 Interfejs (makiety 54–57) i zapis v32', () => {
+    const EMO = /\p{Extended_Pictographic}/u, box = html => { const el = document.createElement('div'); el.innerHTML = html; return el; };
+    test('54: podzakładka Projekty — pasek limitów, „N z L” ≤ L (Stolica: lotnisko z 2, dworce z 4, wieżowce z 10), stan słowem, finansowanie 100%, bonus tylko siedziba/oddział, spółka gracza spoza miasta z opłatą', () => {
+        const [a, b] = world192c(6); a.sector = ['Media']; a.hq = city.id; b.sector = ['Media']; b.hq = 'krk'; city.budget = 1e8; city.lastYear = { citizen: 1e8, corp: 0, grant: 0 };
+        const p = createCityProject(city, 'arena'); playerPortfolio[b.symbol] = { shares: b.totalShares * 0.6, avgPrice: 1 };
+        p.participants.push({ symbol: b.symbol, name: b.name, amount: 1e5, player: true, fee: 0.05 });
+        const el = box(renderCityProjectsTab(city));
+        assert(/W budowie w mieście\s*1 z 1/.test(el.querySelector('.lim').textContent) && /W kraju/.test(el.textContent), 'pasek limitów');
+        const rows = Object.fromEntries([...el.querySelectorAll('.cat > li[data-type]')].map(li => [li.dataset.type, li]));
+        for (const li of Object.values(rows)) { const [n, l] = li.querySelector('.n').textContent.split(' z ').map(Number); assert(n <= l, 'N ≤ L'); assert(li.querySelector('.cond').textContent.trim().length > 0, 'stan słowem'); }
+        assert(/z 2$/.test(rows.airport.querySelector('.n').textContent) && /z 4$/.test(rows.station.querySelector('.n').textContent) && /z 10$/.test(rows.skyscraper.querySelector('.n').textContent), 'Stolica');
+        assert(!rows.spaceport, 'port kosmiczny bez wiersza'); assertEq(rows.arena.querySelector('.cond').textContent, 'w budowie');
+        const fin = el.querySelector('.pj .fin'); assertNear([...fin.querySelectorAll('i')].reduce((t, i) => t + parseFloat(i.style.width), 0), 100, 'finansowanie 100%', 0.01); assert(/Finansowanie:/.test(fin.getAttribute('aria-label')), 'opis');
+        const bon = [...el.querySelectorAll('.pj .bon li')].map(li => li.textContent); assert(bon.length && bon.every(t => /siedziba 100%|oddział 50%/.test(t)) && bon.some(t => t.includes(a.name)) && !bon.some(t => t.includes(b.name)), 'bonus z miasta');
+        assert(/opłata 5% rocznie przez 20 kw\./.test(el.querySelector('.pj .mine').parentElement.textContent), 'opłata dla spółki gracza spoza miasta');
+        assert(!EMO.test(el.textContent), 'emoji');
+        const card = document.createElement('div'); cityUi.sub = 'projects'; renderCityCard(card, city); assert(card.querySelector('.cq-sub [aria-selected="true"]').textContent === 'Projekty' && card.querySelector('.cat'), 'podzakładka'); cityUi.sub = 'overview';
+        cityObjects.push({ id: 'o1', c: city.id, t: 'stadium', lvl: 1, state: 'done', q: 0, doneQ: 0, pid: 'o1' }); assert(/Stadion/.test(getCityLayerText(city, 'obj')) && CITY_LAYERS.obj, 'warstwa Obiekty');
+    });
+    test('55: zakładka Imprezy — jedna faza z aria-current, wcześniejsze „on”; wymagane obiekty z miastem i stanem słowem, ryzyko wysokie z ikoną; imprezy miejskie jako wiersze', () => {
+        world192c(6); const ev = startBigEventBid('summer'); const lc = BIG_EVENT_RULES.lose; BIG_EVENT_RULES.lose = { base: 0, slope: 0, min: 0, max: 0 }; macro.quarter = ev.pickQ; try { resolveBigEventPick(ev); } finally { BIG_EVENT_RULES.lose = lc; } macro.quarter = ev.eventQ - 1;
+        hostCityFest(cities.gda, 'regatta');
+        const el = document.createElement('div'); renderCityEventsTab(el);
+        assertEq(el.querySelectorAll('.ph [aria-current="step"]').length, 1, 'jedna faza'); const cur = [...el.querySelectorAll('.ph li')].findIndex(li => li.getAttribute('aria-current')); assert([...el.querySelectorAll('.ph li')].slice(0, cur).every(li => li.classList.contains('on')), 'wcześniejsze on');
+        const req = [...el.querySelectorAll('.req li')]; assert(req.length === getBigEventReq(ev).length && req.every(li => /jest|do budowy/.test(li.textContent) && li.querySelector('.muted').textContent.length), 'obiekty');
+        assert(req.filter(li => /ryzyko: wysokie/.test(li.textContent)).every(li => li.querySelector('.risk svg')), 'ikona przy wysokim'); assert(el.querySelector('.pill.warn'), 'znacznik zagrożenia');
+        assert(el.querySelectorAll('.sm li').length === 1 && /Regaty/.test(el.querySelector('.sm').textContent), 'imprezy miejskie'); assert(!EMO.test(el.textContent), 'emoji');
+        bigEvent = null; macro.bigEventNextQ = macro.quarter + 24; const e2 = document.createElement('div'); renderCityEventsTab(e2); assert(/Następna wielka impreza/.test(e2.textContent), 'następna');
+    });
+    test('56: uczelnie w MN „N z 19”, Grupa: instytucje „N z 4”, przychód = suma + synergia, Skarb Państwa ≥ 51%; sponsoring z konta prywatnego', () => {
+        world192c(6); for (const id of ['waw', 'krk', 'gda']) getCityById(id).uni = true; ensureUniversities(); getMinistry('science').level = 2;
+        const el = box(renderUniversitiesSection()); assert(el.textContent.includes(`${universities.length} z ${getAllCities().length} miast`) && el.querySelectorAll('.two > div:first-child > ul.obj > li').length === universities.length, 'N z 19');
+        assert(/konto prywatne/.test(el.textContent) && /Sponsoruj/.test(el.textContent), 'sponsoring'); assert(el.querySelector('.map'), 'mapa z warstwą uczelni');
+        const g = createSciGroup(universities.slice(0, 3)), gb = box(renderSciGroupBlock(g));
+        assert(/3 z 4 instytucji/.test(gb.textContent) && /Skarb Państwa 100%/.test(gb.textContent) && /nienotowana/.test(gb.textContent), 'karta Grupy');
+        assertNear(getSciGroupIncome(g), getInstituteQuarterlyIncome() * 3 * 1.1, 'przychód', 1); assert(!EMO.test(gb.textContent + el.textContent), 'emoji');
+    });
+    test('57: szpitale w Gospodarce — suma łóżek wierszy = „Łóżka”, pokrycie = łóżka / potrzeba ± 1 pp, limity „N z L” albo „—”', () => {
+        world192c(6); processHospitalsQuarterly();
+        for (const c of [city, cities.krk, cities.zak]) {
+            const el = box(renderCityHospitalsCard(c)), rows = [...el.querySelectorAll('.hs li .n')].map(x => Number(x.textContent.replace(/\D/g, '')));
+            const beds = Number(el.querySelector('.kv dd').textContent.replace(/\D/g, '')), need = Number(el.querySelectorAll('.kv dd')[1].textContent.replace(/\D/g, ''));
+            assertEq(rows.reduce((a, x) => a + x, 0), beds, 'łóżka ' + c.id); assertNear(Number(el.querySelector('.big .n').textContent.replace('%', '')), beds / need * 100, 'pokrycie ' + c.id, 1.01);
+            assert(/—/.test(el.querySelector('.lims').textContent) === (c.tier === 3 || !c.uni), 'limity');
+            assert(!EMO.test(el.textContent), 'emoji');
+        }
+        const eco = box(renderCityEconomy(city)); assert(eco.querySelector('.cq-hs') && !/szpital kliniczny/.test(eco.querySelector('.cq-eco article:nth-child(3)').textContent), 'karta Szpitale w Gospodarce');
+    });
+    test('zapis v32: obiekty miast, imprezy, uczelnie i Grupa w zapisie', () => {
+        world192c(6); for (const id of ['waw', 'krk']) getCityById(id).uni = true; ensureUniversities(); createSciGroup(universities.slice(0, 2)); startBigEventBid('football'); processHospitalsQuarterly();
+        assertEq(SAVE_FORMAT_VERSION, 32); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 32);
+        assert(snap.cityObjects.length > 0 && snap.bigEvent && snap.universities.length === 2 && snap.stocks.some(s => s.sciGroup), 'pola v32');
+    });
+});
+
+group('0.19.2c D0a Poprawka marż (diagnoza 0.19.2b)', () => {
+    test('oddział z przejęcia ważony przychodem wchłoniętej; utrzymanie oddziałów poza kosztami stałymi; skutek tagów tylko dla sektora głównego', () => {
+        const [p, ch] = world192c(2); p.hq = city.id; ch.hq = 'krk'; p.branches = []; ch.branches = []; p.fundamentals = { revenue: 4e6 }; ch.fundamentals = { revenue: 1e6 };
+        mergeCityOffices(p, ch); const b = p.branches.find(x => x.c === 'krk'); assertNear(b.pct, CITY_BRANCH_RULES.actPct[cities.krk.tier] * 0.25, 'pct × 1/4', 1e-12);
+        p.sector = ['Przemysł', 'Technologia']; assertEq(getMainSector(p), 'Przemysł'); assertNear(getCityOfficeAdj(p, 'margin'), (getStockOfficeRaw(p, 'Przemysł').margin - (cityEco.tagMean['Przemysł']?.[0] || 0)), 'tylko sektor główny', 1e-12);
+    });
+});
+
+group('0.19.2c D6 Przegrana kandydatura (decyzja dyrygenta)', () => {
+    test('szansa przegranej z siły kandydatury: 25% przy 0,5, mniej przy silnej, więcej przy słabej; rozkład 2000 wyborów z narzuconą siłą; przegrana zapisana w historii', () => {
+        assertNear(getBigEventLoseChance(0.3), 0.12, '0,3', 1e-12); assert(getBigEventLoseChance(0.5) < 0.12 && getBigEventLoseChance(0.1) > 0.12, 'kierunek');
+        assertEq(getBigEventLoseChance(2), 0.05); assertEq(getBigEventLoseChance(-2), 0.6);
+        world192c(6); const real = getBigEventScore; let lost = 0;
+        try {
+            getBigEventScore = () => 0.3;
+            for (let i = 0; i < 2000; i++) { bigEvent = null; const ev = startBigEventBid('football'); if (!resolveBigEventPick(ev)) { lost++; assert(bigEventHistory[0].lost && bigEventHistory[0].won === false, 'historia'); } }
+        } finally { getBigEventScore = real; }
+        assertNear(lost / 2000, 0.12, 'rozkład', 0.03);
+    });
+});
+
+group('0.19.2c Kolejka projektów w mieście i czynsz biur (decyzje użytkownika 2026-11-30)', () => {
+    test('miasto ma najwyżej 1 projekt w budowie; kolejny dopiero po odbiorze; obiekt wielkiej imprezy z pierwszeństwem', () => {
+        world192c(6); city.budget = 1e9; city.lastYear = { citizen: 1e8, corp: 0, grant: 0 };
+        assert(createCityProject(city, 'arena'), 'pierwszy'); assertEq(createCityProject(city, 'opera'), null, 'drugi czeka');
+        assert(createCityProject(city, 'opera', { priority: true }), 'impreza z pierwszeństwem');
+        for (const p of [...specialProjects.active].filter(p => p.cityId === city.id)) completeProject(p);
+        assert(createCityProject(city, 'expo'), 'po odbiorze');
+    });
+    test('czynsz REIT-ów biurowych płacą spółki z oddziałami (suma pobrana = suma czynszu)', () => {
+        const [a, b] = world192c(2); a.hq = city.id; a.branches = [{ c: 'krk', q: 0, pct: 0.045 }]; a.fundamentals = { revenue: 1e8 }; a.cash = 1e9;
+        const r = makeCompany('UOR', { cash: 1e6 }); r.assetType = 'REIT'; r.reit = { type: 'office', portfolioValue: 1e9, cityRent: 0 }; stocks.push(r);
+        const c0 = a.cash, paid = payOfficeReitRent(); assert(paid > 0, 'czynsz'); assertNear(c0 - a.cash, paid, 'z kasy spółki', 1e-6); assertNear(r.reit.cityRent, paid, 'do REIT-u', 1e-6);
+    });
+});
+
+group('0.19.2c D8 Instytut giełdowy w Grupie przez wymianę akcji (decyzja użytkownika 2026-11-30)', () => {
+    test('posiadacze dostają akcje Grupy według kursów (wartość zachowana), instytut schodzi z giełdy, Skarb Państwa ≥ 51%, Grupa ma 3 z 4 instytucji; bez zgody akcjonariuszy — bez wymiany', () => {
+        world192c(2); for (const id of ['waw', 'krk']) getCityById(id).uni = true; ensureUniversities();
+        const g = createSciGroup(universities.slice(0, 2)); g.price = 100;
+        const inst = makeCompany('INS', { cash: 5e5 }); inst.assetType = 'ResearchInstitute'; inst.price = 20; inst.totalShares = 10000; inst.insiderShares = 1000; inst.hq = 'gda'; stocks.push(inst);
+        playerPortfolio.INS = { shares: 500, avgPrice: 15 }; const ai = aiCompetitors[0]; ai.portfolio = { INS: { shares: 2000, avgPrice: 18 } };
+        assertEq(exchangeInstituteIntoGroup(inst, g, false), null, 'bez zgody'); assert(stocks.includes(inst), 'zostaje');
+        const tot0 = g.totalShares, r = exchangeInstituteIntoGroup(inst, g, true);
+        assert(r && Math.abs(r.ratio - 0.2) < 1e-12, 'kurs 20 / 100'); assertEq(playerPortfolio.GN1?.shares, 100, 'gracz 500 × 0,2'); assert(!playerPortfolio.INS && !ai.portfolio.INS, 'stare akcje znikają'); assertEq(ai.portfolio.GN1.shares, 400);
+        assertNear(playerPortfolio.GN1.avgPrice * 100, 15 * 500, 'koszt zachowany', 1e-6); assert(!stocks.includes(inst) && inst.delisted === 'sciGroup', 'instytut zszedł z giełdy');
+        assertEq(g.totalShares, tot0 + r.issued); assert(g.stateOwnershipPct >= 0.51, 'Skarb ≥ 51%'); assertEq(g.sciGroup.members.length, 3); assert(g.sciGroup.members[2].inst === 'INS' && !getUniversityGroup('gda'), 'członek-instytut nie oznacza uczelni miasta');
+        assertNear(getSciGroupIncome(g), 3 * getInstituteQuarterlyIncome() * 1.1, 'przychód 3 instytucji', 1e-6);
+        const big = makeCompany('INB'); big.assetType = 'ResearchInstitute'; big.price = 1e4; big.totalShares = 1e6; stocks.push(big); assert(!canExchangeInstitute(big, g), 'za duży: Skarb < 51%');
     });
 });

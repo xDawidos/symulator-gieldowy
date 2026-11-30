@@ -1057,7 +1057,7 @@ function makeAiDecision(ai) {
     // Podstawowe sprawdzenia i dostępne akcje
     const accessibleStocks = stocks.filter(s => {
         // AI nie handluje startupami, REITami, Instytutami
-        if (s.assetType || s.isBankrupt) return false;
+        if ((s.assetType && !(s.sciGroup && !s.isTradeLocked)) || s.isBankrupt) return false; // 0.19.2c D8: Grupa Naukowa po ofercie akcji jest płynna
         const exchange = exchanges[s.exchange];
         // Sprawdź dostęp do giełdy i czy spółka nie jest zablokowana
         return exchange && exchange.level <= ai.accessLevel && !s.isTradeLocked && canBotInvestIn(ai, s);
