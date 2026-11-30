@@ -10130,12 +10130,13 @@ function getEbitTtm(stock) {
  */
 function bookAcquisition(initiator, target, price, costs = 0) {
     const tb = target.balanceSheet || {};
-    const netAssets = (Number(tb.assets) || 0) - (Number(tb.liabilities) || 0);
+    const reval = typeof revalueFixedAssets === 'function' ? revalueFixedAssets(target) : 0; // 0.19.2d BD3: aktywa stałe po wartości godziwej
+    const netAssets = (Number(tb.assets) || 0) + reval - (Number(tb.liabilities) || 0);
     const goodwill = Math.max(0, price - netAssets);
     const bargain = Math.max(0, netAssets - price);
     const ib = initiator.balanceSheet;
     const targetEbit = getEbitTtm(target), initiatorRevenue = Number(initiator.fundamentals?.revenueTtm) || 0, targetRevenue = Number(target.fundamentals?.revenueTtm) || 0;
-    ib.assets += (Number(tb.assets) || 0) + goodwill;
+    ib.assets += (Number(tb.assets) || 0) + reval + goodwill;
     ib.liabilities += Number(tb.liabilities) || 0;
     ib.retainedEarnings += bargain - costs;
     ib.goodwill = (Number(ib.goodwill) || 0) + goodwill;

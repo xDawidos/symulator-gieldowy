@@ -163,6 +163,7 @@ function isPlayerControlled(stock) { return typeof getFundStakePct === 'function
 function mergeCityOffices(parent, child) {
     if (!hasCityOffice(parent) || !child) return;
     if (!parent.hq) assignStockHq(parent);
+    if (typeof mergeFixedAssets === 'function') mergeFixedAssets(parent, child); // 0.19.2d BD3: biura, budynki i działki
     const own = new Set(getStockOfficeCities(parent)), q = macro.quarter;
     for (const id of getStockOfficeCities(child)) {
         if (!getCityById(id)) continue;
@@ -187,15 +188,19 @@ function resolveConsolidations(stock) {
 /** Wybór (a) „większe biuro”: 2% rocznego przychodu; (b) „redukcja etatów”: odprawy = 1 kw. płac biura. */
 function getConsolidationCost(stock, c, kind) {
     const tier = getCityById(c)?.tier || 3;
-    return Math.round(kind === 'bigger' ? getAnnualRevenue(stock) * CITY_BRANCH_RULES.biggerPct : getStockRevenue(stock) * CITY_BRANCH_RULES.actPct[tier] * Math.max(0.2, getLaborShare(stock)));
+    const raise = kind === 'bigger' && typeof getConsolidationRaiseCost === 'function' ? getConsolidationRaiseCost(stock, c) : null; // 0.19.2d BD3: większe biuro na budynkach
+    if (raise != null) return raise;
+    return Math.round(kind === 'bigger' || kind === 'bigger2' ? getAnnualRevenue(stock) * CITY_BRANCH_RULES.biggerPct : getStockRevenue(stock) * CITY_BRANCH_RULES.actPct[tier] * Math.max(0.2, getLaborShare(stock)));
 }
 function chooseConsolidation(stock, cityId, kind) {
     const i = (stock.consolid || []).findIndex(k => k.c === cityId);
     if (i < 0 || !['bigger', 'reduce'].includes(kind)) return false;
-    const cost = getConsolidationCost(stock, cityId, kind);
+    if (kind === 'bigger' && typeof getConsolidationRaiseCost === 'function' && getConsolidationRaiseCost(stock, cityId) != null && stock.cash >= getConsolidationRaiseCost(stock, cityId)) { resolveOfficeConsolidation(stock, cityId, kind); stock.consolid.splice(i, 1); return true; } // 0.19.2d BD3: podniesienie biura (własność w bilansie)
+    const cost = getConsolidationCost(stock, cityId, kind === 'bigger' ? 'bigger2' : kind);
     adjustCompanyCash(stock, -cost);
     adjustBalanceSheet(stock, { assets: -cost, retainedEarnings: -cost });
     recordPayment(stock, 'external:oddzial', cost, kind === 'bigger' ? 'Konsolidacja biur: większe biuro' : 'Konsolidacja biur: odprawy');
+    if (typeof resolveOfficeConsolidation === 'function') { if (kind === 'bigger') { const { extra } = getConsolidationOffices(stock, cityId); for (const o of extra) { releaseOffice(stock, o); stock.offices = stock.offices.filter(x => x !== o); } } else resolveOfficeConsolidation(stock, cityId, kind); } // 0.19.2d BD3
     stock.consolid.splice(i, 1);
     return true;
 }

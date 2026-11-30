@@ -20169,3 +20169,19 @@ group('0.19.2d BD2 Działki i szara strefa', () => {
         assert(c.plots.length && c.plots.every(p => p.grey), 'tylko szara strefa'); c.capInv = 0;
     });
 });
+
+group('0.19.2d BD3 Aktywa stałe w przejęciach, konsolidacja biur, rynek wtórny', () => {
+    test('fuzja: suma aktywów stałych przed = po; biuro w tym samym mieście zbędne; sprzedaż od ręki 75–85% wartości godziwej', () => {
+        const [a, b] = world192d(2, 30000); b.hq = a.hq; delete b.offices; syncStockOffices(b, true);
+        for (const s of [a, b]) for (const o of s.offices) if (o.lv >= 2) { o.own = true; o.book = getOfficeValue(s, o); }
+        const sum0 = getStockFixedAssets(a) + getStockFixedAssets(b);
+        mergeFixedAssets(a, b); assertNear(getStockFixedAssets(a), sum0, 'suma zachowana', 1e-6); assertEq(b.offices.length, 0);
+        const ex = a.offices.find(o => o.extra); assert(ex, 'zbędne biuro');
+        if (ex.lv >= 2 && ex.own) { const fair = getOfficeValue(a, ex), cash0 = a.cash, p = sellOfficeToMarket(a, ex); assert(p >= fair * 0.75 - 1 && p <= fair * 0.85 + 1, 'dyskonto 15–25%'); assertNear(a.cash, cash0 + p, 'kasa'); assert(!ex.own, 'najem po sprzedaży'); }
+    });
+    test('cena przejęcia liczy aktywa stałe po wartości godziwej (mniejsza wartość firmy)', () => {
+        const [a, b] = world192d(2, 30000); const o = b.offices.find(x => x.lv >= 2) || b.offices[0]; o.lv = Math.max(2, o.lv); o.own = true; o.book = 1;
+        b.balanceSheet = { assets: 1e7, liabilities: 0, retainedEarnings: 1e7 }; const fair = getOfficeValue(b, o);
+        const gw = bookAcquisition(a, b, 3e7); assertNear(gw, 3e7 - 1e7 - (fair - 1), 'wartość firmy po wycenie budynków', 1); assertEq(o.book, fair);
+    });
+});

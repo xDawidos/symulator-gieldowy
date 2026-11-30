@@ -490,3 +490,45 @@ function processCityPlotsQuarterly() {
     }
     for (const s of stocks) for (const p of [...(s.plots || [])]) if (p.caughtQ && q >= p.caughtQ) catchGreyPlot(s, p);
 }
+
+// =================================================================================
+// BD3: aktywa stałe przy przejęciach i fuzjach (wartość godziwa), konsolidacja biur na budynkach
+// =================================================================================
+/** Przy przejęciu: biura na własność i działki przejmowanej po wartości godziwej (księgowa = godziwa); zwraca nadwyżkę wyceny. */
+function revalueFixedAssets(stock) {
+    let d = 0;
+    for (const o of stock?.offices || []) if (o.own && o.lv >= 2) { const v = getOfficeValue(stock, o); d += v - (Number(o.book) || 0); o.book = v; }
+    for (const p of stock?.plots || []) { const v = getPlotValue(p); d += v - (Number(p.book) || 0); p.book = v; p.pl = Number(society?.priceLevel) || 1; }
+    return d;
+}
+/** Biura, działki i budynki przejmowanej przechodzą do przejmującej (suma aktywów stałych zachowana); biuro w tym samym mieście jest „zbędne” do konsolidacji. */
+function mergeFixedAssets(parent, child) {
+    if (!parent || !child || parent === child) return;
+    const keep = getOfficeCostDelta(parent) + getOfficeCostDelta(child);
+    parent.offices = parent.offices || [];
+    for (const o of child.offices || []) { if (parent.offices.some(x => x.c === o.c)) o.extra = child.name; parent.offices.push(o); }
+    for (const c of getAllCities()) for (const b of c.offB || []) if (b.o === child.symbol) b.o = parent.symbol;
+    parent.plots = [...(parent.plots || []), ...(child.plots || [])];
+    child.offices = []; child.plots = [];
+    if (parent.offices.length) resetOfficeBaseline(parent, keep);
+}
+function getConsolidationOffices(stock, cityId) {
+    const offs = (stock.offices || []).filter(o => o.c === cityId);
+    const main = [...offs].sort((a, b) => b.lv - a.lv || Number(b.own) - Number(a.own) || Number(!!a.extra) - Number(!!b.extra))[0] || null;
+    return { main, extra: offs.filter(o => o !== main) };
+}
+/** Koszt wyboru (a) na budynkach: podniesienie większego biura o poziom; null, gdy niemożliwe (wtedy dawne 2% przychodu). */
+function getConsolidationRaiseCost(stock, cityId) {
+    const { main } = getConsolidationOffices(stock, cityId);
+    return main && main.lv < 5 && findOfficePlace(stock, getCityById(cityId), main.lv + 1) ? getOfficeRaiseCost(stock, main) : null;
+}
+/** Zbędne biura w mieście: własność sprzedana od ręki, najem wypowiedziany; (a) większe biuro o poziom wyżej, (b) komfort −10 na 4 kw. */
+function resolveOfficeConsolidation(stock, cityId, kind) {
+    const { main, extra } = getConsolidationOffices(stock, cityId);
+    if (!main) return false;
+    for (const o of extra) { releaseOffice(stock, o); stock.offices = stock.offices.filter(x => x !== o); }
+    delete main.extra;
+    if (kind === 'bigger') return raiseOfficeLevel(stock, main, main.lv + 1, isPlayerControlled(stock) ? 'player' : 'bot');
+    addOfficeHit(main, OFFICE_RULES.reduceComfort, OFFICE_RULES.reduceQ);
+    return true;
+}
