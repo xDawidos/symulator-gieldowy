@@ -3311,7 +3311,7 @@ function computeQuarterResults(stock) {
     // 0.13: marża = marża_bazowa + udział_kosztu_pracy × (1 − indeks); neutralnie (indeks 1,0) bez zmian.
     const controller = stock.deputies ? (1 - getDeputyFactor(stock, 'costs')) * (1 - stabilizedBaseMargin) : 0; // 0.17.3 R3: Kontroler, koszty −0,5%
     const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock) + (typeof getCityMarginAdj === 'function' ? getCityMarginAdj(stock) : 0))); // 0.19.1a A5: polityki sektorowe; 0.19.2b G1: tagi i polityki miast biur
-    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0) + (typeof getBranchUpkeep === 'function' ? getBranchUpkeep(stock) : 0); // 0.19.2b G1: utrzymanie oddziałów
+    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0); // 0.19.2c D0a: utrzymanie oddziałów nie jest już kosztem stałym (odjęte od dopłaty przychodu przy otwarciu)
 
     // Działające inwestycje: kwartalny zysk lub strata (investments.js).
     const investmentResult = typeof processOperatingInvestments === 'function' ? processOperatingInvestments(stock) : 0;

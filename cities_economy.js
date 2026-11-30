@@ -97,7 +97,7 @@ function openBranch(stock, c, who = 'bot') {
     adjustCompanyCash(stock, -cost);
     adjustBalanceSheet(stock, { assets: -cost, retainedEarnings: -cost });
     recordPayment(stock, 'external:oddzial', cost, `Oddział: ${c.name}`);
-    if (stock.fundamentals) stock.fundamentals.revenue *= 1 + pct; // aktywność podsektora +3–6% przychodu
+    if (stock.fundamentals) stock.fundamentals.revenue *= 1 + pct * (1 - CITY_BRANCH_RULES.upkeepOfAct); // aktywność podsektora +3–6% przychodu; 0.19.2c D0a: utrzymanie (10%) odjęte od dopłaty zamiast kosztu stałego
     stock.branches = [...(stock.branches || []), { c: c.id, q: macro.quarter, pct }];
     if (who === 'player' && typeof logEvent === 'function') logEvent(`${stock.name} otwiera oddział: ${c.name} (${formatZl(cost, 0)}).`, 'company');
     return true;
@@ -165,7 +165,8 @@ function mergeCityOffices(parent, child) {
     for (const id of getStockOfficeCities(child)) {
         if (!getCityById(id)) continue;
         if (own.has(id)) { (parent.consolid = parent.consolid || []).push({ c: id, untilQ: q + getRandomIntInRange(...CITY_BRANCH_RULES.consolidQ), from: child.name }); continue; }
-        parent.branches = [...(parent.branches || []), { c: id, q, pct: CITY_BRANCH_RULES.actPct[getCityById(id).tier], from: child.symbol }];
+        const share = Math.min(1, Math.max(0, getStockRevenue(child)) / Math.max(1, getStockRevenue(parent))); // 0.19.2c D0a: oddział z przejęcia ważony przychodem wchłoniętej spółki
+        parent.branches = [...(parent.branches || []), { c: id, q, pct: CITY_BRANCH_RULES.actPct[getCityById(id).tier] * share, from: child.symbol }];
         own.add(id);
     }
     if ((parent.branches || []).length > getBranchLimit(parent)) parent.branchOverMa = true; // oddziały ponad limit zostają, blokują nowe
@@ -222,7 +223,7 @@ function updateCityOfficeMeans() {
     for (const s of stocks) {
         if (!hasCityOffice(s) || !s.hq) continue;
         const rev = Math.max(0, getStockRevenue(s));
-        for (const sec of s.sector || []) { const r = getStockOfficeRaw(s, sec); if (!r) continue; const a = acc[sec] || (acc[sec] = [0, 0, 0]); a[0] += r.margin * rev; a[1] += r.growth * rev; a[2] += rev; }
+        for (const sec of [getMainSector(s)].filter(Boolean)) { /* 0.19.2c D0a: tylko sektor główny (średnia zero w sektorze głównym) */ const r = getStockOfficeRaw(s, sec); if (!r) continue; const a = acc[sec] || (acc[sec] = [0, 0, 0]); a[0] += r.margin * rev; a[1] += r.growth * rev; a[2] += rev; }
     }
     cityEco.tagMean = Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, a[2] > 0 ? [a[0] / a[2], a[1] / a[2]] : [0, 0]]));
     cityEco.q = macro.quarter;
@@ -230,7 +231,7 @@ function updateCityOfficeMeans() {
 function getCityOfficeAdj(stock, kind) {
     if (!stock?.hq || !hasCityOffice(stock)) return 0;
     if (cityEco.q !== macro.quarter) updateCityOfficeMeans();
-    const secs = stock.sector || [];
+    const secs = [getMainSector(stock)].filter(Boolean); // 0.19.2c D0a: skutek tagów tylko dla sektora głównego
     if (!secs.length) return 0;
     const i = kind === 'growth' ? 1 : 0;
     return secs.reduce((t, sec) => { const r = getStockOfficeRaw(stock, sec), m = cityEco.tagMean[sec]; return t + (r ? (i ? r.growth : r.margin) - (m ? m[i] : 0) : 0); }, 0) / secs.length;

@@ -19529,7 +19529,7 @@ group('0.19.2b G1 Siedziby i oddziały', () => {
         fresh(); const s = stocks[0]; setLevel(s, 'PLATINUM'); const pow = getOpenCities().find(c => c.tier === 3 && c.id !== s.hq && cityAllowsEmitter(c, s));
         setCityPolicies(pow, ['infrastructure', 'housing']); const ann = getAnnualRevenue(s), cash = s.cash, rev = s.fundamentals.revenue;
         assertNear(getBranchOpenCost(s, pow), ann * 0.03, 'powiatowe 3%', 1); assert(openBranch(s, pow)); assertNear(cash - s.cash, ann * 0.03, 'z kasy', 1);
-        assertNear(s.fundamentals.revenue, rev * 1.03, 'przychód +3%', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.003, 'utrzymanie', 1);
+        assertNear(s.fundamentals.revenue, rev * (1 + 0.03 * 0.9), 'przychód +3% minus utrzymanie 10% (0.19.2c D0a)', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.003, 'utrzymanie', 1);
         const woj = getOpenCities().find(c => c.tier === 2 && c.id !== s.hq); setCityPolicies(woj, ['investors', 'housing']); assertNear(getBranchOpenCost(s, woj), getAnnualRevenue(s) * 0.04 * 0.7, 'Przyciąganie inwestorów', 1);
     });
     test('Kurort bez oddziałów emitentów powyżej średniej', () => {
@@ -20028,5 +20028,13 @@ group('0.19.2c D9 Interfejs (makiety 54–57) i zapis v32', () => {
         world192c(6); for (const id of ['waw', 'krk']) getCityById(id).uni = true; ensureUniversities(); createSciGroup(universities.slice(0, 2)); startBigEventBid('football'); processHospitalsQuarterly();
         assertEq(SAVE_FORMAT_VERSION, 32); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 32);
         assert(snap.cityObjects.length > 0 && snap.bigEvent && snap.universities.length === 2 && snap.stocks.some(s => s.sciGroup), 'pola v32');
+    });
+});
+
+group('0.19.2c D0a Poprawka marż (diagnoza 0.19.2b)', () => {
+    test('oddział z przejęcia ważony przychodem wchłoniętej; utrzymanie oddziałów poza kosztami stałymi; skutek tagów tylko dla sektora głównego', () => {
+        const [p, ch] = world192c(2); p.hq = city.id; ch.hq = 'krk'; p.branches = []; ch.branches = []; p.fundamentals = { revenue: 4e6 }; ch.fundamentals = { revenue: 1e6 };
+        mergeCityOffices(p, ch); const b = p.branches.find(x => x.c === 'krk'); assertNear(b.pct, CITY_BRANCH_RULES.actPct[cities.krk.tier] * 0.25, 'pct × 1/4', 1e-12);
+        p.sector = ['Przemysł', 'Technologia']; assertEq(getMainSector(p), 'Przemysł'); assertNear(getCityOfficeAdj(p, 'margin'), (getStockOfficeRaw(p, 'Przemysł').margin - (cityEco.tagMean['Przemysł']?.[0] || 0)), 'tylko sektor główny', 1e-12);
     });
 });
