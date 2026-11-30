@@ -89,3 +89,40 @@ Serie bez interfejsu szły po 6–8 naraz (ms/kw. nie służy do bramki czasu).
 - Gra z graczem (lobbing, obligacje, sponsoring, konsorcjum) tylko w testach DOM i jednym ręcznym przeglądzie; zrzut 375 px.
 - Pierwszeństwo przy spin-offie z wydziału; instytut giełdowy w Grupie (wymiana akcji).
 - Dwa testy 0.14 (T4 wydzielenie, T6 wchłonięcie córki) padły 2 razy na kilkanaście przebiegów testów (losowo); na bazie f647624 w 3 próbach przeszły — nie ustaliłem, czy to zmiana 0.19.2c, czy losowość.
+
+## Dopisek po kontroli 94a9c5f (2026-11-30)
+
+### Decyzje dyrygenta
+
+1. GIG 20 lat 9,27% i GIG wobec D0: wobec bazy 0.19.2a −0,25 pp (SE 0,70), czyli szum; bez strojenia teraz. Jeśli następna wersja znów da GIG 20 lat < 10%, wtedy strojenie.
+2. Sumy bonusów (0,88 i 1,13): przyjęte z powodu limitu na spółkę.
+3. REIT zdrowia: przyjęta poprawka sondy (korekta splitu); bramka spełniona.
+4. Niepowodzenie wielkich imprez 0%: poprawić. Zrobione: kandydatura może przegrać z innym krajem z szansą zależną od siły kandydatury (D6a), bez zmian budżetów miast i limitów budów.
+
+### Decyzje użytkownika
+
+5. **Projekty w mieście po kolei:** miasto ma najwyżej 1 projekt w budowie, kolejny dopiero po odbiorze poprzedniego (było 1 / 2 / 3 według szczebla); obiekty wielkiej imprezy mają pierwszeństwo poza kolejką; limit kraju 8 bez zmian.
+6. **Czynsz REIT-ów biurowych płacą spółki z oddziałami:** z kasy, proporcjonalnie do utrzymania swoich oddziałów (kwota jak wcześniej, najwyżej 0,4% portfela rocznie); REIT dostaje dokładnie to, co zapłaciły spółki. Usuwa skutek uboczny D0a z punktu 10 (czynsz bez drugiej strony).
+7. **Instytut giełdowy w Grupie Naukowej przez wymianę akcji:** raz w roku Grupa z wolnym miejscem proponuje wymianę wolnemu instytutowi; zgoda akcjonariuszy 60%; posiadacze (fundusz, konto prywatne, boty, fundusze botów, banki, ETF-y, spółki, zarząd) dostają akcje Grupy według kursów (koszt zachowany, ułamki w dół); instytut schodzi z giełdy, gotówka i bilans przechodzą do Grupy; wymiany nie ma, gdy Skarb Państwa spadłby poniżej 51%. Grupa powstaje przy ≥ 3 wolnych instytucjach (uczelnie i instytuty), w tym ≥ 2 uczelniach.
+
+### Commity
+
+| Commit | Treść |
+|---|---|
+| 087320b | przegrana kandydatura: szansa 25% przy wyniku 0,5, −6 pp na +0,1 (5–60%) |
+| 01a858e | 1 projekt w budowie na miasto; czynsz biur płacony przez spółki |
+| 2e6cf50 | strojenie przegranej: punkt odniesienia 0,3 (średni wynik w seriach) |
+| 6cc33fa | instytut giełdowy w Grupie przez wymianę akcji |
+| d4c5a97 | strojenie przegranej: 12% przy wyniku 0,3; sonda liczy przegrane osobno |
+
+### Serie
+
+| Seria | Kod | Niepowodzenia imprez | GIG 20 lat wobec D0 | Inne |
+|---|---|---|---|---|
+| 10 × 20 lat | 087320b (25% przy 0,5) | 43,3% (13 z 30) | −0,06 pp (SE 0,68) | — |
+| 10 × 20 lat + 24 × 6,5 roku | 6cc33fa (25% przy 0,3, kolejka w mieście, czynsz, instytuty) | 46,7% (14 z 30) | −0,34 pp (SE 0,61) | bonusy wzrostu 0,93 (6,5 roku) i 0,96 (20 lat), wyceny 1,03 i 1,03 — **w widełkach**; marże 6,5 roku −0,08 pp (SE 0,28); GIG 6,5 roku −1,29 pp (SE 1,11); REIT zdrowia 7,51%; Grupy 1,7; maile ≤ 3; zapis +2,9% / −1,0%; 0 błędów |
+| **10 × 20 lat** | **d4c5a97** (12% przy 0,3) | **33,3% (10 z 30: 3 przegrane, 7 odebranych)** | −0,72 pp (SE 0,64), GIG 9,16% | 0 błędów, zapis +2,7% |
+
+Bramka niepowodzeń 15–35%: **spełniona** (33,3%, blisko górnej granicy; 30 kandydatur, więc przedział ufności szeroki). Większość niepowodzeń to imprezy odebrane za niedokończone obiekty (kolejka 1 projektu w mieście wydłuża przygotowania, choć obiekty imprezy mają pierwszeństwo). Marże 20 lat w tej serii liczone tylko na 3 sektorach (pozostałe odrzucone przez filtr szumu przy 10 grach), więc bez oceny. Par czasu po tych zmianach nie mierzyłem (polecenie dyrygenta).
+
+Testy: **1367/1367**. Zmienione testy: pasek limitów w makiecie 54 („1 z 3” → „1 z 1”), trzy testy D6 wymuszają wygraną przez szansę przegranej 0 zamiast wyników konkurentów.
