@@ -352,7 +352,7 @@ function cityEcoRow(icon, name, v, ref, note, pct = true) {
     return `<li>${uiIcon(icon, 16)}<span>${name}${pct ? `: <span class="w${lo ? ' warn' : ''}">${cityCoverageWord(v)}</span>` : ''}</span><span class="n">${Math.round(v)}${pct ? '%' : ''}</span><span class="meter${lo ? ' warn' : ''}" role="img" aria-label="${name}: ${Math.round(v)}${pct ? '%' : ''}, kraj ${Math.round(ref)}" style="--v:${Math.min(100, v)}%;--mark:${Math.min(100, ref)}%"><i></i><b></b></span>${note ? `<small>${note}</small>` : ''}</li>`;
 }
 function cityGw(v) { return `${formatNumberPl((Number(v) || 0) / 1000, 2)} GW`; }
-const CITY_CAP_NAMES = { office: 'Biurowce', campus: 'Kampusy', factory: 'Zakłady', warehouse: 'Magazyny', mall: 'Galerie', hospital: 'Szpitale', uni: 'Uczelnia', workshop: 'Warsztaty komunalne', housing: 'Osiedla' };
+const CITY_CAP_NAMES = { office: 'Biurowce', campus: 'Kampusy', factory: 'Zakłady', warehouse: 'Magazyny', mall: 'Galerie', hospital: 'Szpitale', uni: 'Uczelnia', workshop: 'Warsztaty komunalne', plot: 'Działki', housing: 'Osiedla' };
 const CITY_PLANT_NAMES = { coal: 'Węglowa', gas: 'Gazowa', nuclear: 'Jądrowa', oze: 'Odnawialna' };
 function renderCityEconomy(c) {
     const cap = getCityCapacity(c), over = cap.used > cap.pool, cov = getCityCoverage(c), ref = { security: clampValue(getCitySecurity(null) + 30, 0, 100), care: clampValue((Number(society?.health?.index) || 50) + 30, 0, 100) }; // kreska: kraj

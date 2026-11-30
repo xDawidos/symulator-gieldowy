@@ -20145,3 +20145,27 @@ group('0.19.2d BD1 Budynki, biura, komfort, mieszkania', () => {
         c.homes = getCityHousingNeed(c); assertEq(getCityRentIndex(c), 1); assertEq(getCityHousingFactor(c), 1);
     });
 });
+
+group('0.19.2d BD2 Działki i szara strefa', () => {
+    test('zakup przenosi własność: działka u spółki, miasto dostaje cenę, punkty zarezerwowane; budowa zakładu zużywa działkę', () => {
+        const [s] = world192d(1, 3000), c = getCityById(s.hq); oversight.corruption = 0; c.plots = null; refreshCityPlots(c);
+        assert(c.plots.length >= 2 && c.plots.length <= 6, '2–6 działek'); const p = c.plots.find(x => !x.grey) || (c.plots[0].grey = null, c.plots[0]);
+        const b0 = c.budget || 0, used0 = getCityCapacity(c).used, cash0 = s.cash, own = buyCityPlot(s, c, p.id);
+        assert(own && s.plots.includes(own) && !c.plots.includes(p), 'własność'); assertNear(s.cash, cash0 - p.price, 'kasa'); assertNear(c.budget, b0 + p.price, 'miasto');
+        assertNear(getCityCapacity(c).used, used0 + p.pts, 'punkty zarezerwowane', 1e-9);
+        own.k = 'factory'; assertEq(pickInvestmentCity(s, 'new_factory'), c.id, 'budowa na działce'); assert(!s.plots.includes(own), 'zużyta');
+    });
+    test('szara strefa: 20–40% taniej, słowo ryzyka; wykrycie: kara 50% ceny do skarbu, unieważnienie, burmistrz −5, filar G', () => {
+        const [s] = world192d(1, 3000), c = getCityById(s.hq); oversight.corruption = 60; c.plots = [makeCityPlot(c, true)]; const p = c.plots[0];
+        const r = getPlotOfferPrice(p) / p.price; assert(r >= 0.6 - 1e-3 && r <= 0.8 + 1e-3, 'upust ' + r); assert(['niskie', 'średnie', 'wysokie'].includes(getPlotRiskWord(getPlotDetectChance(c))));
+        const D = PLOT_RULES.detect, keep = [D.min, D.max]; D.min = D.max = 1;
+        const own = buyCityPlot(s, c, p.id); D.min = keep[0]; D.max = keep[1];
+        assert(own.grey && own.caughtQ > macro.quarter, 'sprawa wyjdzie'); const t0 = governmentTreasury, sup0 = c.mayor.support, g0 = getEsgHitSum(s, 'g');
+        macro.quarter = own.caughtQ; c.plots = []; processCityPlotsQuarterly();
+        assert(!s.plots.includes(own), 'unieważniona'); assertNear(governmentTreasury - t0, Math.round(own.book * 0.5), 'kara do skarbu', 1); assertEq(c.mayor.support, sup0 - 5, 'burmistrz'); assert(getEsgHitSum(s, 'g') > g0, 'filar G');
+    });
+    test('miasto bez wolnych punktów ma tylko działki z szarej strefy', () => {
+        world192d(2); const c = cities.krk; c.capInv = -1e4; c.plots = null; refreshCityPlots(c);
+        assert(c.plots.length && c.plots.every(p => p.grey), 'tylko szara strefa'); c.capInv = 0;
+    });
+});

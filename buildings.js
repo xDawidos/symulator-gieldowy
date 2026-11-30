@@ -126,11 +126,13 @@ function findFreeSeat(c) {
     return null;
 }
 /** Miejsce dla biura na danym poziomie: { b } albo null (brak punktów). init: start gry bez sprawdzania punktów (kalibracja). */
-function findOfficePlace(stock, c, lv, init = false) {
+function findOfficePlace(stock, c, lv, init = false, commit = false) {
     if (lv <= 1) return { b: null };
     if (lv <= 3) { const b = findFreeSeat(c); if (b) return { b, fresh: false }; }
     const k = lv === 5 ? 'campus' : 'office';
-    if (!init && !canBuildInCity(c, OFFICE_RULES.pts[k], stock)) return null;
+    const plot = !init && (stock.plots || []).some(p => p.c === c.id && p.k === 'office' && p.pts > 0 && !p.caughtQ); // BD2: własna działka pod biurowiec
+    if (!init && !plot && !canBuildInCity(c, OFFICE_RULES.pts[k], stock)) return null;
+    if (plot && commit) usePlotFor(stock, 'office', [c.id]);
     return { k, fresh: true, owner: lv >= 4 ? stock.symbol : pickOfficeLandlord() };
 }
 function placeOffice(stock, o, c, place) {
@@ -154,7 +156,7 @@ function createOffice(stock, cityId, init = false) {
     (stock.offices = stock.offices || []).push(o);
     let lv = Math.max(1, getOfficeLevelFor(getOfficeStaff(stock, o)));
     let place = null;
-    for (; lv >= 1; lv--) if ((place = findOfficePlace(stock, c, lv, init))) break;
+    for (; lv >= 1; lv--) if ((place = findOfficePlace(stock, c, lv, init, true))) break;
     o.lv = Math.max(1, lv);
     o.own = o.lv === 1 || o.lv >= 4 || (init && o.lv >= 2 && Math.random() < 0.2);
     placeOffice(stock, o, c, place || { b: null });
@@ -234,7 +236,7 @@ function canRaiseOffice(stock, o, lv = o.lv + 1) {
     if (lv > 5 || lv <= o.lv) return { ok: false, why: 'max' };
     const c = getCityById(o.c);
     const needsNew = lv >= 4 || !findFreeSeat(c) || (o.b && lv <= 3 && o.lv >= 2);
-    if (lv >= 2 && needsNew && !(lv <= 3 && o.b && o.lv >= 2) && !canBuildInCity(c, OFFICE_RULES.pts[lv === 5 ? 'campus' : 'office'], stock)) return { ok: false, why: 'points' };
+    if (lv >= 2 && needsNew && !(lv <= 3 && o.b && o.lv >= 2) && !findOfficePlace(stock, c, lv)) return { ok: false, why: 'points' };
     if (!(stock.cash >= getOfficeRaiseCost(stock, o, lv))) return { ok: false, why: 'cash' };
     return { ok: true };
 }
@@ -249,7 +251,7 @@ function raiseOfficeLevel(stock, o, lv = o.lv + 1, who = 'bot') {
     const ownNow = o.own || lv >= 4;
     if (ownNow) payOffice(stock, cost, `Biuro: ${OFFICE_LEVELS[lv].name}`, true); else payOffice(stock, cost, `Przeprowadzka biura: ${OFFICE_LEVELS[lv].name}`);
     const stay = lv <= 3 && o.b && o.lv >= 2; // piętro w tym samym biurowcu
-    if (!stay) { const old = o.own && o.lv >= 4 && o.b ? getCityOfficeBuildings(c).find(x => x.id === o.b) : null; if (old) { if (old.k === 'campus') c.offB = c.offB.filter(x => x !== old); else old.o = pickOfficeLandlord(); } o.b = null; placeOffice(stock, o, c, findOfficePlace(stock, c, lv, true)); }
+    if (!stay) { const old = o.own && o.lv >= 4 && o.b ? getCityOfficeBuildings(c).find(x => x.id === o.b) : null; if (old) { if (old.k === 'campus') c.offB = c.offB.filter(x => x !== old); else old.o = pickOfficeLandlord(); } o.b = null; placeOffice(stock, o, c, findOfficePlace(stock, c, lv, false, true) || findOfficePlace(stock, c, lv, true)); }
     o.lv = lv; o.own = ownNow; o.up = (o.up || []).slice(0, OFFICE_LEVELS[lv].slots);
     if (o.own) o.book = (Number(o.book) || 0) + cost;
     void keep;
@@ -380,3 +382,111 @@ function getCityBuildings(c) {
     return { list: all.slice(0, CITY_BUILDING_LIST_MAX), rest: Math.max(0, all.length - CITY_BUILDING_LIST_MAX) + ['factory', 'warehouse', 'mall'].reduce((t, k) => t + (Number(c.bld?.[k]) || 0), 0) };
 }
 const CITY_CAP_KIND_NAMES = { factory: 'Zakład', warehouse: 'Magazyn', mall: 'Galeria', hospital: 'Szpital' };
+
+// =================================================================================
+// BD2: działki w sprzedaży (2–6 na miasto), kupują spółki, REIT i państwo; szara strefa: 20–40% taniej z ryzykiem
+// Kupiona działka rezerwuje swoje punkty; budowa zakładu, magazynu albo biurowca na działce ją zużywa.
+// =================================================================================
+const PLOT_RULES = {
+    kinds: { office: { pts: 2, base: 400_000, name: 'pod biurowiec' }, warehouse: { pts: 2, base: 260_000, name: 'pod magazyn' }, factory: { pts: 3, base: 240_000, name: 'pod fabrykę' } },
+    tier: [0, 1, 0.4, 0.18], count: [2, 6], refreshQ: 4,
+    greyChance: 0.25, greyDisc: [0.2, 0.4], greyFrom: 20,          // oferta z szarej strefy przy korupcji ≥ 20
+    detect: { base: 0.35, honesty: 0.004, security: 0.003, min: 0.1, max: 0.6, q: [1, 4] },
+    fine: 0.5, mayor: -5, esgG: 5, esgQ: 8,
+    botChance: 0.04, botCashMult: 10, buyers: { company: 0.65, reit: 0.2, state: 0.15 }
+};
+const PLOT_DISTRICTS = ['Służewiec', 'Białołęka', 'Wawer', 'Boguszowice', 'Port', 'Dworcowa', 'Przemysłowa', 'Zielona', 'Kolejowa', 'Nadrzeczna', 'Polna', 'Łąkowa', 'Ogrodowa', 'Lotniskowa', 'Leśna'];
+function getPlotStats() { if (typeof cityMeta !== 'object' || !cityMeta) return { sold: 0, grey: 0, caught: 0, co: 0, reit: 0, state: 0, used: 0 }; return cityMeta.plotStats || (cityMeta.plotStats = { sold: 0, grey: 0, caught: 0, co: 0, reit: 0, state: 0, used: 0 }); }
+function getPlotPrice(c, k) {
+    const P = PLOT_RULES, tags = c.tags || [];
+    const tag = k === 'office' ? (tags.some(t => ['fin', 'tec'].includes(t)) ? 1.15 : 1) : (tags.some(t => ['ind', 'ore', 'port', 'rail'].includes(t)) ? 0.9 : 1);
+    return Math.round(P.kinds[k].base * P.tier[c.tier || 3] * (1 + (getCityInfra(c) - 50) / 100) * tag * (Number(society?.priceLevel) || 1) / 1000) * 1000;
+}
+/** Szansa wykrycia zakupu z szarej strefy: niższa przy korupcji, wyższa w bezpiecznym mieście (wzór jak przy usługach szarej strefy). */
+function getPlotDetectChance(c) {
+    const D = PLOT_RULES.detect, corr = Number(oversight?.corruption) || 0, sec = typeof getCitySecurity === 'function' ? getCitySecurity(c) : 50;
+    return clampValue(D.base - D.honesty * corr + D.security * (sec - 50), D.min, D.max);
+}
+function getPlotRiskWord(p) { return p < 0.25 ? 'niskie' : p < 0.4 ? 'średnie' : 'wysokie'; }
+function makeCityPlot(c, greyOnly = false) {
+    const k = getRandomElement(Object.keys(PLOT_RULES.kinds)), K = PLOT_RULES.kinds[k], price = getPlotPrice(c, k);
+    c.np = (Number(c.np) || 0) + 1;
+    const p = { id: `${c.id}-p${c.np}`, nm: `Działka ${PLOT_DISTRICTS[(c.np - 1) % PLOT_DISTRICTS.length]}`, k, pts: K.pts, price };
+    if (greyOnly || ((Number(oversight?.corruption) || 0) >= PLOT_RULES.greyFrom && Math.random() < PLOT_RULES.greyChance)) p.grey = { disc: +getRandomInRange(...PLOT_RULES.greyDisc).toFixed(2) };
+    return p;
+}
+/** Oferta miasta: legalne działki tylko przy wolnych punktach; miasto bez wolnych punktów ma wyłącznie działki z szarej strefy. */
+function refreshCityPlots(c) {
+    const [lo, hi] = PLOT_RULES.count, free = getCityFreePointsFor(c);
+    c.plots = (c.plots || []).filter(p => p.grey || free >= p.pts);
+    const want = getRandomIntInRange(lo, hi);
+    while (c.plots.length < want) { const p = makeCityPlot(c, free < 2); if (!p.grey && free < p.pts) p.grey = { disc: +getRandomInRange(...PLOT_RULES.greyDisc).toFixed(2) }; c.plots.push(p); }
+}
+function getPlotOfferPrice(p) { return p.grey ? Math.round(p.price * (1 - p.grey.disc) / 1000) * 1000 : p.price; }
+function getPlotValue(p) { return Math.round((Number(p.book) || 0) * (Number(society?.priceLevel) || 1) / (Number(p.pl) || 1)); }
+/** Zarezerwowane punkty miasta: działki kupione przez spółki, REIT-y i państwo. */
+function getCityPlotPoints(c) {
+    let t = Number(c.pubPlots) || 0;
+    for (const s of stocks) for (const p of s.plots || []) if (p.c === c.id && p.pts > 0) t += p.pts;
+    return t;
+}
+/** Zakup działki przez spółkę (kasa spółki): miasto dostaje cenę; z szarej strefy cena idzie do pośrednika, a sprawa może wyjść na jaw. */
+function buyCityPlot(stock, c, plotId, who = 'bot') {
+    const p = (c?.plots || []).find(x => x.id === plotId), price = p && getPlotOfferPrice(p);
+    if (!p || !stock || !(stock.cash >= price)) return null;
+    adjustCompanyCash(stock, -price);
+    if (p.grey) recordPayment(stock, 'external:szara-strefa', price, `Działka: ${p.nm}`);
+    else { c.budget = (Number(c.budget) || 0) + price; recordPayment(stock, 'external:miasto', price, `Działka: ${p.nm}`); }
+    const own = { id: p.id, c: c.id, k: p.k, pts: p.pts, nm: p.nm, book: price, pl: Number(society?.priceLevel) || 1, q: macro.quarter };
+    if (p.grey) { own.grey = true; if (Math.random() < getPlotDetectChance(c)) own.caughtQ = macro.quarter + getRandomIntInRange(...PLOT_RULES.detect.q); }
+    (stock.plots = stock.plots || []).push(own);
+    c.plots = c.plots.filter(x => x !== p);
+    const st = getPlotStats(); st.sold++; if (p.grey) st.grey++; st[stock.reit ? 'reit' : 'co']++;
+    if (who === 'player' && typeof logEvent === 'function') logEvent(`${stock.name} kupuje działkę: ${p.nm}, ${c.name} (${formatZl(price, 0)}).`, 'company');
+    return own;
+}
+/** Wykrycie zakupu z szarej strefy: kara 50% ceny do skarbu, działka unieważniona, burmistrz −5, filar G −5 na 8 kw. */
+function catchGreyPlot(stock, p) {
+    const c = getCityById(p.c), fine = Math.round((Number(p.book) || 0) * PLOT_RULES.fine);
+    const paid = Math.min(fine, Math.max(0, Number(stock.cash) || 0));
+    adjustCompanyCash(stock, -paid);
+    adjustBalanceSheet(stock, { assets: -(paid + (Number(p.book) || 0)), retainedEarnings: -(paid + (Number(p.book) || 0)) });
+    if (typeof governmentTreasury === 'number') governmentTreasury += paid;
+    recordPayment(stock, 'state-treasury', paid, `Kara: działka z szarej strefy (${p.nm})`);
+    stock.plots = (stock.plots || []).filter(x => x !== p);
+    if (c?.mayor) c.mayor.support = clampValue((Number(c.mayor.support) || 50) + PLOT_RULES.mayor, 0, 100);
+    if (typeof addEsgHit === 'function') addEsgHit(stock, 'g', PLOT_RULES.esgG, PLOT_RULES.esgQ, 'działka z szarej strefy');
+    getPlotStats().caught++;
+    if (typeof logEvent === 'function') logEvent(`Afera w mieście ${c?.name || ''}: ${stock.name} kupiła działkę z szarej strefy. Kara ${formatZl(paid, 0)}, działka unieważniona, burmistrz traci poparcie.`, isPlayerControlled(stock) ? 'review' : 'city');
+    return paid;
+}
+/** Budowa na własnej działce zużywa ją (koszt ziemi w budynku); zwraca miasto albo null. */
+function usePlotFor(stock, kind, list = null) {
+    const p = (stock?.plots || []).find(x => x.k === kind && x.pts > 0 && !x.caughtQ && (!list || list.includes(x.c)));
+    if (!p) return null;
+    stock.plots = stock.plots.filter(x => x !== p);
+    getPlotStats().used++;
+    return p.c;
+}
+/** Co kwartał: oferty miast (co rok), zakupy botów, REIT-ów i państwa, wykrycia. */
+function processCityPlotsQuarterly() {
+    const P = PLOT_RULES, q = macro.quarter;
+    for (const c of getOpenCities()) {
+        if (!c.plots || q % P.refreshQ === 0) refreshCityPlots(c);
+        if (!c.plots.length || Math.random() >= P.botChance) continue;
+        const r = Math.random(), legal = c.plots.filter(p => !p.grey), pick = list => list.length ? getRandomElement(list) : null;
+        if (r < P.buyers.company) {
+            const buyers = stocks.filter(s => hasCityOffice(s) && !isPlayerControlled(s) && getStockOfficeCities(s).includes(c.id) && (Number(s.financialHealth) || 0) >= 0);
+            const shady = buyers.filter(s => (typeof hasCeoTrait === 'function' && hasCeoTrait(s, 'ignorant')) || s.workforce?.policy === 'exploit');
+            const p = pick(shady.length && Math.random() < 0.5 ? c.plots : legal); if (!p) continue;
+            const b = (p.grey ? shady : buyers).filter(s => s.cash >= P.botCashMult * getPlotOfferPrice(p)); if (b.length) buyCityPlot(getRandomElement(b), c, p.id);
+        } else if (r < P.buyers.company + P.buyers.reit) {
+            const p = pick(legal.filter(x => x.k !== 'factory')), reit = p && stocks.find(s => s.reit && !s.isBankrupt && ['office', 'mixed', 'retail', 'industrial'].includes(s.reit.type) && s.cash >= P.botCashMult * p.price);
+            if (reit) buyCityPlot(reit, c, p.id);
+        } else {
+            const p = pick(legal), m = typeof getMinistry === 'function' ? getMinistry('infra') : null, room = typeof getMinistryRoom === 'function' ? getMinistryRoom('infra') : 0;
+            if (p && m?.budget && room >= p.price) { m.budget.balance -= p.price; c.budget = (Number(c.budget) || 0) + p.price; c.pubPlots = (Number(c.pubPlots) || 0) + p.pts; c.plots = c.plots.filter(x => x !== p); const st = getPlotStats(); st.sold++; st.state++; }
+        }
+    }
+    for (const s of stocks) for (const p of [...(s.plots || [])]) if (p.caughtQ && q >= p.caughtQ) catchGreyPlot(s, p);
+}

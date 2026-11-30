@@ -261,7 +261,7 @@ function processCityEconomyQuarterly() {
     updateCityClasses();
     updateCityRetail();
     processBranchesQuarterly();
-    if (typeof processOfficesQuarterly === 'function') { processOfficesQuarterly(); updateCityHousing(); } // 0.19.2d BD1
+    if (typeof processOfficesQuarterly === 'function') { processOfficesQuarterly(); updateCityHousing(); processCityPlotsQuarterly(); } // 0.19.2d BD1, BD2
     payOfficeReitRent();
     updateCityBroadband();
     updateCityPower();
@@ -273,7 +273,7 @@ function processCityEconomyQuarterly() {
 // ---------------------------------------------------------------------------------
 const CITY_CAPACITY_RULES = {
     pool: [0, 100, 60, 25], perInfra: 0.3,           // pula: szczebel + 0,3 punktu na punkt infrastruktury ponad 50
-    pts: { office: 2, campus: 4.5, factory: 3, warehouse: 2, mall: 3, hospital: 2, uni: 2, workshop: 1, housing: 1 }, housingPer: 0.02, // 0.19.2d BD1: biurowce (5 miejsc) i kampusy zamiast 0,4 za siedzibę i 0,2 za oddział; warsztaty komunalne // osiedle: 1 punkt na 2% ludności kraju w mieście
+    pts: { office: 2, campus: 4.5, factory: 3, warehouse: 2, mall: 3, hospital: 2, uni: 2, workshop: 1, plot: 1, housing: 1 }, housingPer: 0.02, // 0.19.2d BD1: biurowce (5 miejsc) i kampusy zamiast 0,4 za siedzibę i 0,2 za oddział; warsztaty komunalne // osiedle: 1 punkt na 2% ludności kraju w mieście
     startUse: [0.6, 0.8],                            // wykorzystanie na starcie (kalibracja: budynki miasta)
     overWage: 0.02, overTax: 0.005, overPollution: 3, overSatisfaction: -5
 };
@@ -285,8 +285,10 @@ const CITY_BUILDING_IDS = {
 const CITY_BUILDING_OF = Object.fromEntries(Object.entries(CITY_BUILDING_IDS).flatMap(([k, ids]) => ids.map(id => [id, k])));
 
 /** Miasto nowej inwestycji spółki: siedziba (waga 2) albo oddział (waga 1). */
-function pickInvestmentCity(stock) {
+function pickInvestmentCity(stock, invId = null) {
     if (!stock?.hq) return null;
+    const plotCity = invId && typeof usePlotFor === 'function' && ['factory', 'warehouse'].includes(CITY_BUILDING_OF[invId]) ? usePlotFor(stock, CITY_BUILDING_OF[invId], getStockOfficeCities(stock)) : null; // 0.19.2d BD2: budowa na własnej działce
+    if (plotCity) return plotCity;
     const list = [stock.hq, stock.hq, ...(stock.branches || []).map(b => b.c)];
     return list[Math.floor(Math.random() * list.length)];
 }
@@ -294,7 +296,7 @@ function getCityCapacityPool(c) { const R = CITY_CAPACITY_RULES; return Math.max
 
 /** Zajęcie według rodzaju: liczby obiektów i punkty (siedziby, oddziały, zakłady i magazyny spółek, budynki miasta, osiedla). */
 function getCityCapacityRows(c) {
-    const R = CITY_CAPACITY_RULES, n = { office: 0, campus: 0, factory: 0, warehouse: 0, mall: 0, hospital: 0, uni: 0, workshop: 0, housing: 0 };
+    const R = CITY_CAPACITY_RULES, n = { office: 0, campus: 0, factory: 0, warehouse: 0, mall: 0, hospital: 0, uni: 0, workshop: 0, plot: 0, housing: 0 };
     for (const b of c.offB || []) n[b.k === 'campus' ? 'campus' : 'office']++; // 0.19.2d BD1: budynki, nie biura
     for (const s of stocks) {
         if (!hasCityOffice(s) || !s.hq) continue;
@@ -305,6 +307,7 @@ function getCityCapacityRows(c) {
     if (typeof getCityHospitals === 'function') n.hospital += getCityHospitals(c).filter(o => o.state === 'done').length; // 0.19.2d BD0a: szpitale z D7 (obiekty) zamiast dawnego c.bld.hospital
     n.uni = c.uni ? 1 : 0;
     n.workshop = getCityMunicipalCount(c);
+    if (typeof getCityPlotPoints === 'function') n.plot = getCityPlotPoints(c); // 0.19.2d BD2: kupione działki rezerwują punkty
     n.housing = c.homes ?? (Number(c.share) || 0) / R.housingPer; // 0.19.2d BD1: osiedla rosną za ludnością (buildings.js)
     return Object.entries(n).map(([k, v]) => ({ k, n: v, pts: v * R.pts[k] }));
 }
