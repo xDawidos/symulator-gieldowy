@@ -59,7 +59,7 @@ const CITY_PROJECTS = {
                    cond: c => cityHasRiver(c), why: 'rzeka' }
 };
 const CITY_PROJECT_TIER_COST = [0, 1, 0.7, 0.4];
-const CITY_PROJECT_RULES = { buildCap: [0, 3, 2, 1], countryCap: 8, chance: 0.35, perQuarter: 1 }; // chance: szansa na nowy projekt w kraju na kwartał (kalibracja D0)
+const CITY_PROJECT_RULES = { buildCap: [0, 3, 2, 1], countryCap: 8, chance: 0.45, perQuarter: 1 }; // strojenie po serii końcowej (0,35: suma bonusów wzrostu 0,81 bazy) // chance: szansa na nowy projekt w kraju na kwartał (kalibracja D0)
 
 function getCityProjectDef(t) { return CITY_PROJECTS[t] || null; }
 function getCityProjectName(c, t) { const d = CITY_PROJECTS[t]; return d?.nameOf ? d.nameOf(c) : d?.name || t; }
@@ -229,7 +229,7 @@ function payCityProjectFees() {
 // D3: bonusy tylko dla spółek z miasta (M7): siedziba 100%, oddział 50%, inne 0; trwają 20 kw. (H13); kolejny obiekt tego typu w mieście daje 60% poprzedniego;
 // wyjątki: port kosmiczny i Stadion Narodowy (Stolica) — 30% bonusu dla pasujących spółek z całego kraju. Granice sumy na spółkę: SPECIAL_BONUS_CAP (state.js).
 // ---------------------------------------------------------------------------------
-const CITY_BONUS_RULES = { quarters: 20, repeat: 0.6, national: 0.3, scale: 1.2, scaleV: 0.95 }; // kalibracja sumy bonusów rynkowych do bazy D0 (±10%): seria k1 (D1–D5) dała wzrost 0,82 i wycenę 1,09 bazy przy scale 1
+const CITY_BONUS_RULES = { quarters: 20, repeat: 0.6, national: 0.3, scale: 1.35, scaleV: 0.75 }; // kalibracja sumy bonusów rynkowych do bazy D0 (±10%): seria k1 (D1–D5) dała wzrost 0,82 i wycenę 1,09 bazy przy scale 1
 
 /** Lista { stock, w } spółek z bonusem projektu w mieście (wagi przed skalą i maleniem). */
 function getCityProjectBonusTargets(project) {
