@@ -229,7 +229,7 @@ function payCityProjectFees() {
 // D3: bonusy tylko dla spółek z miasta (M7): siedziba 100%, oddział 50%, inne 0; trwają 20 kw. (H13); kolejny obiekt tego typu w mieście daje 60% poprzedniego;
 // wyjątki: port kosmiczny i Stadion Narodowy (Stolica) — 30% bonusu dla pasujących spółek z całego kraju. Granice sumy na spółkę: SPECIAL_BONUS_CAP (state.js).
 // ---------------------------------------------------------------------------------
-const CITY_BONUS_RULES = { quarters: 20, repeat: 0.6, national: 0.3, scale: 1 }; // scale: kalibracja sumy bonusów rynkowych do bazy D0 (±10%)
+const CITY_BONUS_RULES = { quarters: 20, repeat: 0.6, national: 0.3, scale: 1.2, scaleV: 0.95 }; // kalibracja sumy bonusów rynkowych do bazy D0 (±10%): seria k1 (D1–D5) dała wzrost 0,82 i wycenę 1,09 bazy przy scale 1
 
 /** Lista { stock, w } spółek z bonusem projektu w mieście (wagi przed skalą i maleniem). */
 function getCityProjectBonusTargets(project) {
@@ -250,7 +250,7 @@ function grantCityProjectBonuses(project) {
     const until = macro.quarter + CITY_BONUS_RULES.quarters, k = getCityProjectBonusFactor(project), list = getCityProjectBonusTargets(project);
     for (const { stock, w } of list) {
         if (!Array.isArray(stock.specialBonuses)) stock.specialBonuses = [];
-        stock.specialBonuses.push({ projectId: project.id, name: project.name, icon: project.icon, growth: project.bonus.growth * w * k, valuation: project.bonus.valuation * w * k, until, city: project.cityId, w });
+        stock.specialBonuses.push({ projectId: project.id, name: project.name, icon: project.icon, growth: project.bonus.growth * w * k, valuation: project.bonus.valuation * w * k / CITY_BONUS_RULES.scale * CITY_BONUS_RULES.scaleV, until, city: project.cityId, w });
         stock.financialHealth = Math.min(5, (Number(stock.financialHealth) || 0) + project.bonus.health * w * k);
     }
     project.bonusList = list.map(({ stock, w }) => ({ symbol: stock.symbol, name: stock.name, w }));
