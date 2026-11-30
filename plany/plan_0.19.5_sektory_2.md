@@ -95,6 +95,13 @@ Stan (`core.js:1836–1905`): 8 grup, 21 sektorów. **Alkohole i Rybołówstwo t
 ## Zdrowie, technologia, obronność, usługi (d)
 
 - **Medycyna:** leki (patenty 20 kw.), sprzęt, szpitale (0.19.2c), biotech (3 fazy kliniczne, mechanika `clinical`), medtech (implanty, diagnostyka, roboty chirurgiczne sprzedawane w przetargach). Ustawa medyczna: prywatne, współfinansowane, państwowe, ubezpieczenie obowiązkowe, miejskie.
+- **Prywatna opieka i ubezpieczenia zdrowotne (pomysł użytkownika 2026-11-30, propozycja planowania):**
+  - **Prywatna sieć przychodni i szpitali** (podsektor Medycyny „Prywatna opieka”): własne szpitale i przychodnie w miastach (obiekty z 0.19.2c). Przychód = klienci (udział klas średniej wyższej, zamożnej i bardzo zamożnej w mieście) × luka w publicznej opiece (1 − pokrycie opieki z 0.19.2c) × chorobowość (indeks zdrowia miasta z 0.19.2b i zanieczyszczenie z G2a). Najwięcej zarabia w bogatym, ale zanieczyszczonym mieście, nie w biednym powiecie.
+  - **Ubezpieczyciel zdrowotny** (abonament; podsektor Medycyny albo Finansów, do decyzji w specyfikacji): przychód ze składek rośnie, gdy publiczna opieka jest słaba (więcej abonamentów), a koszty rosną z chorobowością i epidemiami. Reaguje więc odwrotnie niż sieć przychodni na zanieczyszczenie.
+  - **Ustawa medyczna:** „państwowa służba zdrowia” zmniejsza liczbę klientów obu, „szpitale prywatne” ją zwiększa.
+  - **Pokusa:** sieć przychodni zarabia na smogu, więc może lobbować przeciw strefie czystego powietrza; ujawnienie to afera w mediach i kara w filarze S ESG.
+  - **Kalibracja:** średnia marża jak dla Medycyny (0 ± 0,3 pp); skutek to rozrzut między miastami i fazami, nie stały zysk.
+  - **Spółki startowe:** 2 sieci prywatnej opieki i 1 ubezpieczyciel. **Nazwy wymyśla użytkownik** (bez prawdziwych marek, np. bez Medicover i PZU); do czasu nazw w danych tymczasowe oznaczenia.
 - **Nauka:** uczelnie (bez dywidend), instytuty (licencje i zlecenia badawcze spółek), Grupy Naukowe z 0.19.2c. Ustawa edukacyjna: publiczne, mieszane, prywatne i poziom finansowania.
 - **Technologia:** półprzewodniki, SI (wojskowa z dużą szansą upaństwowienia, naukowa, społeczna), robotyka, telekomunikacja. Kosmiczne i Rozwojowe po eurekach Nauki 2, z miliarderami jako właścicielami.
 - **Obronność:** pięć podsektorów, spółki na wszystkich poziomach giełd od Brązowej do Platynowej (dziś 2 + 2 na Platynowej i Złotej), expo: pokaz w 3 konkurencjach, wynik daje kontrakt i kurs.
