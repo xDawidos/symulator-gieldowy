@@ -725,7 +725,7 @@ function getSciGroups() { return stocks.filter(s => s.sciGroup && !s.isBankrupt)
 function getUniversityGroup(cityId) { return getSciGroups().find(g => g.sciGroup.members.some(m => m.c === cityId)) || null; }
 /** Wolne instytucje: gotowe uczelnie poza Grupami. */
 function getFreeInstitutions() { return universities.filter(u => u.state === 'done' && !getUniversityGroup(u.c)); }
-function canCreateSciGroup() { const m = getMinistry('science'); return getSciGroups().length < SCI_GROUP_RULES.max && getFreeInstitutions().length >= SCI_GROUP_RULES.minFree && (m?.level ?? 2) >= 2; }
+function canCreateSciGroup() { const m = getMinistry('science'); return getSciGroups().length < SCI_GROUP_RULES.max && getFreeInstitutions().length + (typeof getFreeListedInstitutes === 'function' ? getFreeListedInstitutes().length : 0) >= SCI_GROUP_RULES.minFree && getFreeInstitutions().length >= SCI_GROUP_RULES.size[0] && (m?.level ?? 2) >= 2; } // ≥ 3 wolne instytucje (uczelnie i instytuty giełdowe), Grupa zaczyna od ≥ 2 uczelni
 function drawSciGroupName() {
     const used = new Set(getSciGroups().map(g => g.sciGroup.label)), list = (SCI_GROUP_NAMES[getStartCountry()] || SCI_GROUP_NAMES.PL).filter(n => !used.has(n));
     return list.length ? getRandomElement(list) : `Region ${getSciGroups().length + 1}`;
@@ -753,13 +753,14 @@ function createSciGroup(members = null) {
     return stock;
 }
 /** Przychód Grupy na kwartał: suma instytucji (wzór instytutu) + 10% synergii. */
-function getSciGroupIncome(stock) { const n = stock?.sciGroup?.members?.length || 0; return n * getInstituteQuarterlyIncome() * (1 + SCI_GROUP_RULES.synergy); }
+function getSciGroupIncome(stock) { const n = stock?.sciGroup?.members?.length || 0; /* instytut z wymiany akcji liczy się jak instytucja */ return n * getInstituteQuarterlyIncome() * (1 + SCI_GROUP_RULES.synergy); }
 function getSciGroupIncomeMult(stock) { const n = stock?.sciGroup?.members?.length || 0; return n ? n * (1 + SCI_GROUP_RULES.synergy) : 1; }
 function getCitySciGroupScience(c) { return c && getUniversityGroup(c.id) ? SCI_GROUP_RULES.science : 0; }
 function getSciGroupSpinoffFactor(uni) { return uni?.sciGroup ? SCI_GROUP_RULES.spinoff : 1; }
 /** Oferta akcji: zapowiedź (2 kw.), potem sprzedaż 25–49% na giełdzie; Skarb Państwa zachowuje ≥ 51%. */
 function processSciGroupsQuarterly() {
     if (macro.quarter % 4 === 0 && canCreateSciGroup() && Math.random() < SCI_GROUP_RULES.chance) createSciGroup();
+    processSciGroupInstitutes(); // decyzja użytkownika: wymiana akcji instytutów
     const R = SCI_GROUP_RULES, ruling = macro?.election?.ruling;
     for (const g of getSciGroups()) {
         const sg = g.sciGroup;
@@ -774,4 +775,52 @@ function floatSciGroup(g) {
     g.stateOwnershipPct = +(1 - pct).toFixed(2); g.isTradeLocked = false; sg.floatQ = macro.quarter; sg.floatPct = pct;
     if (typeof addMacroLog === 'function') addMacroLog(`${g.name}: oferta akcji — ${Math.round(pct * 100)}% na giełdzie, Skarb Państwa ${Math.round(g.stateOwnershipPct * 100)}%.`);
     return pct;
+}
+
+// --- D8 (decyzja użytkownika 2026-11-30): instytut giełdowy wchodzi do Grupy przez wymianę akcji za zgodą akcjonariuszy ---
+// Posiadacze dostają akcje Grupy według kursów (wartość zachowana, ułamki w dół), instytut schodzi z giełdy, jego bilans i przychód przechodzą do Grupy.
+// Państwo zachowuje ≥ 51% Grupy (inaczej wymiany nie ma). Członek-instytut: { inst, name, ic } (ic: miasto siedziby; nie oznacza uczelni miasta).
+const SCI_GROUP_INST_RULES = { consent: 0.6, chance: 0.3, stateMin: 0.51 };
+function getFreeListedInstitutes() { return stocks.filter(s => s.assetType === 'ResearchInstitute' && !s.sciGroup && !s.isBankrupt && !s.delisted && !s.spinoffOf && s.price > 0); }
+/** Akcje do wydania przy wymianie (bez stanu Skarbu Państwa instytutu, który też dostaje akcje Grupy). */
+function getInstituteExchangeRatio(inst, g) { return Math.max(0, Number(inst.price) || 0) / Math.max(1e-9, Number(g.price) || 1); }
+function canExchangeInstitute(inst, g) {
+    if (!inst || !g?.sciGroup || g.sciGroup.members.length >= SCI_GROUP_RULES.size[1]) return false;
+    const issued = Math.floor(inst.totalShares * getInstituteExchangeRatio(inst, g)), stateNow = (g.stateOwnershipPct ?? 1) * g.totalShares + (Number(inst.stateOwnershipPct) || 0) * issued;
+    return stateNow / (g.totalShares + issued) >= SCI_GROUP_INST_RULES.stateMin;
+}
+function exchangeInstituteIntoGroup(inst, g, consent = Math.random() < SCI_GROUP_INST_RULES.consent) {
+    if (!canExchangeInstitute(inst, g) || !consent) return null;
+    const k = getInstituteExchangeRatio(inst, g), sym = inst.symbol, to = g.symbol, conv = n => Math.floor((Number(n) || 0) * k);
+    let issued = 0;
+    const movePos = pf => { const h = pf?.[sym]; if (!h) return; const n = conv(h.shares); delete pf[sym]; if (n < 1) return; const old = pf[to] || { shares: 0, avgPrice: 0 }; const cost = (Number(old.avgPrice) || 0) * old.shares + (Number(h.avgPrice) || 0) * h.shares; pf[to] = { ...old, shares: old.shares + n, avgPrice: cost / (old.shares + n) }; issued += n; };
+    movePos(playerPortfolio); if (playerWallet?.portfolio) movePos(playerWallet.portfolio);
+    for (const ai of aiCompetitors) movePos(ai.portfolio);
+    for (const m of corporation?.managers || []) movePos(m.fund?.portfolio);
+    for (const b of commercialBanks) movePos(b.stockPortfolio);
+    for (const o of stocks) {
+        const hp = o.holdingPortfolio?.[sym]; if (hp) { const n = conv(hp.quantity); delete o.holdingPortfolio[sym]; if (n >= 1) { o.holdingPortfolio[to] = { ...(o.holdingPortfolio[to] || {}), quantity: (o.holdingPortfolio[to]?.quantity || 0) + n }; issued += n; } }
+        const st = o.equityStakes?.[sym]; if (st) { const n = conv(st); delete o.equityStakes[sym]; if (n >= 1) { o.equityStakes[to] = (o.equityStakes[to] || 0) + n; issued += n; } }
+    }
+    for (const e of etfs) { const n = conv(e.holdings?.[sym]); if (e.holdings?.[sym] != null) { delete e.holdings[sym]; if (n >= 1) { e.holdings[to] = (e.holdings[to] || 0) + n; issued += n; } } }
+    const ins = conv(inst.insiderShares), stIns = conv((Number(inst.stateOwnershipPct) || 0) * inst.totalShares);
+    g.insiderShares = (Number(g.insiderShares) || 0) + ins; issued += ins + stIns;
+    const stateShares = (g.stateOwnershipPct ?? 1) * g.totalShares + stIns;
+    g.totalShares += issued; g.maxShares = Math.max(Number(g.maxShares) || 0, g.totalShares); g.stateOwnershipPct = +(stateShares / g.totalShares).toFixed(4);
+    if ((Number(inst.cash) || 0) > 0) transferCompanyCash(inst, g, inst.cash, `Wymiana akcji: ${inst.name} w ${g.name}`);
+    const b = inst.balanceSheet || {};
+    adjustBalanceSheet(g, { assets: Math.max(0, (Number(b.assets) || 0) - (Number(b.cash) || 0)), liabilities: Number(b.liabilities) || 0, shareCapital: Math.max(0, (Number(b.assets) || 0) - (Number(b.liabilities) || 0)) });
+    g.sciGroup.members.push({ inst: sym, name: inst.name, ic: inst.hq || null, q: macro.quarter });
+    inst.cash = 0; removeStockFromGame(sym); inst.isBankrupt = true; inst.delisted = 'sciGroup'; inst.absorbedBy = to;
+    if (typeof addMacroLog === 'function') addMacroLog(`${inst.name} wchodzi do ${g.name}: wymiana akcji ${formatNumberPl(k, 3)} akcji Grupy za 1 akcję.`);
+    return { ratio: k, issued };
+}
+/** Raz w roku Grupa z wolnym miejscem proponuje wymianę akcji wolnemu instytutowi giełdowemu. */
+function processSciGroupInstitutes() {
+    if (macro.quarter % 4 !== 2) return;
+    for (const g of getSciGroups()) {
+        if (g.sciGroup.members.length >= SCI_GROUP_RULES.size[1] || Math.random() >= SCI_GROUP_INST_RULES.chance) continue;
+        const inst = getFreeListedInstitutes().find(x => canExchangeInstitute(x, g));
+        if (inst) exchangeInstituteIntoGroup(inst, g);
+    }
 }

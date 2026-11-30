@@ -20066,3 +20066,19 @@ group('0.19.2c Kolejka projektów w mieście i czynsz biur (decyzje użytkownika
         const c0 = a.cash, paid = payOfficeReitRent(); assert(paid > 0, 'czynsz'); assertNear(c0 - a.cash, paid, 'z kasy spółki', 1e-6); assertNear(r.reit.cityRent, paid, 'do REIT-u', 1e-6);
     });
 });
+
+group('0.19.2c D8 Instytut giełdowy w Grupie przez wymianę akcji (decyzja użytkownika 2026-11-30)', () => {
+    test('posiadacze dostają akcje Grupy według kursów (wartość zachowana), instytut schodzi z giełdy, Skarb Państwa ≥ 51%, Grupa ma 3 z 4 instytucji; bez zgody akcjonariuszy — bez wymiany', () => {
+        world192c(2); for (const id of ['waw', 'krk']) getCityById(id).uni = true; ensureUniversities();
+        const g = createSciGroup(universities.slice(0, 2)); g.price = 100;
+        const inst = makeCompany('INS', { cash: 5e5 }); inst.assetType = 'ResearchInstitute'; inst.price = 20; inst.totalShares = 10000; inst.insiderShares = 1000; inst.hq = 'gda'; stocks.push(inst);
+        playerPortfolio.INS = { shares: 500, avgPrice: 15 }; const ai = aiCompetitors[0]; ai.portfolio = { INS: { shares: 2000, avgPrice: 18 } };
+        assertEq(exchangeInstituteIntoGroup(inst, g, false), null, 'bez zgody'); assert(stocks.includes(inst), 'zostaje');
+        const tot0 = g.totalShares, r = exchangeInstituteIntoGroup(inst, g, true);
+        assert(r && Math.abs(r.ratio - 0.2) < 1e-12, 'kurs 20 / 100'); assertEq(playerPortfolio.GN1?.shares, 100, 'gracz 500 × 0,2'); assert(!playerPortfolio.INS && !ai.portfolio.INS, 'stare akcje znikają'); assertEq(ai.portfolio.GN1.shares, 400);
+        assertNear(playerPortfolio.GN1.avgPrice * 100, 15 * 500, 'koszt zachowany', 1e-6); assert(!stocks.includes(inst) && inst.delisted === 'sciGroup', 'instytut zszedł z giełdy');
+        assertEq(g.totalShares, tot0 + r.issued); assert(g.stateOwnershipPct >= 0.51, 'Skarb ≥ 51%'); assertEq(g.sciGroup.members.length, 3); assert(g.sciGroup.members[2].inst === 'INS' && !getUniversityGroup('gda'), 'członek-instytut nie oznacza uczelni miasta');
+        assertNear(getSciGroupIncome(g), 3 * getInstituteQuarterlyIncome() * 1.1, 'przychód 3 instytucji', 1e-6);
+        const big = makeCompany('INB'); big.assetType = 'ResearchInstitute'; big.price = 1e4; big.totalShares = 1e6; stocks.push(big); assert(!canExchangeInstitute(big, g), 'za duży: Skarb < 51%');
+    });
+});
