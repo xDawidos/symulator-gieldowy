@@ -735,6 +735,8 @@ const MEGA_PROJECTS = [
     { id: 'offshore',   name: 'Morska farma wiatrowa',         icon: '🌬️', cost: 55e6, quarters: 8, sectors: ['Energia', 'Chemia'],                   bonus: { growth: 0.009, valuation: 0.05, health: 0.4 } }
 ];
 
+const MEGA_NATIONAL = ['nuclear', 'offshore']; // 0.19.2c D1: zostają krajowe; reszta MEGA_PROJECTS to definicje projektów miejskich (CITY_PROJECTS)
+
 const TIMED_PROJECT_TEMPLATES = [
     { id: 'games',    name: 'Igrzyska akademickie',     icon: '🏅', cost: 6e6, quarters: 3, sectors: ['Usługi', 'Turystyka', 'Media'], bonus: { growth: 0.003, valuation: 0.01, health: 0.1 } },
     { id: 'climate',  name: 'Szczyt klimatyczny',       icon: '🌍', cost: 4e6, quarters: 2, sectors: ['Energia', 'Chemia', 'Usługi'],  bonus: { growth: 0.002, valuation: 0.015, health: 0.1 } },
@@ -843,12 +845,12 @@ function findConsortiumCandidates(project, exclude = []) {
 }
 
 /** Nowy projekt w fazie zapisów (konsorcjum AI + miejsce dla spółki funduszu). */
-function createProject(def, { timed = false, deadline = null } = {}) {
+function createProject(def, { timed = false, deadline = null, cityId = null, orderer = null, ministry = null } = {}) {
     const project = {
         id: `sp${specialProjects.nextId++}`, templateId: def.id, name: def.name, icon: def.icon, timed,
         cost: def.cost, quarters: def.quarters, sectors: def.sectors, bonus: def.bonus,
         status: 'signup', signupLeft: CONSORTIUM_SIGNUP_QUARTERS, progress: 0, deadline,
-        participants: [], builder: null
+        participants: [], builder: null, ...(cityId ? { cityId, orderer, ministry } : {}) // 0.19.2c D1: projekt miejski (miasto i zamawiający)
     };
     // Boty dobierają uczestników (max 4 — jedno miejsce zostaje na zapisy).
     let remaining = project.cost * (1 - BUILDER_SHARE);
@@ -860,6 +862,7 @@ function createProject(def, { timed = false, deadline = null } = {}) {
         remaining -= contribution;
     }
     specialProjects.active.push(project);
+    if (cityId) { logEvent(`Projekt miejski: ${def.name} (${formatProjectMoney(def.cost)}). Konsorcjum: ${project.participants.map(p => p.name).join(', ') || 'szuka uczestników'}.`, 'city'); return project; }
     logEvent(`🏗️ Miasto ogłasza ${timed ? 'projekt czasowy' : 'megaprojekt'} ${def.icon} ${def.name} (${formatProjectMoney(def.cost)}). Konsorcjum: ${project.participants.map(p => p.name).join(', ') || 'szuka uczestników'}.`, 'city');
     return project;
 }
@@ -937,6 +940,7 @@ function completeProject(project) {
     specialProjects.active = specialProjects.active.filter(p => p !== project);
     specialProjects.completed.unshift(project);
     logEvent(`🎉 Ukończono ${project.icon} ${project.name}! Bonusy dla: ${members.map(m => m.name).join(', ')}${project.timed ? ` (do ${MAX_TIMED_BONUS_QUARTERS / 4} lat)` : ''}.`, 'city');
+    if (project.cityId && typeof completeCityObject === 'function') completeCityObject(project); // 0.19.2c D1
     createSuperprojectCompany(project);
     if (typeof migrateLegacyInfraMegaProjects === 'function') migrateLegacyInfraMegaProjects(); // 0.17 S5: stare lotnisko / port w budowie → obiekt S5
 }
@@ -953,6 +957,8 @@ const SUPERPROJECT_STATE_SHARE = 0.8;
 
 function createSuperprojectCompany(project) {
     const def = project.timed ? null : SUPERPROJECT_COMPANIES[project.templateId];
+    const have = def && stocks.find(s => s.symbol === def.symbol && !s.isBankrupt);
+    if (have && project.cityId) return growSuperprojectCompany(have, project); // 0.19.2c: kolejny obiekt tego typu powiększa spółkę zamiast tworzyć nową
     if (!def || stocks.some(s => s.symbol === def.symbol)) return null;
     const mega = MEGA_PROJECTS.find(p => p.id === project.templateId);
     const stock = {
@@ -974,6 +980,15 @@ function createSuperprojectCompany(project) {
     stocks.push(stock);
     initializeFundamentals(stock, true);
     logEvent(`🏛️ ${mega.icon} ${def.name} (${def.symbol}) — spółka państwowa z ukończonego projektu — debiutuje na GPW (Skarb Państwa ${Math.round(SUPERPROJECT_STATE_SHARE * 100)}%).`, 'city');
+    return stock;
+}
+
+/** 0.19.2c: kolejny obiekt (szpital, kampus, centrum wystawiennicze) wnosi aktywa (kapitał od państwa = koszt obiektu) i przychód w tej samej proporcji. */
+function growSuperprojectCompany(stock, project) {
+    const assets = Math.max(1, Number(stock.balanceSheet?.assets) || 1), add = Math.max(0, Number(project.cost) || 0), k = add / assets;
+    adjustBalanceSheet(stock, { assets: add, shareCapital: add });
+    if (stock.fundamentals) stock.fundamentals.revenue *= 1 + Math.min(1, k);
+    stock.superObjects = (Number(stock.superObjects) || 1) + 1;
     return stock;
 }
 
@@ -1011,9 +1026,10 @@ function processSpecialProjectsQuarterly() {
     // Oferty czasowe: wygasają po terminie.
     specialProjects.timedOffers = specialProjects.timedOffers.filter(offer => offer.deadline > quarter);
 
-    // Nowe megaprojekty i projekty czasowe.
-    if (specialProjects.active.length < MAX_ACTIVE_PROJECTS && Math.random() < 0.2) {
-        const free = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id));
+    // Nowe megaprojekty krajowe (0.19.2c D1: pozostałe 7 to projekty miejskie, city_projects.js) i projekty czasowe.
+    if (typeof processCityProjectsQuarterly === 'function') processCityProjectsQuarterly();
+    if (specialProjects.active.filter(p => !p.cityId).length < MAX_ACTIVE_PROJECTS && Math.random() < 0.2 * MEGA_NATIONAL.length / MEGA_PROJECTS.length) {
+        const free = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id));
         if (free.length) createProject(getRandomElement(free));
     }
     if (specialProjects.timedOffers.length < 2 && Math.random() < 0.25) {
@@ -1050,6 +1066,7 @@ function topUpConsortium(project) {
 
 function expireProject(project, reason) {
     specialProjects.active = specialProjects.active.filter(p => p !== project);
+    if (project.cityId && typeof dropCityObject === 'function') dropCityObject(project); // 0.19.2c D1
     redeemProjectBonds(project, false);
     logEvent(`❌ Projekt ${project.icon} ${project.name} nie dojdzie do skutku (${reason}).`, 'city');
 }
@@ -1547,7 +1564,7 @@ function renderCitySpecialProjects() {
         </article>`;
     }).join('');
 
-    const available = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id)).map(p => `<li>${projectIcon(p.icon, 14)} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${formatNumberPl((p.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((p.bonus.valuation * 100), 0)}%</li>`).join('');
+    const available = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id)).map(p => `<li>${projectIcon(p.icon, 14)} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${formatNumberPl((p.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((p.bonus.valuation * 100), 0)}%</li>`).join('');
 
     const completed = specialProjects.completed.map(project => `<li>${projectIcon(project.icon, 14)} <strong>${escapeHtml(project.name)}</strong>${project.timed ? ' (czasowy)' : ''} — ${project.participants.map(p => `${escapeHtml(p.name)}${p.heldBy ? ` → ${escapeHtml(p.heldBy)}` : ''} ${p.share ? `(${formatNumberPl((p.share * 100), 0)}%)` : ''}`).join(', ')}${project.builder ? `; wykonawca ${escapeHtml(project.builder.name)}` : ''}</li>`).join('');
 

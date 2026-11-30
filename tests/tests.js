@@ -141,6 +141,7 @@ function resetWorld(companies) {
     if (typeof LISTING_RULES === 'object') LISTING_RULES.debutRouting = false; // 0.15.6: testy starsze — debiut zawsze na GPW (bez wymogów wejścia)
     if (typeof cooperations !== 'undefined') { cooperations = []; cooperationLog = []; } // 0.14 T5
     constructionProjects = [];
+    if (typeof cityObjects !== 'undefined') cityObjects = []; // 0.19.2c
     paymentJournal = [];
     paymentTotals = { externalIn: 0, externalOut: 0, byPurpose: {} };
     specialists = [
@@ -19757,5 +19758,55 @@ group('0.19.2b Poprawki makiety 51 (lista z ba5e15b)', () => {
         assertEq(getStockCityInvestments(s, 'krk')[0][1], 'Dodatkowe biuro'); s.operatingInvestments[0].city = 'waw'; assertEq(getStockCityInvestments(s, 'waw')[0][1], 'Biurowiec');
         const el = document.createElement('div'); el.innerHTML = renderCompanyHqBlock(s, true); assert(/2 z 1/.test(el.textContent) && /po przejęciu/.test(el.textContent), 'ponad limit');
         assert([...el.querySelectorAll('.br.new button')].every(b => b.disabled), 'Otwórz wyłączone');
+    });
+});
+
+// =================================================================================
+// 0.19.2c Projekty i eventy miejskie
+// =================================================================================
+function world192c(n = 4) {
+    const list = Array.from({ length: n }, (_, i) => makeCompany('PC' + i, { cash: 200e6, sector: [['Budowlany', 'Transport i logistyka', 'Usługi', 'Technologia', 'Medycyna', 'Finanse'][i % 6]] }));
+    resetWorld(list); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
+    specialProjects = createSpecialProjects(); cityObjects = [];
+    for (const s of stocks) { s.hq = null; s.branches = []; } ensureStockOffices();
+    return list;
+}
+
+group('0.19.2c D1 Katalog projektów miejskich', () => {
+    test('limity tabelą: po 80 kwartałach żadne miasto nie przekracza limitu; Stolica 2 lotniska i ≤ 4 dworce; w budowie ≤ 1/2/3 i ≤ 8 w kraju; port kosmiczny ukryty bez eureki', () => {
+        world192c(6);
+        assertEq(getCityProjectLimit(city, 'airport'), 2, 'Stolica: 2 lotniska'); assertEq(getCityProjectLimit(cities.krk, 'airport'), 1);
+        assertEq(getCityProjectLimit(city, 'station'), 4); assertEq(getCityProjectLimit(city, 'skyscraper'), 10); assertEq(getCityProjectLimit(cities.zak, 'skyscraper'), 1);
+        assertEq(getCityProjectStatus(city, 'spaceport').st, 'hidden', 'port kosmiczny bez eureki');
+        for (const c of getOpenCities()) c.infrastructureLevel = 3;
+        cityLinks.forEach(l => { l.road = true; l.rail = true; });
+        const old = CITY_PROJECT_RULES.chance; CITY_PROJECT_RULES.chance = 1;
+        let maxB = 0;
+        for (let q = 0; q < 80; q++) {
+            macro.quarter++; for (const s of stocks) s.cash = 200e6;
+            processCityProjectsQuarterly();
+            maxB = Math.max(maxB, countCountryBuilds());
+            for (const c of getOpenCities()) assert(countCityBuilds(c) <= CITY_PROJECT_RULES.buildCap[c.tier], 'w budowie w mieście ' + c.id);
+            if (q % 3 === 2) for (const p of [...specialProjects.active].filter(p => p.cityId)) { p.progress = 1; completeProject(p); }
+        }
+        CITY_PROJECT_RULES.chance = old;
+        assert(maxB <= 8 && cityObjects.length > 20, `w kraju ≤ 8 (${maxB}), obiektów ${cityObjects.length}`);
+        for (const c of getOpenCities()) for (const t of Object.keys(CITY_PROJECTS)) assert(countCityObjects(c, t) <= getCityProjectLimit(c, t), `${c.id} ${t}`);
+        assert(!cityObjects.some(o => o.t === 'spaceport' || o.t === 'airport'), 'port kosmiczny bez eureki; lotniska z planu MI (D4)');
+        assert(cityObjects.every(o => o.state === 'build' || o.doneQ != null), 'stan');
+    });
+    test('nuclear i offshore zostają krajowymi megaprojektami (raz na grę); pozostałe nie losują się jako megaprojekty', () => {
+        world192c();
+        assertEq(MEGA_NATIONAL.join(','), 'nuclear,offshore');
+        const old = Math.random; Math.random = () => 0.001;
+        try { for (let i = 0; i < 6; i++) { macro.quarter++; processSpecialProjectsQuarterly(); } } finally { Math.random = old; }
+        assert(specialProjects.active.filter(p => !p.cityId && !p.timed).every(p => MEGA_NATIONAL.includes(p.templateId)), 'tylko krajowe');
+    });
+    test('pierwszy kampus tworzy spółkę KTE, kolejny ją powiększa (bez nowej spółki)', () => {
+        world192c();
+        const def = MEGA_PROJECTS.find(p => p.id === 'techcampus');
+        const mk = id => ({ id, templateId: 'techcampus', name: 'Kampus', icon: 'serwer', timed: false, cost: def.cost, bonus: def.bonus, participants: [], builder: null, quarters: 6, cityId: 'krk' });
+        completeProject(mk('k1')); const n = stocks.length, kte = stocks.find(s => s.symbol === 'KTE'); assert(kte, 'KTE'); const a = kte.balanceSheet.assets, r = kte.fundamentals.revenue;
+        completeProject(mk('k2')); assertEq(stocks.length, n, 'bez nowej spółki'); assert(kte.balanceSheet.assets > a && kte.fundamentals.revenue > r, 'powiększona');
     });
 });
