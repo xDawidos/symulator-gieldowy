@@ -20041,14 +20041,14 @@ group('0.19.2c D0a Poprawka marż (diagnoza 0.19.2b)', () => {
 
 group('0.19.2c D6 Przegrana kandydatura (decyzja dyrygenta)', () => {
     test('szansa przegranej z siły kandydatury: 25% przy 0,5, mniej przy silnej, więcej przy słabej; rozkład 2000 wyborów z narzuconą siłą; przegrana zapisana w historii', () => {
-        assertNear(getBigEventLoseChance(0.3), 0.25, '0,3', 1e-12); assert(getBigEventLoseChance(0.5) < 0.25 && getBigEventLoseChance(0.1) > 0.25, 'kierunek');
+        assertNear(getBigEventLoseChance(0.3), 0.12, '0,3', 1e-12); assert(getBigEventLoseChance(0.5) < 0.12 && getBigEventLoseChance(0.1) > 0.12, 'kierunek');
         assertEq(getBigEventLoseChance(2), 0.05); assertEq(getBigEventLoseChance(-2), 0.6);
         world192c(6); const real = getBigEventScore; let lost = 0;
         try {
             getBigEventScore = () => 0.3;
             for (let i = 0; i < 2000; i++) { bigEvent = null; const ev = startBigEventBid('football'); if (!resolveBigEventPick(ev)) { lost++; assert(bigEventHistory[0].lost && bigEventHistory[0].won === false, 'historia'); } }
         } finally { getBigEventScore = real; }
-        assertNear(lost / 2000, 0.25, 'rozkład', 0.04);
+        assertNear(lost / 2000, 0.12, 'rozkład', 0.03);
     });
 });
 

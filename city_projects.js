@@ -352,7 +352,7 @@ const BIG_EVENTS = {
     football:  { name: 'Mistrzostwa kontynentu w piłce', icon: 'medal', hosts: [4, 6], mainTier: [1, 2], req: [['stadium', 1], ['airport', 1], ['ringroad', 1]], coReq: [['stadium', 1]] },
     worldexpo: { name: 'Wystawa światowa', icon: 'firma', hosts: [1, 1], mainTier: [1, 2], req: [['expo', 1], ['airport', 1], ['tram', 1], ['skyscraper', 1]], coReq: [] }
 };
-const BIG_EVENT_RULES = { firstQ: [6, 12], gapQ: 24, bidQ: 4, buildQ: [12, 16], eventQ: 2, rivals: [2, 4], rivalScore: [0.35, 0.65], lose: { base: 0.25, pivot: 0.3, slope: 0.6, min: 0.05, max: 0.6 }, lobbyMax: 0.1, lobbyQ: 4, fail: { gov: 5, mayor: 5, debt: 0.25, govQ: 4 },
+const BIG_EVENT_RULES = { firstQ: [6, 12], gapQ: 24, bidQ: 4, buildQ: [12, 16], eventQ: 2, rivals: [2, 4], rivalScore: [0.35, 0.65], lose: { base: 0.12, pivot: 0.3, slope: 0.6, min: 0.05, max: 0.6 }, lobbyMax: 0.1, lobbyQ: 4, fail: { gov: 5, mayor: 5, debt: 0.25, govQ: 4 },
     boom: { host: 0.004, country: 0.001 }, upkeep: 0.0025, bondSpread: 0.01, bondRate: 0.06, bondAfterQ: 8, bondDefault: 0.05 };
 let bigEvent = null;          // bieżąca wielka impreza (zapis v32)
 let bigEventHistory = [];     // [{ type, main, hosts, q, won, failed, eventQ }]
@@ -373,7 +373,7 @@ function getBigEventScore(ev) {
     const support = clampValue((Number(ev.lobbyQ) || 0) / BIG_EVENT_RULES.lobbyQ, 0, 1);
     return 0.4 * econ + 0.3 * getBigEventReadiness(ev) + 0.2 * stance + BIG_EVENT_RULES.lobbyMax * support;
 }
-/** Szansa przegranej kandydatury: 25% przy wyniku 0,3 (średnia w seriach), −6 pp na każde +0,1 wyniku (5–60%); seria z punktem 0,5 dała 43% niepowodzeń. */
+/** Szansa przegranej kandydatury: 12% przy wyniku 0,3 (średnia w seriach), −6 pp na każde +0,1 wyniku (5–60%); serie: 25% przy 0,5 → 43%, 25% przy 0,3 → 47% niepowodzeń razem z nieukończonymi budowami. */
 function getBigEventLoseChance(score) { const L = BIG_EVENT_RULES.lose; return clampValue(L.base - L.slope * (score - (L.pivot ?? 0.5)), L.min, L.max); }
 const getBigEventChanceWord = v => v < 0.4 ? 'niska' : v <= 0.6 ? 'średnia' : 'wysoka';
 
