@@ -1034,7 +1034,7 @@ function processSpecialProjectsQuarterly() {
     specialProjects.timedOffers = specialProjects.timedOffers.filter(offer => offer.deadline > quarter);
 
     // Nowe megaprojekty krajowe (0.19.2c D1: pozostałe 7 to projekty miejskie, city_projects.js) i projekty czasowe.
-    if (typeof processCityProjectsQuarterly === 'function' && typeof getOpenCities === 'function' && city?.id) { processCityProjectsQuarterly(); processBigEventQuarterly(); processHospitalsQuarterly(); processUniversitiesQuarterly(); } // 0.19.2c D1, D6, D7
+    if (typeof processCityProjectsQuarterly === 'function' && typeof getOpenCities === 'function' && city?.id) { processCityProjectsQuarterly(); processBigEventQuarterly(); processHospitalsQuarterly(); processUniversitiesQuarterly(); processSciGroupsQuarterly(); } // 0.19.2c D1, D6, D7, D8
     if (specialProjects.active.filter(p => !p.cityId).length < MAX_ACTIVE_PROJECTS && Math.random() < 0.2 * MEGA_NATIONAL.length / MEGA_PROJECTS.length) {
         const free = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id));
         if (free.length) createProject(getRandomElement(free));

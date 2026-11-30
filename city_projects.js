@@ -649,7 +649,7 @@ function processUniversitiesQuarterly() {
         const c = getCityById(u.c);
         if (u.state === 'build' && macro.quarter >= u.readyQ) { u.state = 'done'; u.doneQ = macro.quarter; if (c) c.uni = true; if (typeof cityStateCache === 'object') cityStateCache.key = null; if (typeof addMacroLog === 'function') addMacroLog(`${u.name}: uczelnia otwarta.`); }
         if (u.state !== 'done' || !m?.budget) continue;
-        const due = getUniversityUpkeep(u) / 4 - getUniversityFacultyRelief(u), a = Math.min(Math.max(0, due), Math.max(0, Number(m.budget.balance) || 0));
+        const due = getUniversityUpkeep(u) / 4 * (typeof getUniversityGroup === 'function' && getUniversityGroup(u.c) ? 1 - SCI_GROUP_RULES.costCut : 1) - getUniversityFacultyRelief(u), a = Math.min(Math.max(0, due), Math.max(0, Number(m.budget.balance) || 0));
         m.budget.balance -= a; m.budget.spent = (Number(m.budget.spent) || 0) + a;
         u.unfunded = a < due * 0.999 || (m.level ?? 2) === 0 ? (Number(u.unfunded) || 0) + 1 : 0;
         u.faculties = (u.faculties || []).filter(f => f.until > macro.quarter);
@@ -706,5 +706,69 @@ function processFacultyBots() {
 /** Mnożnik tempa badań spółki ze sponsorowanego wydziału (siedziba 100%, oddział 50%). */
 function getFacultyResearchFactor(stock) { const f = stock?.facultyBoost; return f && f.until > macro.quarter ? 1 + f.v : 1; }
 
-/** D8: nauka miast Grupy Naukowej (uzupełnia część D8). */
-function getCitySciGroupScience(c) { return 0; }
+
+// ---------------------------------------------------------------------------------
+// D8: Grupy Naukowe — spółka Skarbu Państwa zarządzająca 2–4 uczelniami (także z różnych miast); uczelnie zostają publiczne, Grupa zarządza komercją.
+// Powstanie: MN, gdy ≥ 3 wolne instytucje i poziom finansowania ≥ 2; najwyżej 4 Grupy; instytucja w jednej Grupie. H17: Grupa to `assetType: 'ResearchInstitute'`
+// z listą `sciGroup`. Przychód = suma instytucji (wzór instytutu) + 10% synergii. Skutki: nauka miast Grupy +3, spin-offy ×1,5, koszty uczelni −5%.
+// Oferta akcji: po ≥ 8 kw. i 4 kw. zysku z rzędu rząd może sprzedać na giełdzie do 49% (zapowiedź 2 kw. wcześniej); państwo zachowuje większość.
+// Instytut giełdowy wchodzi tylko przez wymianę akcji — w 0.19.2c Grupy tworzą uczelnie (instytuty giełdowe zostają osobno).
+// ---------------------------------------------------------------------------------
+const SCI_GROUP_RULES = { max: 4, minFree: 3, size: [2, 4], chance: 0.3, synergy: 0.1, science: 3, spinoff: 1.5, costCut: 0.05, floatAfterQ: 8, profitQ: 4, floatMax: 0.49, floatMin: 0.25, announceQ: 2,
+    floatChance: { market: 0.2, tech: 0.2, libert: 0.15, green: 0.05, people: 0.02, state: 0.02, social: 0.02, commie: 0.01, anarch: 0.01 }, shares: 100000, pe: 14 };
+const SCI_GROUP_NAMES = { PL: ['Wisła', 'Odra', 'Warta', 'Bug', 'Narew', 'San'], DE: ['Rhein', 'Elbe', 'Donau', 'Main', 'Weser', 'Mosel'], US: ['Hudson', 'Potomac', 'Columbia', 'Mississippi', 'Ohio', 'Colorado'], CZ: ['Vltava', 'Labe', 'Morava', 'Odra', 'Ohře', 'Sázava'] };
+
+function getSciGroups() { return stocks.filter(s => s.sciGroup && !s.isBankrupt); }
+function getUniversityGroup(cityId) { return getSciGroups().find(g => g.sciGroup.members.some(m => m.c === cityId)) || null; }
+/** Wolne instytucje: gotowe uczelnie poza Grupami. */
+function getFreeInstitutions() { return universities.filter(u => u.state === 'done' && !getUniversityGroup(u.c)); }
+function canCreateSciGroup() { const m = getMinistry('science'); return getSciGroups().length < SCI_GROUP_RULES.max && getFreeInstitutions().length >= SCI_GROUP_RULES.minFree && (m?.level ?? 2) >= 2; }
+function drawSciGroupName() {
+    const used = new Set(getSciGroups().map(g => g.sciGroup.label)), list = (SCI_GROUP_NAMES[getStartCountry()] || SCI_GROUP_NAMES.PL).filter(n => !used.has(n));
+    return list.length ? getRandomElement(list) : `Region ${getSciGroups().length + 1}`;
+}
+function createSciGroup(members = null) {
+    if (!members && !canCreateSciGroup()) return null;
+    const free = members || getFreeInstitutions().sort(() => Math.random() - 0.5).slice(0, getRandomIntInRange(...SCI_GROUP_RULES.size));
+    if (free.length < SCI_GROUP_RULES.size[0] || free.some(u => getUniversityGroup(u.c))) return null;
+    const label = drawSciGroupName(), n = getSciGroups().length + 1;
+    let symbol = `GN${n}`; while (stocks.some(s => s.symbol === symbol)) symbol += 'X';
+    const income = getSciGroupIncome({ sciGroup: { members: free.map(u => ({ c: u.c })) } }), price = Math.max(1, income * 4 * SCI_GROUP_RULES.pe / SCI_GROUP_RULES.shares);
+    const stock = {
+        name: `Grupa Naukowa ${label}`, symbol, exchange: 'SILVER', price, volatilityFactor: 0.5, totalShares: SCI_GROUP_RULES.shares, maxShares: SCI_GROUP_RULES.shares, sharesHeld: 0, insiderShares: 0,
+        sector: ['Badania'], financialHealth: 2, lastReport: 'brak', isTradeLocked: true, dividendCooldownUntil: 0, isStateOwned: true, stateOwnershipPct: 1, eventResistance: 0.7, stateOfferCooldownUntil: 0,
+        assetType: 'ResearchInstitute', research: { isResearching: false, unlockedTechs: [] }, researchUnlocks: {},
+        dividendPolicy: 'Balanced', dividendTimer: getRandomIntInRange(8 * 60 * 1000, 15 * 60 * 1000), lastQuarterValue: 0, estimatedDividend: 0, bankAccountId: null,
+        balanceSheet: { assets: 0, liabilities: 0, shareCapital: 0, retainedEarnings: 0 }, quarterlyEarnings: 0, cash: 0,
+        priceHistory: [], candlestickHistory: [], lineHistory: [], playerTransactions: [], priceAlerts: { buy: null, sell: null },
+        hq: free[0].c, sciGroup: { label, members: free.map(u => ({ c: u.c, q: macro.quarter })), q: macro.quarter, profitQ: 0, offerQ: null, floatQ: null, floatPct: 0 }
+    };
+    initializeBalanceSheetForStock(stock); initializeDescriptionParts(stock); generateCEO(stock); initializeDepartments(stock); assignBankToCompany(stock);
+    stocks.push(stock);
+    initializeFundamentals(stock, true);
+    if (typeof addMacroLog === 'function') addMacroLog(`Ministerstwo Nauki tworzy ${stock.name}: ${free.map(u => u.name).join(', ')}.`);
+    return stock;
+}
+/** Przychód Grupy na kwartał: suma instytucji (wzór instytutu) + 10% synergii. */
+function getSciGroupIncome(stock) { const n = stock?.sciGroup?.members?.length || 0; return n * getInstituteQuarterlyIncome() * (1 + SCI_GROUP_RULES.synergy); }
+function getSciGroupIncomeMult(stock) { const n = stock?.sciGroup?.members?.length || 0; return n ? n * (1 + SCI_GROUP_RULES.synergy) : 1; }
+function getCitySciGroupScience(c) { return c && getUniversityGroup(c.id) ? SCI_GROUP_RULES.science : 0; }
+function getSciGroupSpinoffFactor(uni) { return uni?.sciGroup ? SCI_GROUP_RULES.spinoff : 1; }
+/** Oferta akcji: zapowiedź (2 kw.), potem sprzedaż 25–49% na giełdzie; Skarb Państwa zachowuje ≥ 51%. */
+function processSciGroupsQuarterly() {
+    if (macro.quarter % 4 === 0 && canCreateSciGroup() && Math.random() < SCI_GROUP_RULES.chance) createSciGroup();
+    const R = SCI_GROUP_RULES, ruling = macro?.election?.ruling;
+    for (const g of getSciGroups()) {
+        const sg = g.sciGroup;
+        sg.profitQ = (Number(g.quarterlyEarnings) || 0) > 0 ? (Number(sg.profitQ) || 0) + 1 : 0;
+        if (sg.floatQ != null) continue;
+        if (sg.offerQ != null) { if (macro.quarter >= sg.offerQ) floatSciGroup(g); continue; }
+        if (macro.quarter - sg.q >= R.floatAfterQ && sg.profitQ >= R.profitQ && Math.random() < (R.floatChance[ruling] ?? 0.02)) { sg.offerQ = macro.quarter + R.announceQ; if (typeof addMacroLog === 'function') addMacroLog(`${g.name}: zapowiedź oferty akcji (do ${Math.round(R.floatMax * 100)}%).`); }
+    }
+}
+function floatSciGroup(g) {
+    const sg = g.sciGroup, pct = +getRandomInRange(SCI_GROUP_RULES.floatMin, SCI_GROUP_RULES.floatMax).toFixed(2);
+    g.stateOwnershipPct = +(1 - pct).toFixed(2); g.isTradeLocked = false; sg.floatQ = macro.quarter; sg.floatPct = pct;
+    if (typeof addMacroLog === 'function') addMacroLog(`${g.name}: oferta akcji — ${Math.round(pct * 100)}% na giełdzie, Skarb Państwa ${Math.round(g.stateOwnershipPct * 100)}%.`);
+    return pct;
+}

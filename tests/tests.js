@@ -19952,3 +19952,26 @@ group('0.19.2c D7 Szpitale i uczelnie', () => {
         assert(getFacultyResearchFactor(b) === 1.05, 'bot: +5% tempa badań (siedziba)');
     });
 });
+
+group('0.19.2c D8 Grupy Naukowe', () => {
+    test('powstaje przy ≥ 3 wolnych instytucjach i finansowaniu ≥ 2; ≤ 4 Grupy; instytucja w jednej Grupie; przychód = suma instytucji + 10%; nauka miast +3', () => {
+        world192c(6); for (const id of ['waw', 'krk', 'gda']) getCityById(id).uni = true; ensureUniversities(); getMinistry('science').level = 2;
+        for (const id of ['wro', 'lod', 'gli', 'poz']) universities.push({ c: id, name: 'U ' + id, state: 'done', q: 0, doneQ: 0, cost: 1, cityPay: 0, faculties: [], unfunded: 0 });
+        assert(getFreeInstitutions().length >= 3 && canCreateSciGroup(), 'warunek');
+        const sci0 = getCityIndexDev(city, 'science');
+        const g = createSciGroup(universities.filter(u => u.c === city.id || u.c === 'krk')); assert(g && g.sciGroup.members.length === 2 && g.assetType === 'ResearchInstitute', 'Grupa');
+        assertEq(g.stateOwnershipPct, 1, 'Skarb Państwa 100%'); assert(g.isStateOwned && g.isTradeLocked, 'nienotowana');
+        assertNear(getSciGroupIncome(g), 2 * getInstituteQuarterlyIncome() * 1.1, 'przychód', 1e-6); assertNear(getCityIndexDev(city, 'science') - sci0, 3, 'nauka +3', 1e-9);
+        assertEq(createSciGroup(universities.filter(u => u.c === 'krk' || u.c === 'gda')), null, 'instytucja w jednej Grupie');
+        let n = getSciGroups().length; for (let i = 0; i < 10; i++) { if (createSciGroup()) n++; }
+        assert(getSciGroups().length <= 4, '≤ 4 Grupy'); const seen = new Set(); for (const x of getSciGroups()) for (const m of x.sciGroup.members) { assert(!seen.has(m.c), 'jedna Grupa ' + m.c); seen.add(m.c); }
+        getMinistry('science').level = 1; universities.push({ c: 'zak', name: 'U zak', state: 'done', q: 0, doneQ: 0, cost: 1, cityPay: 0, faculties: [], unfunded: 0 }); assert(!canCreateSciGroup(), 'finansowanie < 2');
+    });
+    test('oferta akcji po ≥ 8 kw. i 4 kw. zysku: zapowiedź, potem do 49%; państwo ≥ 51%; boty handlują Grupą dopiero po ofercie', () => {
+        world192c(6); for (const id of ['waw', 'krk', 'gda']) getCityById(id).uni = true; ensureUniversities(); const g = createSciGroup(universities.slice(0, 2)); g.quarterlyEarnings = 1e5;
+        macro.election.ruling = 'market'; const old = SCI_GROUP_RULES.floatChance.market; SCI_GROUP_RULES.floatChance.market = 1;
+        try { for (let i = 0; i < 12; i++) { macro.quarter++; processSciGroupsQuarterly(); } } finally { SCI_GROUP_RULES.floatChance.market = old; }
+        assert(g.sciGroup.offerQ != null && g.sciGroup.floatQ != null && g.sciGroup.floatQ - g.sciGroup.q >= 8, 'oferta po 8 kw.');
+        assert(g.stateOwnershipPct >= 0.51 && !g.isTradeLocked, 'państwo ≥ 51%');
+    });
+});

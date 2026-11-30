@@ -390,7 +390,7 @@ function processSpinoffs() {
     const R = INDEX_RULES.spinoff;
     if (macro.quarter % R.every !== 0) return;
     for (const uni of getUniversities()) {
-        if (Math.random() >= R.chance) continue;
+        if (Math.random() >= R.chance * (typeof getSciGroupSpinoffFactor === 'function' ? getSciGroupSpinoffFactor(uni) : 1)) continue; // 0.19.2c D8: Grupa Naukowa ×1,5
         const sector = getMainSector(uni), startup = generateNewStartup(sector, true);
         startup.spinoffOf = uni.symbol;
         grantStartup(startup);

@@ -2999,7 +2999,7 @@ function initializeFundamentals(stock, force = false) {
     // Kalibracja: roczny zysk netto ≈ kapitalizacja / (C/Z sektora × luka wyceny spółki).
     // U3: luka wyceny sprawia, że na starcie są spółki tanie i drogie względem zysków.
     const netAnnual = stock.assetType === 'ResearchInstitute'
-        ? getInstituteQuarterlyIncome() * 4 // 0.14.2 P1: z licencji i grantów, nie z (być może kosmicznej) ceny
+        ? getInstituteQuarterlyIncome() * 4 * (stock.sciGroup && typeof getSciGroupIncomeMult === 'function' ? getSciGroupIncomeMult(stock) : 1) // 0.14.2 P1: z licencji i grantów, nie z (być może kosmicznej) ceny
         : marketCap / (profile.pe * stock.valuationGap);
     const ebtAnnual = netAnnual / (1 - COMPANY_INCOME_TAX_RATE);
     const operatingMargin = Math.max(0.05, profile.margin * (1 + stock.marginAdj) - profile.da);
@@ -3820,7 +3820,7 @@ function computeQuarterOperatingResult(stock, marketCap, totalUnlockedTechs) {
 
     } else if (stock.assetType === 'ResearchInstitute') {
         // 🧪 Instytuty
-        quarterlyEarnings = getInstituteQuarterlyIncome(totalUnlockedTechs) * getRandomInRange(0.9, 1.1); // 0.14.2 P1: granty + licencje
+        quarterlyEarnings = getInstituteQuarterlyIncome(totalUnlockedTechs) * getRandomInRange(0.9, 1.1) * (stock.sciGroup && typeof getSciGroupIncomeMult === 'function' ? getSciGroupIncomeMult(stock) : 1); // 0.14.2 P1: granty + licencje; 0.19.2c D8: Grupa = suma instytucji + 10%
     
     // ===>>> NOWA LOGIKA DLA FINANSÓW KONSUMENCKICH <<<===
     } else if (stock.assetType === 'DebtCollector') {
