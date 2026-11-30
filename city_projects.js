@@ -521,3 +521,190 @@ function payEventObjectUpkeep() {
         o.upkeepPaid = (Number(o.upkeepPaid) || 0) + due;
     }
 }
+
+// ---------------------------------------------------------------------------------
+// D7: szpitale (3 poziomy) i uczelnie jako obiekty miast. Szpital: łóżka według potrzeby miasta przy budowie; budynek finansuje REIT zdrowia
+// (portfel rośnie o koszt, w limicie LTV), a finansujący z tabeli (miasto i MZ; MZ; MZ i MN) płacą najem z budżetu/salda (bez dopłaty skarbu).
+// Pokrycie opieki = łóżka / potrzeba (wyższa przy zanieczyszczeniu > 60); start 70–90%. Uczelnie: nową powołuje MN (koszt i utrzymanie z salda MN),
+// 8–12 kw., najwyżej 1 na 2 lata; miasto dokłada do 30%; wydziały sponsorowane (D7a): 4 miejsca × 20 kw., nauka miasta +1 za wydział (najwyżej +3).
+// ---------------------------------------------------------------------------------
+const HOSPITAL_TYPES = {
+    hosp_p: { name: 'Szpital powiatowy', short: 'powiatowy', lim: [0, 2, 2, 1], add: 0.2, cost: 4e6, q: 6, fin: { city: 0.5, health: 0.5 } },
+    hosp_w: { name: 'Szpital wojewódzki', short: 'wojewódzki', lim: [0, 2, 1, 0], add: 0.3, cost: 10e6, q: 8, fin: { health: 1 }, infra: 50 },
+    hosp_k: { name: 'Szpital kliniczny', short: 'kliniczny', lim: [0, 1, 1, 1], add: 0.25, cost: 12e6, q: 8, fin: { health: 0.5, science: 0.5 }, uni: true }
+};
+const HOSPITAL_RULES = { bedsPerM: 4000, pollutionFrom: 60, pollutionNeed: 0.15, start: [0.7, 0.9], startSplit: { hosp_p: 0.45, hosp_w: 0.55 }, orderBelow: 0.85, chance: 0.15, lease: 0.02, healthDev: 20 };
+const UNI_RULES = { cost: 30e6, upkeep: 0.08, q: [8, 12], gapQ: 8, minShare: 0.009, cityShare: [0, 0.3], chance: { tech: 0.5, social: 0.4, state: 0.3, green: 0.3, market: 0.1, libert: 0.05 }, base: 0.15, unfundedQ: 8,
+    faculty: { slots: 4, quarters: 20, cost: 0.02, science: 1, scienceMax: 3, botChance: 0.05, botSectors: ['Badania', 'Technologia', 'Medycyna'], research: 0.05 } };
+let universities = [];   // [{ c, name, state: 'build' | 'done', q, doneQ, cost, cityPay, faculties: [{ by, name, player, until, q }], unfunded }]
+
+const getHospitalDef = t => HOSPITAL_TYPES[t] || null;
+function getCityHospitals(c) { return cityObjects.filter(o => o.c === c.id && HOSPITAL_TYPES[o.t]); }
+function getCityHospitalLimit(c, t) { const d = HOSPITAL_TYPES[t]; if (!d) return 0; if (d.uni && !c.uni) return 0; return d.lim[c.tier] || 0; }
+/** Potrzeba łóżek miasta (mieszkańcy, +15% przy zanieczyszczeniu > 60). */
+function getCityBedNeed(c) {
+    const R = HOSPITAL_RULES, pol = typeof getCityPollution === 'function' ? getCityPollution(c) : 40;
+    return Math.max(1, getCityResidents(c) / 1e6 * R.bedsPerM * (pol > R.pollutionFrom ? 1 + R.pollutionNeed : 1));
+}
+function getCityBeds(c) { return getCityHospitals(c).filter(o => o.state === 'done').reduce((t, o) => t + (Number(o.beds) || 0), 0); }
+function getCityCareCoverage(c) { return c?.open ? getCityBeds(c) / getCityBedNeed(c) : 0; }
+function getCountryCareCoverage() {
+    const open = getOpenCities(), pop = open.reduce((t, c) => t + getCityResidents(c), 0);
+    return pop > 0 ? open.reduce((t, c) => t + Math.min(1.5, getCityCareCoverage(c)) * getCityResidents(c), 0) / pop : 0;
+}
+const getHospitalOperator = c => { const list = stocks.filter(s => !s.assetType && !s.isBankrupt && (s.sector || []).includes('Medycyna')); return list.find(s => s.hq === c.id) || list.find(s => (s.branches || []).some(b => b.c === c.id)) || null; };
+const getHealthReit = () => stocks.filter(s => s.assetType === 'REIT' && !s.isBankrupt && s.reit?.type === 'health').sort((a, b) => (b.reit.portfolioValue || 0) - (a.reit.portfolioValue || 0))[0] || null;
+
+/** Szpitale na start miasta (nowa gra albo otwarcie miasta): powiatowy (i wojewódzki tam, gdzie wolno) z pokryciem 70–90%. */
+function initCityHospitals(c) {
+    if (!c?.open || getCityHospitals(c).length) return;
+    const R = HOSPITAL_RULES, need = getCityBedNeed(c), cov = getRandomInRange(...R.start), types = getCityHospitalLimit(c, 'hosp_w') && getCityInfra(c) >= HOSPITAL_TYPES.hosp_w.infra ? ['hosp_p', 'hosp_w'] : ['hosp_p'];
+    const w = types.reduce((t, x) => t + R.startSplit[x], 0), reit = getHealthReit(), op = getHospitalOperator(c);
+    for (const t of types) cityObjects.push({ id: `h_${c.id}_${t}`, c: c.id, t, lvl: 1, state: 'done', q: 0, doneQ: 0, pid: null, beds: Math.round(need * cov * R.startSplit[t] / w), reit: reit?.symbol || null, op: op?.symbol || null, start: true });
+}
+/** Finansujący płacą udziały (miasto: budżet w limicie długu; ministerstwa: saldo). Zwraca false, gdy któryś nie ma pieniędzy. */
+function canFundHospital(c, t, amount) {
+    const f = HOSPITAL_TYPES[t].fin;
+    return Object.entries(f).every(([who, sh]) => who === 'city' ? getCitySpendRoom(c) >= amount * sh : getMinistryRoom(who) >= amount * sh);
+}
+function payHospitalShares(c, t, amount, why) {
+    let paid = 0;
+    for (const [who, sh] of Object.entries(HOSPITAL_TYPES[t].fin)) {
+        const a = amount * sh;
+        if (who === 'city') c.budget -= a; else { const b = getMinistry(who).budget; b.balance -= a; b.spent = (Number(b.spent) || 0) + a; }
+        paid += a;
+    }
+    return paid;
+}
+/** MZ zamawia szpital, gdy pokrycie < 85%, jest wolny limit i pieniądze na pierwszy rok najmu; budynek finansuje REIT zdrowia. */
+function orderCityHospital(c) {
+    if (getCityCareCoverage(c) >= HOSPITAL_RULES.orderBelow || getCityHospitals(c).some(o => o.state === 'build')) return null;
+    const t = ['hosp_p', 'hosp_w', 'hosp_k'].find(x => getCityHospitals(c).filter(o => o.t === x).length < getCityHospitalLimit(c, x) && (!HOSPITAL_TYPES[x].infra || getCityInfra(c) >= HOSPITAL_TYPES[x].infra));
+    if (!t) return null;
+    const d = HOSPITAL_TYPES[t], price = Number(society?.priceLevel) || 1, cost = Math.round(d.cost * price), reit = getHealthReit();
+    if (!reit || !canFundHospital(c, t, cost * HOSPITAL_RULES.lease * 4)) return null;
+    // REIT finansuje budowę: gotówka, reszta długiem (LTV po zamówieniu ≤ 50%)
+    if ((getReitDebt(reit) + Math.max(0, cost - Math.max(0, reit.cash))) / (reit.reit.portfolioValue + cost) > REIT_RULES.ltvBuild) return null;
+    const fromCash = Math.min(cost, Math.max(0, reit.cash)), debt = cost - fromCash;
+    adjustCompanyCash(reit, -fromCash); if (debt > 0) adjustBalanceSheet(reit, { liabilities: debt, assets: debt });
+    reit.reit.portfolioValue += cost; reit.reit.buildings = (Number(reit.reit.buildings) || 0) + 1;
+    const builders = stocks.filter(s => !s.assetType && !s.isBankrupt && (s.sector || []).includes('Budowlany')), b = builders.length ? pickWeighted(builders, s => Math.sqrt(Math.max(1, s.cash))) : null;
+    if (b) { const m = cost * 0.08; adjustCompanyCash(b, m); adjustBalanceSheet(b, { assets: m, retainedEarnings: m }); recordPayment(reit, b, m, `${d.name}: budowa (${c.name})`); }
+    recordPayment(reit, 'external:budowa', cost - (b ? cost * 0.08 : 0), `${d.name}: budowa (${c.name})`);
+    const o = { id: `h_${c.id}_${t}_${macro.quarter}`, c: c.id, t, lvl: getCityHospitals(c).filter(x => x.t === t).length + 1, state: 'build', q: macro.quarter, doneQ: null, pid: null, beds: 0, cost, reit: reit.symbol, op: getHospitalOperator(c)?.symbol || null, by: b?.symbol || null, readyQ: macro.quarter + d.q };
+    cityObjects.push(o);
+    if (typeof addMacroLog === 'function') addMacroLog(`${c.name}: ${d.name.toLowerCase()} w budowie (MZ, budynek ${reit.name}).`);
+    return o;
+}
+/** Co kwartał: odbiory szpitali, najem nowych szpitali od finansujących do REIT-u zdrowia, zamówienia MZ. */
+function processHospitalsQuarterly() {
+    for (const c of getOpenCities()) initCityHospitals(c);
+    for (const o of cityObjects) {
+        const d = HOSPITAL_TYPES[o.t]; if (!d) continue;
+        const c = getCityById(o.c);
+        if (o.state === 'build' && macro.quarter >= o.readyQ) { o.state = 'done'; o.doneQ = macro.quarter; o.beds = Math.round(getCityBedNeed(c) * d.add); if (o.t === 'hosp_k' && typeof createSuperprojectCompany === 'function') createSuperprojectCompany({ id: o.id, templateId: 'hospital', timed: false, cityId: c.id, cost: o.cost }); } // pierwszy kliniczny tworzy SZK, kolejne ją powiększają
+        if (o.state !== 'done' || o.start || !o.cost) continue;
+        const reit = stocks.find(s => s.symbol === o.reit && !s.isBankrupt), due = o.cost * HOSPITAL_RULES.lease;
+        if (!reit?.reit || !canFundHospital(c, o.t, due)) { o.leaseMiss = (Number(o.leaseMiss) || 0) + 1; continue; }
+        const paid = payHospitalShares(c, o.t, due);
+        reit.reit.cityRent = (Number(reit.reit.cityRent) || 0) + paid;
+        recordPayment('external:skarb-panstwa', reit, paid, `Najem: ${d.name} (${c.name})`);
+        o.leasePaid = (Number(o.leasePaid) || 0) + paid;
+    }
+    if (Math.random() < HOSPITAL_RULES.chance) { const list = getOpenCities().filter(c => getCityCareCoverage(c) < HOSPITAL_RULES.orderBelow); const c = list.length ? pickWeighted(list, x => getCityResidents(x) * (1 - getCityCareCoverage(x))) : null; if (c) orderCityHospital(c); }
+}
+
+// --- uczelnie ---
+function ensureUniversities() {
+    for (const c of getOpenCities()) if (c.uni && !universities.some(u => u.c === c.id)) universities.push({ c: c.id, name: getUniversityName(c), state: 'done', q: 0, doneQ: 0, cost: Math.round(UNI_RULES.cost), cityPay: 0, faculties: [], unfunded: 0 });
+    return universities;
+}
+function getUniversityName(c) { return c.uniName || `Uniwersytet ${c.name}`; }
+function getUniversityUpkeep(u) { return (Number(u.cost) || UNI_RULES.cost) * UNI_RULES.upkeep * (Number(society?.priceLevel) || 1); }
+function canFoundUniversity(c) {
+    const m = typeof getMinistry === 'function' ? getMinistry('science') : null;
+    return !!(c?.open && !c.uni && !universities.some(u => u.c === c.id) && (Number(c.share) || 0) >= UNI_RULES.minShare && (m?.level ?? 2) >= 2);
+}
+/** MN powołuje uczelnię: koszt z salda MN (miasto dokłada 0–30%), 8–12 kw.; najwyżej 1 nowa na 2 lata; chęć według programu partii rządzącej. */
+function foundUniversity(c) {
+    if (!canFoundUniversity(c) || universities.some(u => u.state === 'build') || macro.quarter - (Number(universitiesMeta.lastQ) || -99) < UNI_RULES.gapQ) return null;
+    const cost = Math.round(UNI_RULES.cost * (Number(society?.priceLevel) || 1)), cityPay = Math.min(cost * getRandomInRange(...UNI_RULES.cityShare), getCitySpendRoom(c) * 0.5), state = cost - cityPay;
+    if (getMinistryRoom('science') < state) return null;
+    const b = getMinistry('science').budget; b.balance -= state; b.spent = (Number(b.spent) || 0) + state; c.budget -= cityPay;
+    recordPayment('external:skarb-panstwa', 'external:budowa', state, `Ministerstwo Nauki: uczelnia (${c.name})`);
+    const u = { c: c.id, name: getUniversityName(c), state: 'build', q: macro.quarter, readyQ: macro.quarter + getRandomIntInRange(...UNI_RULES.q), doneQ: null, cost, cityPay: Math.round(cityPay), faculties: [], unfunded: 0 };
+    universities.push(u); universitiesMeta.lastQ = macro.quarter;
+    if (typeof addMacroLog === 'function') addMacroLog(`Ministerstwo Nauki powołuje uczelnię: ${c.name}.`);
+    return u;
+}
+let universitiesMeta = { lastQ: null };
+function getUniversityPartyChance() { const r = macro?.election?.ruling; return UNI_RULES.chance[r] ?? UNI_RULES.base; }
+function getUniversityProgress(u) { return u.state === 'done' ? 1 : clampValue((macro.quarter - u.q) / Math.max(1, u.readyQ - u.q), 0, 1); }
+/** Kandydaci MN do nowej uczelni: miasta bez uczelni z warunkiem ludności, według mieszkańców. */
+function getUniversityCandidates() { return getOpenCities().filter(canFoundUniversity).sort((a, b) => b.share - a.share); }
+function processUniversitiesQuarterly() {
+    ensureUniversities();
+    const m = getMinistry('science');
+    for (const u of universities) {
+        const c = getCityById(u.c);
+        if (u.state === 'build' && macro.quarter >= u.readyQ) { u.state = 'done'; u.doneQ = macro.quarter; if (c) c.uni = true; if (typeof cityStateCache === 'object') cityStateCache.key = null; if (typeof addMacroLog === 'function') addMacroLog(`${u.name}: uczelnia otwarta.`); }
+        if (u.state !== 'done' || !m?.budget) continue;
+        const due = getUniversityUpkeep(u) / 4 - getUniversityFacultyRelief(u), a = Math.min(Math.max(0, due), Math.max(0, Number(m.budget.balance) || 0));
+        m.budget.balance -= a; m.budget.spent = (Number(m.budget.spent) || 0) + a;
+        u.unfunded = a < due * 0.999 || (m.level ?? 2) === 0 ? (Number(u.unfunded) || 0) + 1 : 0;
+        u.faculties = (u.faculties || []).filter(f => f.until > macro.quarter);
+    }
+    if (macro.quarter % 4 === 0 && Math.random() < getUniversityPartyChance()) { const c = getUniversityCandidates()[0]; if (c) foundUniversity(c); }
+    processFacultyBots();
+}
+/** Uczelnia bez finansowania (poziom 0 albo brak salda przez 8 kw.) traci połowę skutku. */
+function getUniversityEffect(u) { return (Number(u?.unfunded) || 0) >= UNI_RULES.unfundedQ ? 0.5 : 1; }
+function getUniversityOf(c) { return universities.find(u => u.c === c?.id && u.state === 'done') || null; }
+
+// --- D7a: sponsoring wydziału ---
+function getFacultyCost(u) { return Math.round(getUniversityUpkeep(u) * UNI_RULES.faculty.cost); }
+/** Połowa kosztu wydziału obniża koszt ministerstwa (rozłożona na 20 kw.). */
+function getUniversityFacultyRelief(u) { return (u.faculties || []).filter(f => f.until > macro.quarter).reduce((t, f) => t + (Number(f.cost) || 0) * 0.5 / UNI_RULES.faculty.quarters, 0); }
+function getCityFacultyScience(c) { const u = getUniversityOf(c); return u ? Math.min(UNI_RULES.faculty.scienceMax, (u.faculties || []).filter(f => f.until > macro.quarter).length * UNI_RULES.faculty.science) * getUniversityEffect(u) : 0; }
+function canSponsorFaculty(u) { return !!u && u.state === 'done' && (u.faculties || []).filter(f => f.until > macro.quarter).length < UNI_RULES.faculty.slots; }
+function addFaculty(u, by, name, player = false) {
+    if (!canSponsorFaculty(u)) return null;
+    const f = { by, name, player, cost: getFacultyCost(u), q: macro.quarter, until: macro.quarter + UNI_RULES.faculty.quarters };
+    u.faculties = [...(u.faculties || []), f];
+    if (typeof cityStateCache === 'object') cityStateCache.key = null;
+    return f;
+}
+/** Gracz sponsoruje wydział z konta prywatnego: wydział z jego nazwiskiem, przychylność miasta jak przy darowiźnie, kwota w „Wkładzie w Miasto”. */
+function sponsorFacultyByPlayer(cityId) {
+    const c = getCityById(cityId), u = getUniversityOf(c);
+    if (!u || !canSponsorFaculty(u)) return false;
+    const cost = getFacultyCost(u);
+    if (!(playerWallet.cash >= cost)) { if (typeof showToast === 'function') showToast('Za mało środków na koncie prywatnym.', 'error'); return false; }
+    playerWallet.cash -= cost;
+    recordPayment('player-wallet', 'external:uczelnia', cost, `Wydział: ${u.name}`);
+    const name = `Wydział im. ${playerProfile?.name || 'gracza'}`;
+    addFaculty(u, 'player', name, true);
+    c.playerDonatedAmount = (Number(c.playerDonatedAmount) || 0) + cost;
+    c.mayor.support = Math.min(100, (Number(c.mayor.support) || 50) + cost / 1000);
+    if (typeof decadeState === 'object' && decadeState?.cur) { const d = decadeState.cur.city = decadeState.cur.city || { gifts: {}, backed: 0, won: 0 }; d.gifts[c.id] = (d.gifts[c.id] || 0) + cost; } // H25
+    return true;
+}
+/** Spółki (boty): Badania, Technologia i Medycyna z siedzibą albo oddziałem w mieście, gotówka ≥ 2 × koszt, 5% szans na kwartał; +5% tempa badań na 20 kw. */
+function processFacultyBots() {
+    const R = UNI_RULES.faculty;
+    for (const u of universities) {
+        if (!canSponsorFaculty(u) || Math.random() >= R.botChance) continue;
+        const cost = getFacultyCost(u), list = stocks.filter(s => getCityBonusWeight(s, u.c, R.botSectors) > 0 && s.cash >= 2 * cost);
+        if (!list.length) continue;
+        const s = getRandomElement(list), w = getCityBonusWeight(s, u.c, R.botSectors);
+        adjustCompanyCash(s, -cost); adjustBalanceSheet(s, { assets: -cost, retainedEarnings: -cost });
+        recordPayment(s, 'external:uczelnia', cost, `Wydział: ${u.name}`);
+        addFaculty(u, s.symbol, `Wydział ${s.name}`);
+        s.facultyBoost = { until: macro.quarter + R.quarters, v: R.research * w, uni: u.c };
+    }
+}
+/** Mnożnik tempa badań spółki ze sponsorowanego wydziału (siedziba 100%, oddział 50%). */
+function getFacultyResearchFactor(stock) { const f = stock?.facultyBoost; return f && f.until > macro.quarter ? 1 + f.v : 1; }
+
+/** D8: nauka miast Grupy Naukowej (uzupełnia część D8). */
+function getCitySciGroupScience(c) { return 0; }

@@ -431,7 +431,8 @@ function updateCityUniversities() {
 }
 function getCityIndexDev(c, kind) {
     const R = CITY_INDEX_RULES;
-    if (kind === 'science') return (c.uni ? R.uniScience : 0) + R.tierScience[c.tier] + ((c.tags || []).includes('uni') ? 3 : 0);
+    if (kind === 'science') return (c.uni ? R.uniScience * (typeof getUniversityEffect === 'function' ? getUniversityEffect(getUniversityOf(c)) : 1) : 0) + R.tierScience[c.tier] + ((c.tags || []).includes('uni') ? 3 : 0) + (typeof getCityFacultyScience === 'function' ? getCityFacultyScience(c) + getCitySciGroupScience(c) : 0); // 0.19.2c D7a, D8
+    if (typeof getCityHospitals === 'function' && getCityHospitals(c).length) return R.tierHealth[c.tier] + HOSPITAL_RULES.healthDev * (Math.min(1.5, getCityCareCoverage(c)) - 0.8); // 0.19.2c D7: szpitale z łóżkami
     return R.tierHealth[c.tier] + R.hospitalHealth * (Number(c.hospitals) || 0);
 }
 /** Indeks nauki albo zdrowia miasta (c = null: prowincja): kraj + odchylenie, średnia ważona mieszkańcami = kraj. */
@@ -462,7 +463,7 @@ function getCityCoverage(c) {
     return {
         security: Math.round(clampValue(getCitySecurity(c) + 30, 0, 100)),
         municipal: Math.round(clampValue(72 + Math.min(3, mun) * 6 + 0.4 * (getCityInfra(c) - 50) + budgetOk + (typeof getCityMunicipalObjAdj === 'function' ? getCityMunicipalObjAdj(c) : 0), 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget', // 0.19.2c: spalarnia +10
-        care: Math.round(clampValue(getCityIndex(c, 'health') + 30, 0, 100))
+        care: Math.round(clampValue(typeof getCityHospitals === 'function' && getCityHospitals(c).length ? getCityCareCoverage(c) * 100 : getCityIndex(c, 'health') + 30, 0, 100)) // 0.19.2c D7: łóżka / potrzeba
     };
 }
 /** Spółki miejskie w mieście (H7): niewprowadzone na giełdę należą do Stolicy (EkoGdańsk do Gdańska), notowane według siedziby. */

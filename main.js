@@ -231,7 +231,7 @@ function buildSaveSnapshot({ compact = 0 } = {}) {
         aiCompetitors: serializeWithStockRefs(aiCompetitors),
         city: serializeWithStockRefs(city),
         cities, cityLinks, cityMeta, localElection, cityMigration, // 0.19.2a C1, C2, C4, C5
-        cityObjects, cityFests, bigEvent, bigEventHistory, // 0.19.2c D1, D5, D6
+        cityObjects, cityFests, bigEvent, bigEventHistory, universities, universitiesMeta, // 0.19.2c D1, D5, D6, D7
         centralBank: serializeWithStockRefs(centralBank),
         specialists: typeof serializeSubcontractors === 'function' ? serializeSubcontractors() : serializeWithStockRefs(specialists), // 0.15.5 B6: wersja skrócona
         constructionAwardLog, // 0.15.5 B1: okno wygranych przetargów (pole opcjonalne)
@@ -636,6 +636,7 @@ function applySaveSnapshot(snapshot) {
     cityObjects = Array.isArray(snapshot.cityObjects) ? snapshot.cityObjects : []; // 0.19.2c D1
     cityFests = Array.isArray(snapshot.cityFests) ? snapshot.cityFests : []; // D5
     bigEvent = snapshot.bigEvent && typeof snapshot.bigEvent === 'object' ? snapshot.bigEvent : null; bigEventHistory = Array.isArray(snapshot.bigEventHistory) ? snapshot.bigEventHistory : []; // D6
+    universities = Array.isArray(snapshot.universities) ? snapshot.universities : []; universitiesMeta = snapshot.universitiesMeta && typeof snapshot.universitiesMeta === 'object' ? snapshot.universitiesMeta : { lastQ: null }; // D7
     if (snapshot.centralBank) centralBank = resolveOther(snapshot.centralBank);
     const savedSpecialists = typeof deserializeSubcontractors === 'function' ? deserializeSubcontractors(snapshot.specialists) : snapshot.specialists;
     if (Array.isArray(savedSpecialists)) specialists = resolveOther(savedSpecialists);
@@ -2147,7 +2148,7 @@ function createNewWorld() {
     initMarketOperators(); // GPW i przyszli operatorzy rynków (markets.js)
     initDefenseSector(); // spółki zbrojeniowe i fundusz Gwardia (defense.js)
     specialProjects = createSpecialProjects(); // projekty specjalne miasta (projects.js)
-    cityObjects = []; cityFests = []; bigEvent = null; bigEventHistory = []; // 0.19.2c D1, D5, D6
+    cityObjects = []; cityFests = []; bigEvent = null; bigEventHistory = []; universities = []; universitiesMeta = { lastQ: null }; // 0.19.2c D1, D5, D6, D7
     marketStabilityProject = createMarketStabilityProject();
     ensureAllStockSegments(); // 0.14 T1a: sektory z rejestru i segmenty (przed ETF-ami i zatrudnieniem)
     applyStartSubsectors(); // 0.14 T2: podsektory spółek startowych (tabela)

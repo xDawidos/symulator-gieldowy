@@ -141,7 +141,7 @@ function resetWorld(companies) {
     if (typeof LISTING_RULES === 'object') LISTING_RULES.debutRouting = false; // 0.15.6: testy starsze — debiut zawsze na GPW (bez wymogów wejścia)
     if (typeof cooperations !== 'undefined') { cooperations = []; cooperationLog = []; } // 0.14 T5
     constructionProjects = [];
-    if (typeof cityObjects !== 'undefined') { cityObjects = []; cityFests = []; cityLocalCount = { q: null, n: 0 }; bigEvent = null; bigEventHistory = []; } // 0.19.2c
+    if (typeof cityObjects !== 'undefined') { cityObjects = []; cityFests = []; cityLocalCount = { q: null, n: 0 }; bigEvent = null; bigEventHistory = []; universities = []; universitiesMeta = { lastQ: null }; } // 0.19.2c
     paymentJournal = [];
     paymentTotals = { externalIn: 0, externalOut: 0, byPurpose: {} };
     specialists = [
@@ -19915,5 +19915,40 @@ group('0.19.2c D6 Wielkie imprezy łączone', () => {
         const c = getCityById(ev.main), b0 = c.budget, w0 = playerWallet.cash; assert(buyBigEventBond(10000), 'obligacje');
         assertEq(c.budget - b0, 10000); assertEq(w0 - playerWallet.cash, 10000); assertNear(ev.bonds[0].rate, BIG_EVENT_RULES.bondRate + 0.01, '+1 pp', 1e-12);
         c.budget = 1e6; c.lastYear = { citizen: 1e6, corp: 0, grant: 0 }; payBigEventBonds(); assertNear(1e6 - c.budget, 10000 * ev.bonds[0].rate / 4, 'kupon z budżetu miasta', 1e-6);
+    });
+});
+
+group('0.19.2c D7 Szpitale i uczelnie', () => {
+    const reitOf = () => { const r = makeCompany('HOR', { cash: 1e8 }); r.assetType = 'REIT'; r.reit = { type: 'health', portfolioValue: 2e9, occupancy: 0.92, rentYield: 0.07, cityRent: 0, buildings: 0 }; r.balanceSheet = { assets: 2.1e9, liabilities: 7e8, shareCapital: 1e9, retainedEarnings: 4e8 }; return r; };
+    test('limity szpitali według szczebla (kliniczny tylko z uczelnią); start pokrycia opieki 70–90%; pokrycie = łóżka / potrzeba', () => {
+        const list = world192c(6); const r = reitOf(); stocks.push(r);
+        assertEq(getCityHospitalLimit(cities.zak, 'hosp_p'), 1); assertEq(getCityHospitalLimit(cities.zak, 'hosp_w'), 0); assertEq(getCityHospitalLimit(cities.krk, 'hosp_p'), 2); assertEq(getCityHospitalLimit(cities.krk, 'hosp_w'), 1);
+        assertEq(getCityHospitalLimit(city, 'hosp_w'), 2); assertEq(getCityHospitalLimit(cities.kat, 'hosp_k'), cities.kat.uni ? 1 : 0, 'kliniczny z uczelnią'); assertEq(getCityHospitalLimit(city, 'hosp_k'), 1);
+        processHospitalsQuarterly();
+        for (const c of getOpenCities()) { const v = getCityCareCoverage(c); assert(v >= 0.69 && v <= 0.91, `${c.id} start ${v}`); assertNear(getCityCoverage(c).care, Math.round(v * 100), 'opieka = łóżka / potrzeba ' + c.id, 1); }
+    });
+    test('MZ zamawia szpital przy braku łóżek; budynek finansuje REIT zdrowia (portfel +koszt), najem płacą finansujący z budżetu i salda (bez skarbu); limit nie jest przekraczany', () => {
+        world192c(6); const r = reitOf(); stocks.push(r); processHospitalsQuarterly();
+        cityObjects = cityObjects.filter(o => o.state !== 'build'); const c = city; for (const o of getCityHospitals(c)) o.beds = 1; c.budget = 1e9; c.lastYear = { citizen: 1e8, corp: 0, grant: 0 };
+        const mz = getMinistry('health'); mz.budget = { balance: 1e9 }; const tre = governmentTreasury, pv = r.reit.portfolioValue;
+        const o = orderCityHospital(c); assert(o && o.state === 'build', 'zamówienie'); assertNear(r.reit.portfolioValue - pv, o.cost, 'REIT finansuje budynek', 1);
+        macro.quarter = o.readyQ; processHospitalsQuarterly(); assertEq(o.state, 'done'); assert(o.beds > 0 && r.reit.cityRent > 0, 'łóżka i najem'); assertEq(governmentTreasury, tre, 'skarb bez zmian');
+        for (let i = 0; i < 10; i++) { const x = orderCityHospital(c); if (x) { macro.quarter = x.readyQ; processHospitalsQuarterly(); } for (const h of getCityHospitals(c)) h.beds = 1; }
+        for (const t of Object.keys(HOSPITAL_TYPES)) assert(getCityHospitals(c).filter(h => h.t === t).length <= getCityHospitalLimit(c, t), 'limit ' + t);
+        mz.budget = { balance: 0 }; const due = getCityHospitals(c).find(h => h.cost && h.t === 'hosp_w'); if (due) { const lp = due.leasePaid; processHospitalsQuarterly(); assertEq(due.leasePaid, lp, 'bez salda MZ — bez najmu (bez skarbu)'); }
+    });
+    test('uczelnie: MN powołuje (koszt z salda MN, miasto ≤ 30%), ≤ 1 nowa na 2 lata; wydziały ≤ 4, nauka miasta ≤ +3, wydział wygasa po 20 kw.; gracz płaci z konta prywatnego', () => {
+        world192c(6); ensureUniversities(); assertEq(universities.length, getOpenCities().filter(c => c.uni).length, 'uczelnie startowe');
+        const mn = getMinistry('science'); mn.level = 2; mn.budget = { balance: 1e10 };
+        const cand = getUniversityCandidates(); assert(cand.length && cand.every(c => !c.uni), 'kandydaci bez uczelni');
+        const c = cand[0]; c.budget = 1e9; const u = foundUniversity(c); assert(u && u.cityPay <= u.cost * 0.3 + 1, 'miasto ≤ 30%');
+        assertEq(foundUniversity(cand[1] || c), null, '≤ 1 na 2 lata'); macro.quarter = u.readyQ; processUniversitiesQuarterly(); assert(c.uni && u.state === 'done', 'otwarta');
+        const sci0 = getCityIndexDev(c, 'science'); playerWallet.cash = 1e9;
+        for (let i = 0; i < 6; i++) sponsorFacultyByPlayer(c.id);
+        assertEq(u.faculties.length, 4, '≤ 4 wydziały'); assertNear(getCityIndexDev(c, 'science') - sci0, 3, 'nauka ≤ +3', 1e-9);
+        assert(c.playerDonatedAmount > 0, 'wkład gracza'); macro.quarter += 20; processUniversitiesQuarterly(); assertEq(u.faculties.length, 0, 'wygasają po 20 kw.');
+        const b = makeCompany('UNB', { sector: ['Badania'], cash: 1e12 }); b.hq = c.id; stocks.push(b); const old = UNI_RULES.faculty.botChance; UNI_RULES.faculty.botChance = 1;
+        try { processFacultyBots(); } finally { UNI_RULES.faculty.botChance = old; }
+        assert(getFacultyResearchFactor(b) === 1.05, 'bot: +5% tempa badań (siedziba)');
     });
 });
