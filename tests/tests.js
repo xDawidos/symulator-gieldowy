@@ -19834,3 +19834,23 @@ group('0.19.2c D2 Zamawiający, finansowanie łączone, opłata z obiektu', () =
         b.branches = [{ c: city.id, q: 0, pct: 0.03 }]; assertEq(getCityBonusWeight(b, city.id, p.sectors), 0.5, 'oddział 50%');
     });
 });
+
+group('0.19.2c D3 Bonusy dla spółek z miasta', () => {
+    test('siedziba 100%, oddział 50%, spoza miasta 0; bonus 20 kw.; kolejny obiekt typu w mieście 60%; suma na spółkę ≤ +0,6 pp i +5% wyceny', () => {
+        const [a, b, c] = world192c(6); for (const s of [a, b, c]) s.sector = ['Media']; a.hq = 'krk'; b.hq = city.id; b.branches = [{ c: 'krk', q: 0, pct: 0.03 }]; c.hq = city.id;
+        const mk = id => { cityObjects.push({ id, c: 'krk', t: 'arena', lvl: countCityObjects(cities.krk, 'arena') + 1, state: 'build', q: 0, doneQ: null, pid: id }); return { id, templateId: 'arena', name: 'Hala', icon: 'gwiazdka', cost: 1e6, quarters: 3, sectors: CITY_PROJECTS.arena.sectors, bonus: CITY_PROJECTS.arena.bonus, participants: [], builder: null, cityId: 'krk', orderer: 'city', fin: { city: 0, state: 0, cons: 1e6, bonds: 0 } }; };
+        const g = CITY_PROJECTS.arena.bonus.growth * CITY_BONUS_RULES.scale;
+        completeProject(mk('h1'));
+        assertNear(getSpecialProjectGrowth(a), g, 'siedziba', 1e-12); assertNear(getSpecialProjectGrowth(b), g * 0.5, 'oddział', 1e-12); assertEq(getSpecialProjectGrowth(c), 0, 'spoza miasta');
+        assertEq(a.specialBonuses[0].until, macro.quarter + 20, '20 kw.');
+        completeProject(mk('h2')); assertNear(a.specialBonuses[1].growth, g * 0.6, 'drugi obiekt 60%', 1e-12);
+        a.specialBonuses.push({ growth: 0.02, valuation: 0.2, until: null }); assertEq(getSpecialProjectGrowth(a), 0.006); assertNear(getSpecialProjectValuation(a), 1.05, 'wycena', 1e-12);
+        macro.quarter += 20; a.specialBonuses.pop(); assertEq(getSpecialProjectGrowth(a), 0, 'wygasł');
+    });
+    test('Stadion Narodowy w Stolicy: 30% bonusu dla pasujących spółek z kraju', () => {
+        const [a] = world192c(6); a.sector = ['Media']; a.hq = 'krk';
+        cityObjects.push({ id: 'st1', c: city.id, t: 'stadium', lvl: 1, state: 'build', q: 0, doneQ: null, pid: 'st1' });
+        completeProject({ id: 'st1', templateId: 'stadium', name: 'Stadion Narodowy', icon: 'medal', cost: 1e6, quarters: 3, sectors: CITY_PROJECTS.stadium.sectors, bonus: CITY_PROJECTS.stadium.bonus, participants: [], builder: null, cityId: city.id, orderer: 'city', fin: null });
+        assertNear(getSpecialProjectGrowth(a), CITY_PROJECTS.stadium.bonus.growth * 0.3 * CITY_BONUS_RULES.scale, 'krajowy 30%', 1e-12);
+    });
+});

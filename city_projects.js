@@ -222,3 +222,35 @@ function payCityProjectFees() {
     }
     return paid;
 }
+
+// ---------------------------------------------------------------------------------
+// D3: bonusy tylko dla spółek z miasta (M7): siedziba 100%, oddział 50%, inne 0; trwają 20 kw. (H13); kolejny obiekt tego typu w mieście daje 60% poprzedniego;
+// wyjątki: port kosmiczny i Stadion Narodowy (Stolica) — 30% bonusu dla pasujących spółek z całego kraju. Granice sumy na spółkę: SPECIAL_BONUS_CAP (state.js).
+// ---------------------------------------------------------------------------------
+const CITY_BONUS_RULES = { quarters: 20, repeat: 0.6, national: 0.3, scale: 1 }; // scale: kalibracja sumy bonusów rynkowych do bazy D0 (±10%)
+
+/** Lista { stock, w } spółek z bonusem projektu w mieście (wagi przed skalą i maleniem). */
+function getCityProjectBonusTargets(project) {
+    const o = cityObjects.find(x => x.pid === project.id), d = o ? CITY_PROJECTS[o.t] : null, c = getCityById(project.cityId);
+    const national = d && (d.national || (o.t === 'stadium' && c?.tier === 1)) ? CITY_BONUS_RULES.national : 0;
+    const out = [];
+    for (const s of stocks) {
+        const w = getCityBonusWeight(s, project.cityId, project.sectors) || (national && getCityBonusWeight({ ...s, hq: project.cityId, branches: [] }, project.cityId, project.sectors) ? national : 0);
+        if (w > 0) out.push({ stock: s, w });
+    }
+    return out;
+}
+function getCityProjectBonusFactor(project) {
+    const o = cityObjects.find(x => x.pid === project.id);
+    return CITY_BONUS_RULES.scale * Math.pow(CITY_BONUS_RULES.repeat, Math.max(0, (o?.lvl || 1) - 1));
+}
+function grantCityProjectBonuses(project) {
+    const until = macro.quarter + CITY_BONUS_RULES.quarters, k = getCityProjectBonusFactor(project), list = getCityProjectBonusTargets(project);
+    for (const { stock, w } of list) {
+        if (!Array.isArray(stock.specialBonuses)) stock.specialBonuses = [];
+        stock.specialBonuses.push({ projectId: project.id, name: project.name, icon: project.icon, growth: project.bonus.growth * w * k, valuation: project.bonus.valuation * w * k, until, city: project.cityId, w });
+        stock.financialHealth = Math.min(5, (Number(stock.financialHealth) || 0) + project.bonus.health * w * k);
+    }
+    project.bonusList = list.map(({ stock, w }) => ({ symbol: stock.symbol, name: stock.name, w }));
+    return list.length;
+}

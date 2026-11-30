@@ -773,15 +773,16 @@ function getActiveSpecialBonuses(stock) {
     const quarter = getProjectQuarter();
     return (stock?.specialBonuses || []).filter(b => !b.until || b.until > quarter);
 }
+const SPECIAL_BONUS_CAP = { growth: 0.006, valuation: 0.05 }; // 0.19.2c D3 (H13): suma na spółkę najwyżej +0,6 pp wzrostu na kwartał i +5% wyceny
 
 /** Dodatek do kwartalnego wzrostu przychodów (computeQuarterResults). */
 function getSpecialProjectGrowth(stock) {
-    return getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.growth, 0);
+    return Math.min(SPECIAL_BONUS_CAP.growth, getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.growth, 0));
 }
 
 /** Mnożnik wyceny (getValuationMultiplier). */
 function getSpecialProjectValuation(stock) {
-    return 1 + getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.valuation, 0);
+    return 1 + Math.min(SPECIAL_BONUS_CAP.valuation, getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.valuation, 0));
 }
 
 /** Przejęcie: bonusy celu przechodzą na spółkę przejmującą. */
@@ -929,7 +930,8 @@ function completeProject(project) {
     const total = getProjectFunding(project) + (project.builder?.amount || 0);
     const until = project.timed ? quarter + Math.min(MAX_TIMED_BONUS_QUARTERS, project.bonusQuarters || MAX_TIMED_BONUS_QUARTERS) : null;
     const members = [...project.participants, ...(project.builder ? [{ ...project.builder, builder: true }] : [])];
-    for (const member of members) {
+    if (project.cityId && typeof grantCityProjectBonuses === 'function') grantCityProjectBonuses(project); // 0.19.2c D3: bonus dla spółek z miasta zamiast dla konsorcjum
+    else for (const member of members) {
         const stock = stocks.find(s => s.symbol === member.symbol);
         if (!stock) continue;
         const share = member.amount / Math.max(1, total);
