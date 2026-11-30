@@ -15813,6 +15813,7 @@ group('0.17 S5 Infrastruktura publiczna i PPP', () => {
         resetWorld(builders(1));
         const fake = status => ({ id: `f${Math.random()}`, type: 'airport', status, cost: 1, ppp: 0, segs: [] });
         inf().projects.push(fake('done'), fake('build'));
+        INFRA_TYPES.airport.limit = 2; // 0.19.2c D4: limit kraju 20 (1 na miasto); mechanizm limitu sprawdzany na 2
         assertEq(announceInfraProject('airport'), null, '2 lotniska = limit');
         assert(!getInfraOpenTypes().includes('airport') && getInfraOpenTypes().includes('port'), 'losowanie typu pomija lotnisko');
         inf().projects[1].status = 'cancelled';
@@ -15945,6 +15946,7 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         assert(!isAirportBuilt() && isAirportInProgress(), 'w budowie: bilety jeszcze niedostępne');
         society.infra.projects[0].status = 'done';
         assert(isAirportBuilt() && !isAirportInProgress(), 'ukończone lotnisko S5 sprzedaje bilety');
+        INFRA_TYPES.airport.limit = 20;
     }));
 
     test('S5: pierwsze lotnisko S5 daje premię dawnego megaprojektu Turystyce i Transportowi (drugie już nie)', withInfra(() => {
@@ -15954,9 +15956,10 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         const tur = stocks.find(s => s.symbol === 'TUR'), tec = stocks.find(s => s.symbol === 'TEC');
         assert(tur.specialBonuses?.length === 1 && Math.abs(tur.specialBonuses[0].growth - 0.010) < 1e-12 && tur.specialBonuses[0].valuation === 0.05, 'Turystyka: wzrost +1,0 pkt, wycena +5%');
         assert(!tec.specialBonuses?.length, 'Technologia bez premii');
+        assertNear(getInfraCapacity('air'), 1.1, 'pierwsze lotnisko +0,10 (0.19.2c D4)', 1e-9);
         fire();
         assertEq(tur.specialBonuses.length, 1, 'drugie lotnisko bez premii');
-        assertNear(getInfraCapacity('air'), 1.3, 'dwa lotniska +0,30', 1e-9);
+        assert(getInfraCapacity('air') > 1.1 && getInfraCapacity('air') <= 1.3, 'drugie: część z 0,20 (0.19.2c D4)');
     }));
 
     test('S5: stary zapis — ukończony megaprojekt lotniska / portu morskiego = 1 obiekt S5 (+0,15, licznik limitu 1); w budowie kończy się po staremu', withInfra(() => {
@@ -15964,7 +15967,7 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         assertEq(migrateLegacyInfraMegaProjects(), 2, 'dwa obiekty przeniesione');
         assertEq(migrateLegacyInfraMegaProjects(), 0, 'migracja raz');
         assert(isAirportBuilt() && countInfraDone('airport') === 1 && countInfraDone('port') === 1, 'lotnisko i port S5');
-        assertNear(getInfraCapacity('air'), 1.15, 'lotniczy +0,15', 1e-12); assertNear(getInfraCapacity('sea'), 1.15, 'morski +0,15', 1e-12);
+        assertNear(getInfraCapacity('air'), 1.1, 'lotniczy +0,10 (0.19.2c D4: pierwsze lotnisko)', 1e-12); assertNear(getInfraCapacity('sea'), 1.15, 'morski +0,15', 1e-12);
         society.infra = initInfraState(); specialProjects = createSpecialProjects();
         resetWorld([makeCompany('TUR', { sector: ['Turystyka'] })]);
         const legacy = { id: 'old', templateId: 'airport', timed: false, name: 'Port lotniczy', icon: '', participants: [], builder: null, bonus: { growth: 0.01, valuation: 0.05, health: 0.4 }, status: 'building' };
@@ -15982,7 +15985,7 @@ group('0.17 S5 Lotnisko i port S5 zamiast megaprojektów miasta (decyzja 24)', (
         delete snap.society.infra;
         assert(applySaveSnapshot(snap).ok, 'wczytanie');
         assert(isAirportBuilt() && countInfraDone('airport') === 1, 'lotnisko S5 po wczytaniu');
-        assertNear(getInfraCapacity('air'), 1.15, 'przepustowość lotnicza 1,15', 1e-12);
+        assertNear(getInfraCapacity('air'), 1.1, 'przepustowość lotnicza 1,10 (0.19.2c D4)', 1e-12);
     }));
 
     test('S5: łączenie giełd — mnożnik 1 + 2 (pierwsze lotnisko) + 0,5 (drugie) + 0,2 za port + 0,1 za magistralę; autostrady bez wpływu, najwyżej ×4,5', withInfra(() => {
@@ -19852,5 +19855,19 @@ group('0.19.2c D3 Bonusy dla spółek z miasta', () => {
         cityObjects.push({ id: 'st1', c: city.id, t: 'stadium', lvl: 1, state: 'build', q: 0, doneQ: null, pid: 'st1' });
         completeProject({ id: 'st1', templateId: 'stadium', name: 'Stadion Narodowy', icon: 'medal', cost: 1e6, quarters: 3, sectors: CITY_PROJECTS.stadium.sectors, bonus: CITY_PROJECTS.stadium.bonus, participants: [], builder: null, cityId: city.id, orderer: 'city', fin: null });
         assertNear(getSpecialProjectGrowth(a), CITY_PROJECTS.stadium.bonus.growth * 0.3 * CITY_BONUS_RULES.scale, 'krajowy 30%', 1e-12);
+    });
+});
+
+group('0.19.2c D4 Lotniska w miastach', () => {
+    test('lotnisko dostaje miasto (Stolica najpierw, 2 w Stolicy); pierwsze +0,10, suma przyrostów 20 lotnisk ≤ 0,30, górna granica 1,30; pierwsze odblokowuje bilety', () => {
+        world192c(6); society.infra = initInfraState(); for (const c of getOpenCities()) c.infrastructureLevel = 3;
+        assertNear(getInfraCapUpper('air'), 1.3, 'górna granica', 1e-12);
+        const fire = () => { const p = announceInfraProject('airport'); if (!p) return null; onInfraProjectCompleted({ tender: activeTenders.find(t => t.infra?.pid === p.id) }); return p; };
+        const p1 = fire(); assertEq(p1.cityId, city.id, 'Stolica'); assertNear(p1.gain, 0.1, 'pierwsze 0,10', 1e-12); assert(isAirportBuilt(), 'bilety');
+        assertEq(cityObjects.find(o => o.pid === p1.id).state, 'done');
+        let n = 1, sum = p1.gain; for (let i = 0; i < 30; i++) { const p = fire(); if (!p) break; n++; sum += p.gain; }
+        assertEq(countCityObjects(city, 'airport'), 2, 'Stolica 2'); assert(getOpenCities().every(c => countCityObjects(c, 'airport') <= getCityProjectLimit(c, 'airport')), 'limity miast');
+        assert(sum <= 0.3 + 1e-9 && getInfraCapacity('air') <= 1.3 + 1e-9, `suma ${sum}`);
+        assertNear(getAirportWeightTotal() > 0 ? AIRPORT_RULES.first + AIRPORT_RULES.rest : 0, 0.3, 'łącznie 0,30', 1e-12);
     });
 });

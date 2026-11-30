@@ -11,7 +11,8 @@ const INFRA_TYPES = {
     // firstBonus: premia dawnego megaprojektu miasta (decyzja 24) przy ukończeniu pierwszego obiektu typu; legacy: id megaprojektu ze starych zapisów
     port:    { name: 'Port morski (rozbudowa terminalu)', mode: 'sea',  gain: 0.15, cost: 3_200_000, quarters: [8, 12], limit: 3, legacy: 'seaport',
                firstBonus: { sectors: ['Transport i logistyka', 'Przemysł'], growth: 0.008, valuation: 0.04, health: 0.4 } },
-    airport: { name: 'Lotnisko',                          mode: 'air',  gain: 0.15, cost: 2_800_000, quarters: [8, 12], limit: 2, legacy: 'airport',
+    // 0.19.2c D4: lotnisko w mieście (1 na miasto, Stolica 2; 20 w kraju); przyrost łącznie 0,30 (gain × limit = górna granica 1,30), faktyczny według getAirportGain
+    airport: { name: 'Lotnisko',                          mode: 'air',  gain: 0.015, cost: 2_800_000, quarters: [8, 12], limit: 20, legacy: 'airport', city: true,
                firstBonus: { sectors: ['Transport i logistyka', 'Turystyka'], growth: 0.010, valuation: 0.05, health: 0.4 } },
     rail:    { name: 'Magistrala kolejowa',               mode: 'land', gain: 0.10, cost: 2_000_000, quarters: [6, 10], limit: 4 },
     highway: { name: 'Autostrada',                        mode: 'land', gain: 0.08, cost: 1_600_000, quarters: [4, 8],  limit: 6, segments: [2, 5] },
@@ -81,7 +82,7 @@ function getInfraCarrierFactor(mode) { return 1 + INFRA_RULES.carrierBoost * (ge
 function pickInfraType() {
     const open = getInfraOpenTypes().filter(t => INFRA_TYPES[t].mode); // 0.17.2: elektrownie państwo ogłasza przy niedoborze mocy
     if (!open.length) return null;
-    const w = open.map(t => 1 / Math.pow(getInfraCapacity(INFRA_TYPES[t].mode), 4));
+    const w = open.map(t => (INFRA_TYPES[t].city && typeof getAirportPickFactor === 'function' ? getAirportPickFactor() : 1) / Math.pow(getInfraCapacity(INFRA_TYPES[t].mode), 4)); // 0.19.2c D4: lotniska rzadziej, gdy zostało mniej przyrostu
     let r = Math.random() * w.reduce((s, v) => s + v, 0);
     for (let i = 0; i < open.length; i++) { r -= w[i]; if (r <= 0) return open[i]; }
     return open[open.length - 1];
@@ -93,13 +94,16 @@ function infraSegmentDays(def) { return Math.max(1, Math.round(rangeIntCommodity
 function announceInfraProject(type = pickInfraType(), reason = '', link = null) {
     const def = INFRA_TYPES[type];
     if (!def || countInfraObjects(type) >= def.limit) return null;
+    const cityId = def.city && city?.id && typeof pickAirportCity === 'function' ? pickAirportCity()?.id : null; // 0.19.2c D4 (bez modelu miast: lotnisko bez miasta)
+    if (def.city && city?.id && !cityId) return null;
     const inf = ensureInfra();
     const n = def.segments ? rangeIntCommodity(def.segments) : 1;
     const segs = Array.from({ length: n }, (_, i) => ({
         n: i + 1, cost: Math.round(def.cost / n * (n > 1 ? getRandomInRange(0.9, 1.1) : 1)), days: infraSegmentDays(def), status: 'wait'
     }));
-    const p = { id: `infra_${inf.next++}`, type, status: 'tender', cost: segs.reduce((s, x) => s + x.cost, 0), ppp: 0, segs, q: macro.quarter, ...(link ? { link } : {}) };
+    const p = { id: `infra_${inf.next++}`, type, status: 'tender', cost: segs.reduce((s, x) => s + x.cost, 0), ppp: 0, segs, q: macro.quarter, ...(link ? { link } : {}), ...(cityId ? { cityId } : {}) };
     inf.projects.push(p);
+    if (cityId) cityObjects.push({ id: p.id, c: cityId, t: type, lvl: countCityObjects(getCityById(cityId), type) + 1, state: 'build', q: macro.quarter, doneQ: null, pid: p.id });
     inf.stats.announced++;
     openInfraTenders(p);
     createInfraPppOffer(p);
@@ -296,7 +300,7 @@ function onInfraProjectCompleted(project) {
     if (!p || !seg) return;
     const def = INFRA_TYPES[p.type], inf = ensureInfra();
     seg.status = 'done'; seg.instLeft = 0; inf.stats.segs++;
-    if (def.mode) inf.cap[def.mode] = Math.min(getInfraCapUpper(def.mode), inf.cap[def.mode] + def.gain / p.segs.length);
+    if (def.mode) inf.cap[def.mode] = Math.min(getInfraCapUpper(def.mode), inf.cap[def.mode] + (def.city && typeof getAirportGain === 'function' ? getAirportGain(p) : def.gain) / p.segs.length);
     if (p.segs.every(s => s.status === 'done')) {
         p.status = 'done'; p.doneQ = macro.quarter;
         inf.stats.done[p.type] = (inf.stats.done[p.type] || 0) + 1;
@@ -305,6 +309,7 @@ function onInfraProjectCompleted(project) {
         else if (def.energy) logSociety(`🏗️ Ukończono: ${def.name}, ${onEnergyProjectCompleted(def)} MW nowej mocy.`);
         else logSociety(`🏗️ Ukończono: ${def.name} — przepustowość (${FREIGHT_MODES[def.mode].name.toLowerCase()}) ${formatNumberPl(inf.cap[def.mode], 2)}.`);
         if (def.firstBonus && countInfraDone(p.type) === 1) applyInfraFirstBonus(p, def);
+        if (p.cityId && typeof completeAirportObject === 'function') completeAirportObject(p); // 0.19.2c D4: obiekt w mieście i bonus dla spółek z miasta
     }
 }
 
@@ -331,7 +336,7 @@ function migrateLegacyInfraMegaProjects() {
         inf.legacy[def.legacy] = true;
         inf.projects.push({ id: `infra_legacy_${def.legacy}`, type, status: 'done', cost: def.cost, ppp: 0, segs: [{ n: 1, cost: def.cost, days: 0, status: 'done' }], q: macro.quarter, legacy: true });
         inf.stats.done[type] = (inf.stats.done[type] || 0) + 1;
-        inf.cap[def.mode] = Math.min(getInfraCapUpper(def.mode), inf.cap[def.mode] + def.gain);
+        inf.cap[def.mode] = Math.min(getInfraCapUpper(def.mode), inf.cap[def.mode] + (def.city && typeof AIRPORT_RULES === 'object' ? AIRPORT_RULES.first : def.gain));
         n++;
     }
     return n;
@@ -349,7 +354,7 @@ function onInfraProjectCancelled(project) {
         cash: Math.round(Number(b?.cash) || 0), active: b ? getActiveProjectsForBuilder(b).length : 0, prog: Math.round(project.progress * 100) / 100, price: Math.round(project.price), q: macro.quarter });
     if (inf.stats.cancelLog.length > 10) inf.stats.cancelLog.shift();
     if (p.type === 'highway') seg.status = 'wait';
-    else { seg.status = 'cancelled'; p.status = 'cancelled'; }
+    else { seg.status = 'cancelled'; p.status = 'cancelled'; if (p.cityId && typeof cityObjects === 'object') cityObjects = cityObjects.filter(o => o.pid !== p.id); } // 0.19.2c D4: zerwane lotnisko zwalnia limit miasta
     sweepInfraCash();
 }
 

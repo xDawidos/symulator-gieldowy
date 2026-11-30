@@ -254,3 +254,36 @@ function grantCityProjectBonuses(project) {
     project.bonusList = list.map(({ stock, w }) => ({ symbol: stock.symbol, name: stock.name, w }));
     return list.length;
 }
+
+// ---------------------------------------------------------------------------------
+// D4: lotniska w miastach — buduje je plan infrastruktury państwa (przetarg S5) z miastem; przyrost przepustowości lotniczej kraju łącznie 0,30:
+// pierwsze lotnisko w kraju 0,10, pozostałe dzielą 0,20 według szczebla i ludności (20 miejsc: 1 na miasto, Stolica 2). Bilety: wystarcza pierwsze.
+// ---------------------------------------------------------------------------------
+const AIRPORT_RULES = { first: 0.10, rest: 0.20, tierW: [0, 1, 0.8, 0.5] };
+function getAirportSlotWeight(def) { return AIRPORT_RULES.tierW[def.tier] * def.share; }
+function getAirportWeightTotal() { return getCityDefs(getStartCountry()).reduce((t, d) => t + getAirportSlotWeight(d) * (d.tier === 1 ? 2 : 1), 0); }
+/** Przyrost przepustowości z lotniska (liczony przy odbiorze, przed oznaczeniem go jako gotowego). */
+function getAirportGain(p) {
+    if (Number.isFinite(p.gain)) return p.gain;
+    const first = typeof countInfraDone === 'function' && countInfraDone('airport') === 0, def = getCityDefs(getStartCountry()).find(d => d.id === p.cityId);
+    p.gain = first ? AIRPORT_RULES.first : def ? AIRPORT_RULES.rest * getAirportSlotWeight(def) / Math.max(1e-9, getAirportWeightTotal()) : AIRPORT_RULES.rest / 19; // bez miasta (stary model): średnia
+    return p.gain;
+}
+/** Pozostały przyrost (0–1 z 0,30): waga lotnisk w wyborze typu projektu MI. */
+function getAirportPickFactor() {
+    const used = typeof society === 'object' && society?.infra ? society.infra.projects.filter(p => p.type === 'airport' && p.status !== 'cancelled').reduce((t, p) => t + (Number.isFinite(p.gain) ? p.gain : 0.02), 0) : 0;
+    return clampValue(1 - used / (AIRPORT_RULES.first + AIRPORT_RULES.rest), 0, 1);
+}
+/** Miasto dla nowego lotniska: otwarte, z wolnym limitem i warunkiem (wojewódzkie i Stolica od razu, powiatowe od infrastruktury 60); kolejno Stolica i największe. */
+function pickAirportCity() {
+    const ok = getOpenCities().filter(c => countCityObjects(c, 'airport') < getCityProjectLimit(c, 'airport') && CITY_PROJECTS.airport.cond(c));
+    return ok.sort((a, b) => countCityObjects(a, 'airport') - countCityObjects(b, 'airport') || a.tier - b.tier || b.share - a.share)[0] || null;
+}
+function completeAirportObject(p) {
+    const o = cityObjects.find(x => x.pid === p.id);
+    if (!o) return null;
+    o.state = 'done'; o.doneQ = macro.quarter;
+    const d = CITY_PROJECTS.airport;
+    grantCityProjectBonuses({ id: p.id, name: `Lotnisko — ${getCityById(p.cityId)?.name || ''}`, icon: d.icon, cityId: p.cityId, sectors: d.sectors, bonus: d.bonus });
+    return o;
+}
