@@ -141,7 +141,7 @@ function resetWorld(companies) {
     if (typeof LISTING_RULES === 'object') LISTING_RULES.debutRouting = false; // 0.15.6: testy starsze — debiut zawsze na GPW (bez wymogów wejścia)
     if (typeof cooperations !== 'undefined') { cooperations = []; cooperationLog = []; } // 0.14 T5
     constructionProjects = [];
-    if (typeof cityObjects !== 'undefined') { cityObjects = []; cityFests = []; cityLocalCount = { q: null, n: 0 }; } // 0.19.2c
+    if (typeof cityObjects !== 'undefined') { cityObjects = []; cityFests = []; cityLocalCount = { q: null, n: 0 }; bigEvent = null; bigEventHistory = []; } // 0.19.2c
     paymentJournal = [];
     paymentTotals = { externalIn: 0, externalOut: 0, byPurpose: {} };
     specialists = [
@@ -19883,5 +19883,37 @@ group('0.19.2c D5 Imprezy miejskie', () => {
         const old = Math.random; Math.random = () => 0.001; try { specialProjects.timedOffers = []; processSpecialProjectsQuarterly(); } finally { Math.random = old; }
         assertEq(specialProjects.timedOffers.length, 0, 'bez ofert czasowych');
         cityObjects.push({ id: 'fw', c: 'krk', t: 'floodwall', lvl: 1, state: 'done', q: 0, doneQ: macro.quarter, pid: 'fw' }); assertEq(getCityFloodFactor(cities.krk), 0.3, 'wały');
+    });
+});
+
+group('0.19.2c D6 Wielkie imprezy łączone', () => {
+    test('fazy: kandydatura → wybór → budowa (12–16 kw.) → impreza (2 kw.) → dziedzictwo; współgospodarze; 1 naraz; kolejna kandydatura ≥ 6 lat później', () => {
+        world192c(6); macro.bigEventNextQ = macro.quarter;
+        const ev = startBigEventBid('football'); assert(ev && ev.phase === 'bid', 'kandydatura'); assert(ev.hosts.length >= 2 && ev.hosts.includes(ev.main), 'współgospodarze');
+        assertEq(startBigEventBid('summer'), null, '1 naraz'); assert(ev.rivals.length >= 2 && ev.rivals.length <= 4 && ev.rivals.every(r => r.country !== getStartCountry()), 'konkurenci z zagranicy');
+        ev.rivals.forEach(r => { r.score = 0; }); macro.quarter = ev.pickQ; processBigEventQuarterly();
+        assertEq(ev.phase, 'build', 'wygrana'); assert(ev.eventQ - macro.quarter >= 12 && ev.eventQ - macro.quarter <= 16, 'termin 12–16 kw.');
+        for (const r of getBigEventReq(ev)) for (let i = countCityObjects(getCityById(r.c), r.t, 'done'); i < r.n; i++) cityObjects.push({ id: 'x' + Math.random(), c: r.c, t: r.t, lvl: 1, state: 'done', q: 0, doneQ: 0, pid: 'x' });
+        macro.quarter = ev.eventQ; processBigEventQuarterly(); assertEq(ev.phase, 'event', 'impreza');
+        macro.quarter = ev.eventQ + 2; processBigEventQuarterly(); assertEq(bigEvent, null, 'dziedzictwo bez obligacji kończy imprezę');
+        const n0 = bigEventHistory.length; macro.bigEventNextQ = undefined; processBigEventQuarterly(); assert(macro.bigEventNextQ >= macro.quarter + 6, 'pierwsza za 6–12 kw.');
+        macro.quarter = macro.bigEventNextQ; processBigEventQuarterly(); assert(bigEventHistory.length === n0 + 1 && macro.bigEventNextQ - macro.quarter >= 24, 'kolejna ≥ 6 lat');
+    });
+    test('niepowodzenie: brak obiektu w terminie odbiera imprezę, burmistrz −5, rząd −5, kary z budżetu miast, ryzyko obligacji ×2', () => {
+        world192c(6);
+        const ev = startBigEventBid('worldexpo'); ev.rivals.forEach(r => { r.score = 0; }); macro.quarter = ev.pickQ; resolveBigEventPick(ev);
+        const c = getCityById(ev.main); c.lastYear = { citizen: 1e6, corp: 0, grant: 0 }; c.budget = 1e6; ev.bonds.push({ amount: 1000, rate: 0.07, dueQ: 999, risk: 1, paid: 0, done: false, c: c.id });
+        const sup = c.mayor.support; macro.quarter = ev.eventQ; failBigEvent(ev);
+        assert(ev.phase === 'failed' && bigEventHistory[0].failed, 'odebrana'); assertEq(c.mayor.support, Math.max(0, sup - 5)); assertEq(getBigEventGovPenalty(), 5); assertEq(c.budget, 1e6 - 250000, 'kara'); assertEq(ev.bonds[0].risk, 2);
+    });
+    test('szansa: słowo według progów; lobbing z konta prywatnego daje najwyżej +0,1 i podejrzenia KNF; obligacje imprezy wpływają do budżetu miasta i płaci je budżet miasta', () => {
+        world192c(6);
+        assertEq(getBigEventChanceWord(0.39), 'niska'); assertEq(getBigEventChanceWord(0.4), 'średnia'); assertEq(getBigEventChanceWord(0.6), 'średnia'); assertEq(getBigEventChanceWord(0.61), 'wysoka');
+        const ev = startBigEventBid('summer'); playerWallet.cash = 1e7; const s0 = getBigEventScore(ev), sus = getRecord('player').suspicion;
+        assert(startBigEventLobby(), 'lobbing'); for (let i = 0; i < 6; i++) payBigEventLobby(ev);
+        assertNear(getBigEventScore(ev) - s0, 0.1, 'lobbing +0,1', 1e-9); assertEq(getRecord('player').suspicion - sus, 4 * LOBBY_RULES.suspicion, 'podejrzenia');
+        const c = getCityById(ev.main), b0 = c.budget, w0 = playerWallet.cash; assert(buyBigEventBond(10000), 'obligacje');
+        assertEq(c.budget - b0, 10000); assertEq(w0 - playerWallet.cash, 10000); assertNear(ev.bonds[0].rate, BIG_EVENT_RULES.bondRate + 0.01, '+1 pp', 1e-12);
+        c.budget = 1e6; c.lastYear = { citizen: 1e6, corp: 0, grant: 0 }; payBigEventBonds(); assertNear(1e6 - c.budget, 10000 * ev.bonds[0].rate / 4, 'kupon z budżetu miasta', 1e-6);
     });
 });

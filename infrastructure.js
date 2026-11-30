@@ -91,10 +91,10 @@ function pickInfraType() {
 function infraSegmentDays(def) { return Math.max(1, Math.round(rangeIntCommodity(def.quarters) * INFRA_DAYS_PER_QUARTER * INFRA_RULES.timeMult)); }
 
 /** Państwo ogłasza projekt (przetarg albo przetargi odcinków) i ofertę PPP na 25% kosztu. */
-function announceInfraProject(type = pickInfraType(), reason = '', link = null) {
+function announceInfraProject(type = pickInfraType(), reason = '', link = null, forCity = null) {
     const def = INFRA_TYPES[type];
     if (!def || countInfraObjects(type) >= def.limit) return null;
-    const cityId = def.city && city?.id && typeof pickAirportCity === 'function' ? pickAirportCity()?.id : null; // 0.19.2c D4 (bez modelu miast: lotnisko bez miasta)
+    const cityId = def.city && city?.id && typeof pickAirportCity === 'function' ? (forCity ? (pickAirportCity(forCity) ? forCity : null) : pickAirportCity()?.id) : null; // 0.19.2c D4 (bez modelu miast: lotnisko bez miasta)
     if (def.city && city?.id && !cityId) return null;
     const inf = ensureInfra();
     const n = def.segments ? rangeIntCommodity(def.segments) : 1;

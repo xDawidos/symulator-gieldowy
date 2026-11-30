@@ -84,9 +84,11 @@ function getCityProjectStatus(c, t) {
     if (c.projDeferQ === macro.quarter && c.projDeferT === t) return { n, lim, st: 'budget' };
     return { n, lim, st: 'possible' };
 }
-function canStartCityProject(c, t) {
+function canStartCityProject(c, t, priority = false) {
     if (!c?.open || CITY_PROJECTS[t]?.infra) return false;
-    return getCityProjectStatus(c, t).st === 'possible' && countCityBuilds(c) < CITY_PROJECT_RULES.buildCap[c.tier] && countCountryBuilds() < CITY_PROJECT_RULES.countryCap;
+    const st = getCityProjectStatus(c, t).st;
+    if (priority) return st === 'possible' || st === 'cond' || st === 'budget'; // D6: obiekt wielkiej imprezy ma pierwszeństwo (poza limitem w budowie i warunkiem potrzeby), limit typu zostaje
+    return st === 'possible' && countCityBuilds(c) < CITY_PROJECT_RULES.buildCap[c.tier] && countCountryBuilds() < CITY_PROJECT_RULES.countryCap;
 }
 
 /** Potrzeba miasta (waga wyboru typu): pojemność, zanieczyszczenie, pokrycie usług, polityka; bez potrzeby — waga 1. */
@@ -111,8 +113,8 @@ function pickCityProject() {
 }
 
 /** Projekt miejski: projekt specjalny z miastem (wpis w `specialProjects.active`) i obiekt w budowie (`cityObjects`). */
-function createCityProject(c, t) {
-    if (!canStartCityProject(c, t)) return null;
+function createCityProject(c, t, { priority = false } = {}) {
+    if (!canStartCityProject(c, t, priority)) return null;
     const d = CITY_PROJECTS[t], cost = getCityProjectCost(c, t), fin = planCityProjectFunding(c, t, cost);
     if (!fin) { c.projDeferQ = macro.quarter; c.projDeferT = t; return null; } // D2: miasto bez pieniędzy odkłada projekt
     const project = createProject({ id: t, name: `${getCityProjectName(c, t)} — ${c.name}`, icon: d.icon, cost, quarters: d.q, sectors: d.sectors, bonus: d.bonus }, { cityId: c.id, orderer: d.ord, ministry: d.min, fin });
@@ -275,8 +277,8 @@ function getAirportPickFactor() {
     return clampValue(1 - used / (AIRPORT_RULES.first + AIRPORT_RULES.rest), 0, 1);
 }
 /** Miasto dla nowego lotniska: otwarte, z wolnym limitem i warunkiem (wojewódzkie i Stolica od razu, powiatowe od infrastruktury 60); kolejno Stolica i największe. */
-function pickAirportCity() {
-    const ok = getOpenCities().filter(c => countCityObjects(c, 'airport') < getCityProjectLimit(c, 'airport') && CITY_PROJECTS.airport.cond(c));
+function pickAirportCity(only = null) {
+    const ok = getOpenCities().filter(c => (!only || c.id === only) && countCityObjects(c, 'airport') < getCityProjectLimit(c, 'airport') && (only || CITY_PROJECTS.airport.cond(c))); // only: lotnisko wielkiej imprezy (bez warunku infrastruktury)
     return ok.sort((a, b) => countCityObjects(a, 'airport') - countCityObjects(b, 'airport') || a.tier - b.tier || b.share - a.share)[0] || null;
 }
 function completeAirportObject(p) {
@@ -336,4 +338,186 @@ function processCityFestsQuarterly() {
         if (ids.length && hostCityFest(c, getRandomElement(ids))) n++;
     }
     return n;
+}
+
+// ---------------------------------------------------------------------------------
+// D6: wielkie imprezy łączone — 1 naraz, ≥ 6 lat przerwy. Fazy: kandydatura (4 kw.) → wybór (z konkurentami z krajów obcych) → budowa brakujących obiektów
+// (12–16 kw., pierwszeństwo w limicie projektów) → impreza (2 kw.) → dziedzictwo (utrzymanie obiektów z budżetu miast). Niepowodzenie: brak obiektu w terminie.
+// D6a: szansa = 0,4 × koniunktura + 0,3 × obiekty gotowe / wymagane + 0,2 × nastawienie konkurentów (wrogie podnoszą naszą) + 0,1 × wsparcie (lobbing gracza).
+// ---------------------------------------------------------------------------------
+const BIG_EVENTS = {
+    summer:    { name: 'Igrzyska letnie', icon: 'medal', hosts: [1, 3], mainTier: [1, 2], req: [['stadium', 1], ['arena', 1], ['airport', 1], ['station', 2], ['skyscraper', 2]], coReq: [['arena', 1], ['station', 1]] },
+    winter:    { name: 'Igrzyska zimowe', icon: 'gwiazdka', hosts: [2, 2], spa: true, req: [['arena', 1], ['station', 1]], coReq: [['airport', 1]] },
+    football:  { name: 'Mistrzostwa kontynentu w piłce', icon: 'medal', hosts: [4, 6], mainTier: [1, 2], req: [['stadium', 1], ['airport', 1], ['ringroad', 1]], coReq: [['stadium', 1]] },
+    worldexpo: { name: 'Wystawa światowa', icon: 'firma', hosts: [1, 1], mainTier: [1, 2], req: [['expo', 1], ['airport', 1], ['tram', 1], ['skyscraper', 1]], coReq: [] }
+};
+const BIG_EVENT_RULES = { firstQ: [6, 12], gapQ: 24, bidQ: 4, buildQ: [12, 16], eventQ: 2, rivals: [2, 4], rivalScore: [0.35, 0.65], lobbyMax: 0.1, lobbyQ: 4, fail: { gov: 5, mayor: 5, debt: 0.25, govQ: 4 },
+    boom: { host: 0.004, country: 0.001 }, upkeep: 0.0025, bondSpread: 0.01, bondRate: 0.06, bondAfterQ: 8, bondDefault: 0.05 };
+let bigEvent = null;          // bieżąca wielka impreza (zapis v32)
+let bigEventHistory = [];     // [{ type, main, hosts, q, won, failed, eventQ }]
+
+const getBigEventDef = ev => BIG_EVENTS[ev?.type] || null;
+/** Wymagane obiekty: lista { c, t, n } (miasto główne według req, współgospodarze według coReq). */
+function getBigEventReq(ev) {
+    const d = getBigEventDef(ev);
+    return [...d.req.map(([t, n]) => ({ c: ev.main, t, n })), ...ev.hosts.filter(id => id !== ev.main).flatMap(id => d.coReq.map(([t, n]) => ({ c: id, t, n })))];
+}
+const isBigEventReqDone = r => { const c = getCityById(r.c); return c ? countCityObjects(c, r.t, 'done') >= r.n : false; };
+function getBigEventReadiness(ev) { const req = getBigEventReq(ev); return req.length ? req.filter(isBigEventReqDone).length / req.length : 1; }
+/** Wynik kandydatury 0–1 (gracz widzi tylko słowo: < 0,4 niska, 0,4–0,6 średnia, > 0,6 wysoka). */
+function getBigEventScore(ev) {
+    const econ = clampValue((Number(economyCycle?.index) || 50) / 100, 0, 1);
+    const st = ev.rivals.map(r => typeof getCountryStance === 'function' ? Number(getCountryStance(r.country)) || 0 : 0);
+    const stance = st.length ? clampValue(0.5 - st.reduce((a, b) => a + b, 0) / st.length / 200, 0, 1) : 0.5;
+    const support = clampValue((Number(ev.lobbyQ) || 0) / BIG_EVENT_RULES.lobbyQ, 0, 1);
+    return 0.4 * econ + 0.3 * getBigEventReadiness(ev) + 0.2 * stance + BIG_EVENT_RULES.lobbyMax * support;
+}
+const getBigEventChanceWord = v => v < 0.4 ? 'niska' : v <= 0.6 ? 'średnia' : 'wysoka';
+
+/** Gospodarze: miasto główne (szczebel z mainTier albo Kurort) i współgospodarze według wielkości. */
+function pickBigEventHosts(type) {
+    const d = BIG_EVENTS[type], open = getOpenCities(), n = getRandomIntInRange(...d.hosts);
+    const main = d.spa ? open.find(c => (c.tags || []).includes('spa')) : pickWeighted(open.filter(c => d.mainTier.includes(c.tier)), c => getCityResidents(c));
+    if (!main) return null;
+    const co = d.spa ? open.filter(c => c.tier === 2 && (c.id === main.region || !main.region)).slice(0, 1) : open.filter(c => c !== main && c.tier <= 2).sort((a, b) => b.share - a.share).slice(0, n - 1);
+    if (d.spa && !co.length) return null;
+    return { main: main.id, hosts: [main.id, ...co.map(c => c.id)] };
+}
+function pickBigEventRivals() {
+    const home = getStartCountry(), pool = ['DE', 'US', 'CZ', 'PL'].filter(cc => cc !== home).flatMap(cc => getCityDefs(cc).filter(d => d.tier <= 2).map(d => ({ name: d.name, country: cc })));
+    return pool.sort(() => Math.random() - 0.5).slice(0, getRandomIntInRange(...BIG_EVENT_RULES.rivals)).map(r => ({ ...r, score: +getRandomInRange(...BIG_EVENT_RULES.rivalScore).toFixed(3) }));
+}
+function startBigEventBid(type = getRandomElement(Object.keys(BIG_EVENTS))) {
+    if (bigEvent) return null;
+    const h = pickBigEventHosts(type);
+    if (!h) return null;
+    const q = macro.quarter;
+    bigEvent = { type, ...h, phase: 'bid', q, pickQ: q + BIG_EVENT_RULES.bidQ, eventQ: null, rivals: pickBigEventRivals(), lobbyQ: 0, lobbyOn: false, bonds: [], spent: 0, pids: [] };
+    bigEventHistory = [{ type, main: h.main, hosts: h.hosts, q, won: null, failed: false, eventQ: null }, ...bigEventHistory].slice(0, 8);
+    if (typeof addMacroLog === 'function') addMacroLog(`${getCityById(h.main).name}: kandydatura — ${BIG_EVENTS[type].name}.`);
+    return bigEvent;
+}
+/** Wybór: wygrywa najwyższy wynik; przy wygranej start budowy brakujących obiektów. */
+function resolveBigEventPick(ev) {
+    const score = getBigEventScore(ev), won = ev.rivals.every(r => score > r.score), hist = bigEventHistory[0];
+    ev.score = +score.toFixed(3);
+    if (hist) hist.won = won;
+    if (!won) { bigEvent = null; if (typeof addMacroLog === 'function') addMacroLog(`${BIG_EVENTS[ev.type].name}: kandydatura przegrana.`); notifyBigEvent(ev, 'przegrana kandydatura'); return false; }
+    ev.phase = 'build'; ev.eventQ = macro.quarter + getRandomIntInRange(...BIG_EVENT_RULES.buildQ);
+    if (hist) hist.eventQ = ev.eventQ;
+    if (typeof addMacroLog === 'function') addMacroLog(`${BIG_EVENTS[ev.type].name}: wybór — ${getCityById(ev.main).name}, ${formatQuarterDate(ev.eventQ)}.`);
+    notifyBigEvent(ev, 'wygrana kandydatura');
+    return true;
+}
+/** Budowa: brakujące obiekty jako projekty miejskie z pierwszeństwem (poza limitem w budowie); lotniska przez plan MI w tym mieście. */
+function processBigEventBuild(ev) {
+    for (const r of getBigEventReq(ev)) {
+        const c = getCityById(r.c);
+        if (!c?.open || countCityObjects(c, r.t) >= r.n) continue;
+        if (r.t === 'airport') { const p = typeof announceInfraProject === 'function' ? announceInfraProject('airport', 'wielka impreza', null, c.id) : null; if (p) ev.pids.push(p.id); continue; }
+        if (macro.quarter + (CITY_PROJECTS[r.t]?.q || 4) + 1 > ev.eventQ) continue; // nie zdąży — zostaje brak
+        const p = createCityProject(c, r.t, { priority: true });
+        if (p) { p.bigEvent = true; ev.pids.push(p.id); ev.spent += p.cost; }
+    }
+}
+function failBigEvent(ev) {
+    const R = BIG_EVENT_RULES.fail, hist = bigEventHistory[0];
+    if (hist) hist.failed = true;
+    for (const id of ev.hosts) {
+        const c = getCityById(id); if (!c) continue;
+        c.mayor.support = clampValue((Number(c.mayor.support) || 50) - R.mayor, 0, 100);
+        const pen = Math.round(getCityAnnualBudget(c) * R.debt);
+        if (pen > 0) { c.budget -= pen; recordPayment('external:miasto', 'external:kary', pen, `${BIG_EVENTS[ev.type].name}: kary umowne`); }
+    }
+    macro.bigEventPenalty = { v: R.gov, untilQ: macro.quarter + R.govQ };
+    for (const b of ev.bonds) b.risk = 2;
+    ev.phase = 'failed'; ev.failQ = macro.quarter;
+    if (typeof addMacroLog === 'function') addMacroLog(`${BIG_EVENTS[ev.type].name}: impreza odebrana — obiekty nie są gotowe.`);
+    notifyBigEvent(ev, 'impreza odebrana');
+}
+function getBigEventGovPenalty() { const p = typeof macro === 'object' ? macro?.bigEventPenalty : null; return p && p.untilQ > macro.quarter ? p.v : 0; }
+/** Impreza (2 kw.): Turystyka, Media, Usługi i nieruchomości (hotele) w miastach gospodarzach, mniejszy impuls w kraju. */
+function runBigEvent(ev) {
+    const R = BIG_EVENT_RULES.boom, until = macro.quarter + BIG_EVENT_RULES.eventQ, sectors = ['Turystyka', 'Media', 'Usługi', 'Nieruchomości'];
+    for (const s of stocks) {
+        const w = Math.max(0, ...ev.hosts.map(id => getCityBonusWeight(s, id, sectors))), any = w > 0 || getCityBonusWeight({ ...s, hq: ev.main, branches: [] }, ev.main, sectors) > 0;
+        const g = w > 0 ? R.host * w : any ? R.country : 0;
+        if (!(g > 0)) continue;
+        if (!Array.isArray(s.specialBonuses)) s.specialBonuses = [];
+        s.specialBonuses.push({ projectId: 'big:' + ev.type, name: BIG_EVENTS[ev.type].name, icon: BIG_EVENTS[ev.type].icon, growth: g, valuation: 0, until, w });
+    }
+    ev.phase = 'event';
+    for (const o of cityObjects) if (ev.pids.includes(o.pid)) o.ev = true; // dziedzictwo: utrzymanie
+}
+function notifyBigEvent(ev, what) {
+    if (!(ev.lobbyQ > 0 || ev.bonds.length) || typeof politicalMail !== 'function') return;
+    politicalMail({ sender: 'OBSER', subject: `${BIG_EVENTS[ev.type].name}: ${what}`, body: `${getCityById(ev.main)?.name || ''}: ${what}.`, importance: 1 });
+}
+function processBigEventQuarterly() {
+    if (typeof getOpenCities !== 'function' || !city?.id) return;
+    const q = macro.quarter, R = BIG_EVENT_RULES;
+    payBigEventBonds();
+    payEventObjectUpkeep();
+    const ev = bigEvent;
+    if (!ev) {
+        if (!Number.isFinite(macro.bigEventNextQ)) macro.bigEventNextQ = q + getRandomIntInRange(...R.firstQ);
+        if (q >= macro.bigEventNextQ && startBigEventBid()) macro.bigEventNextQ = q + R.gapQ + getRandomIntInRange(0, 8);
+        return;
+    }
+    if (ev.phase === 'bid') { if (ev.lobbyOn && !payBigEventLobby(ev)) ev.lobbyOn = false; if (q >= ev.pickQ) resolveBigEventPick(ev); return; }
+    if (ev.phase === 'build') { if (q >= ev.eventQ) { if (getBigEventReq(ev).every(isBigEventReqDone)) runBigEvent(ev); else failBigEvent(ev); } else processBigEventBuild(ev); return; }
+    if (ev.phase === 'event' && q >= ev.eventQ + R.eventQ) { ev.phase = 'legacy'; ev.legacyQ = q; }
+    if ((ev.phase === 'legacy' || ev.phase === 'failed') && !ev.bonds.some(b => !b.done)) bigEvent = null;
+}
+
+// --- wsparcie gracza (D6a, makieta 55): lobbing i obligacje z konta prywatnego; konsorcjum przez spółkę pod kontrolą funduszu (joinConsortium) ---
+function startBigEventLobby() {
+    const ev = bigEvent;
+    if (!ev || ev.phase !== 'bid' || ev.lobbyOn) return false;
+    if (!payBigEventLobby(ev)) return false;
+    ev.lobbyOn = true;
+    return true;
+}
+function payBigEventLobby(ev) {
+    const cost = typeof getLobbyCost === 'function' ? getLobbyCost() : 5000;
+    if (!(playerWallet.cash >= cost) || ev.lobbyQ >= BIG_EVENT_RULES.lobbyQ) return false;
+    playerWallet.cash -= cost; ev.lobbyQ++; ev.lobbyPaid = (Number(ev.lobbyPaid) || 0) + cost;
+    recordPayment('player-wallet', 'external:lobbing', cost, `Lobbing: ${BIG_EVENTS[ev.type].name}`);
+    if (typeof getRecord === 'function') getRecord('player').suspicion += LOBBY_RULES.suspicion;
+    return true;
+}
+function getBigEventBondRate() { return BIG_EVENT_RULES.bondRate + BIG_EVENT_RULES.bondSpread; }
+function buyBigEventBond(amount) {
+    const ev = bigEvent; amount = Math.floor(Number(amount));
+    if (!ev || !['bid', 'build'].includes(ev.phase) || !(amount >= 100) || !(playerWallet.cash >= amount)) return false;
+    const c = getCityById(ev.main), dueQ = (ev.eventQ || ev.pickQ + BIG_EVENT_RULES.buildQ[1]) + BIG_EVENT_RULES.eventQ + BIG_EVENT_RULES.bondAfterQ;
+    playerWallet.cash -= amount; c.budget += amount;
+    recordPayment('player-wallet', 'external:miasto', amount, `Obligacje imprezy: ${c.name}`);
+    ev.bonds.push({ amount, rate: getBigEventBondRate(), dueQ, risk: 1, paid: 0, done: false, c: c.id });
+    return true;
+}
+/** Kupony co kwartał i wykup w terminie — z budżetu miasta głównego (w limicie długu); przy wykupie ryzyko niewypłacalności (×2 po niepowodzeniu). */
+function payBigEventBonds() {
+    for (const b of bigEvent?.bonds || []) {
+        if (b.done) continue;
+        const c = getCityById(b.c), cpn = Math.min(b.amount * b.rate / 4, getCitySpendRoom(c));
+        if (cpn > 0) { c.budget -= cpn; playerWallet.cash += cpn; b.paid += cpn; recordPayment('external:miasto', 'player-wallet', cpn, `Kupon obligacji imprezy: ${c.name}`); }
+        if (macro.quarter < b.dueQ) continue;
+        const def = Math.random() < BIG_EVENT_RULES.bondDefault * b.risk, back = Math.min(b.amount * (def ? 0.5 : 1), getCitySpendRoom(c));
+        c.budget -= back; playerWallet.cash += back; b.back = back; b.done = true;
+        recordPayment('external:miasto', 'player-wallet', back, `Wykup obligacji imprezy: ${c.name}`);
+    }
+}
+/** Dziedzictwo: obiekty zbudowane na imprezę mają utrzymanie z budżetu miasta (kontrakt dla spółki z miasta: Usługi albo Budowlany). */
+function payEventObjectUpkeep() {
+    for (const o of cityObjects) {
+        if (!o.ev || o.state !== 'done') continue;
+        const c = getCityById(o.c), due = Math.min(getCityProjectCost(c, o.t) * BIG_EVENT_RULES.upkeep, getCitySpendRoom(c));
+        if (!(due > 0)) continue;
+        const pool = stocks.filter(s => !s.assetType && !s.isBankrupt && (s.sector || []).some(x => x === 'Usługi' || x === 'Budowlany')), local = pool.filter(s => s.hq === c.id), s = getRandomElement(local.length ? local : pool);
+        if (!s) continue;
+        c.budget -= due; adjustCompanyCash(s, due); adjustBalanceSheet(s, { assets: due, retainedEarnings: due });
+        recordPayment('external:miasto', s, due, `Utrzymanie obiektu: ${c.name}`);
+        o.upkeepPaid = (Number(o.upkeepPaid) || 0) + due;
+    }
 }
