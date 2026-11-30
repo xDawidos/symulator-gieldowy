@@ -351,7 +351,7 @@ const BIG_EVENTS = {
     football:  { name: 'Mistrzostwa kontynentu w piłce', icon: 'medal', hosts: [4, 6], mainTier: [1, 2], req: [['stadium', 1], ['airport', 1], ['ringroad', 1]], coReq: [['stadium', 1]] },
     worldexpo: { name: 'Wystawa światowa', icon: 'firma', hosts: [1, 1], mainTier: [1, 2], req: [['expo', 1], ['airport', 1], ['tram', 1], ['skyscraper', 1]], coReq: [] }
 };
-const BIG_EVENT_RULES = { firstQ: [6, 12], gapQ: 24, bidQ: 4, buildQ: [12, 16], eventQ: 2, rivals: [2, 4], rivalScore: [0.35, 0.65], lobbyMax: 0.1, lobbyQ: 4, fail: { gov: 5, mayor: 5, debt: 0.25, govQ: 4 },
+const BIG_EVENT_RULES = { firstQ: [6, 12], gapQ: 24, bidQ: 4, buildQ: [12, 16], eventQ: 2, rivals: [2, 4], rivalScore: [0.35, 0.65], lose: { base: 0.25, slope: 0.6, min: 0.05, max: 0.6 }, lobbyMax: 0.1, lobbyQ: 4, fail: { gov: 5, mayor: 5, debt: 0.25, govQ: 4 },
     boom: { host: 0.004, country: 0.001 }, upkeep: 0.0025, bondSpread: 0.01, bondRate: 0.06, bondAfterQ: 8, bondDefault: 0.05 };
 let bigEvent = null;          // bieżąca wielka impreza (zapis v32)
 let bigEventHistory = [];     // [{ type, main, hosts, q, won, failed, eventQ }]
@@ -372,6 +372,8 @@ function getBigEventScore(ev) {
     const support = clampValue((Number(ev.lobbyQ) || 0) / BIG_EVENT_RULES.lobbyQ, 0, 1);
     return 0.4 * econ + 0.3 * getBigEventReadiness(ev) + 0.2 * stance + BIG_EVENT_RULES.lobbyMax * support;
 }
+/** Szansa przegranej kandydatury: 25% przy wyniku 0,5, −6 pp na każde +0,1 wyniku (5–60%). */
+function getBigEventLoseChance(score) { const L = BIG_EVENT_RULES.lose; return clampValue(L.base - L.slope * (score - 0.5), L.min, L.max); }
 const getBigEventChanceWord = v => v < 0.4 ? 'niska' : v <= 0.6 ? 'średnia' : 'wysoka';
 
 /** Gospodarze: miasto główne (szczebel z mainTier albo Kurort) i współgospodarze według wielkości. */
@@ -399,9 +401,9 @@ function startBigEventBid(type = getRandomElement(Object.keys(BIG_EVENTS))) {
 }
 /** Wybór: wygrywa najwyższy wynik; przy wygranej start budowy brakujących obiektów. */
 function resolveBigEventPick(ev) {
-    const score = getBigEventScore(ev), won = ev.rivals.every(r => score > r.score), hist = bigEventHistory[0];
+    const score = getBigEventScore(ev), won = Math.random() >= getBigEventLoseChance(score), hist = bigEventHistory[0]; // decyzja dyrygenta: przegrana z innym krajem z szansą zależną od siły kandydatury (D6a)
     ev.score = +score.toFixed(3);
-    if (hist) hist.won = won;
+    if (hist) { hist.won = won; if (!won) hist.lost = true; }
     if (!won) { bigEvent = null; if (typeof addMacroLog === 'function') addMacroLog(`${BIG_EVENTS[ev.type].name}: kandydatura przegrana.`); notifyBigEvent(ev, 'przegrana kandydatura'); return false; }
     ev.phase = 'build'; ev.eventQ = macro.quarter + getRandomIntInRange(...BIG_EVENT_RULES.buildQ);
     if (hist) hist.eventQ = ev.eventQ;

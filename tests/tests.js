@@ -19891,7 +19891,7 @@ group('0.19.2c D6 Wielkie imprezy łączone', () => {
         world192c(6); macro.bigEventNextQ = macro.quarter;
         const ev = startBigEventBid('football'); assert(ev && ev.phase === 'bid', 'kandydatura'); assert(ev.hosts.length >= 2 && ev.hosts.includes(ev.main), 'współgospodarze');
         assertEq(startBigEventBid('summer'), null, '1 naraz'); assert(ev.rivals.length >= 2 && ev.rivals.length <= 4 && ev.rivals.every(r => r.country !== getStartCountry()), 'konkurenci z zagranicy');
-        ev.rivals.forEach(r => { r.score = 0; }); macro.quarter = ev.pickQ; processBigEventQuarterly();
+        const lc = BIG_EVENT_RULES.lose; BIG_EVENT_RULES.lose = { base: 0, slope: 0, min: 0, max: 0 }; macro.quarter = ev.pickQ; try { processBigEventQuarterly(); } finally { BIG_EVENT_RULES.lose = lc; }
         assertEq(ev.phase, 'build', 'wygrana'); assert(ev.eventQ - macro.quarter >= 12 && ev.eventQ - macro.quarter <= 16, 'termin 12–16 kw.');
         for (const r of getBigEventReq(ev)) for (let i = countCityObjects(getCityById(r.c), r.t, 'done'); i < r.n; i++) cityObjects.push({ id: 'x' + Math.random(), c: r.c, t: r.t, lvl: 1, state: 'done', q: 0, doneQ: 0, pid: 'x' });
         macro.quarter = ev.eventQ; processBigEventQuarterly(); assertEq(ev.phase, 'event', 'impreza');
@@ -19901,7 +19901,7 @@ group('0.19.2c D6 Wielkie imprezy łączone', () => {
     });
     test('niepowodzenie: brak obiektu w terminie odbiera imprezę, burmistrz −5, rząd −5, kary z budżetu miast, ryzyko obligacji ×2', () => {
         world192c(6);
-        const ev = startBigEventBid('worldexpo'); ev.rivals.forEach(r => { r.score = 0; }); macro.quarter = ev.pickQ; resolveBigEventPick(ev);
+        const ev = startBigEventBid('worldexpo'); const lc = BIG_EVENT_RULES.lose; BIG_EVENT_RULES.lose = { base: 0, slope: 0, min: 0, max: 0 }; macro.quarter = ev.pickQ; try { resolveBigEventPick(ev); } finally { BIG_EVENT_RULES.lose = lc; }
         const c = getCityById(ev.main); c.lastYear = { citizen: 1e6, corp: 0, grant: 0 }; c.budget = 1e6; ev.bonds.push({ amount: 1000, rate: 0.07, dueQ: 999, risk: 1, paid: 0, done: false, c: c.id });
         const sup = c.mayor.support; macro.quarter = ev.eventQ; failBigEvent(ev);
         assert(ev.phase === 'failed' && bigEventHistory[0].failed, 'odebrana'); assertEq(c.mayor.support, Math.max(0, sup - 5)); assertEq(getBigEventGovPenalty(), 5); assertEq(c.budget, 1e6 - 250000, 'kara'); assertEq(ev.bonds[0].risk, 2);
@@ -19996,7 +19996,7 @@ group('0.19.2c D9 Interfejs (makiety 54–57) i zapis v32', () => {
         cityObjects.push({ id: 'o1', c: city.id, t: 'stadium', lvl: 1, state: 'done', q: 0, doneQ: 0, pid: 'o1' }); assert(/Stadion/.test(getCityLayerText(city, 'obj')) && CITY_LAYERS.obj, 'warstwa Obiekty');
     });
     test('55: zakładka Imprezy — jedna faza z aria-current, wcześniejsze „on”; wymagane obiekty z miastem i stanem słowem, ryzyko wysokie z ikoną; imprezy miejskie jako wiersze', () => {
-        world192c(6); const ev = startBigEventBid('summer'); ev.rivals.forEach(r => { r.score = 0; }); macro.quarter = ev.pickQ; resolveBigEventPick(ev); macro.quarter = ev.eventQ - 1;
+        world192c(6); const ev = startBigEventBid('summer'); const lc = BIG_EVENT_RULES.lose; BIG_EVENT_RULES.lose = { base: 0, slope: 0, min: 0, max: 0 }; macro.quarter = ev.pickQ; try { resolveBigEventPick(ev); } finally { BIG_EVENT_RULES.lose = lc; } macro.quarter = ev.eventQ - 1;
         hostCityFest(cities.gda, 'regatta');
         const el = document.createElement('div'); renderCityEventsTab(el);
         assertEq(el.querySelectorAll('.ph [aria-current="step"]').length, 1, 'jedna faza'); const cur = [...el.querySelectorAll('.ph li')].findIndex(li => li.getAttribute('aria-current')); assert([...el.querySelectorAll('.ph li')].slice(0, cur).every(li => li.classList.contains('on')), 'wcześniejsze on');
@@ -20036,5 +20036,18 @@ group('0.19.2c D0a Poprawka marż (diagnoza 0.19.2b)', () => {
         const [p, ch] = world192c(2); p.hq = city.id; ch.hq = 'krk'; p.branches = []; ch.branches = []; p.fundamentals = { revenue: 4e6 }; ch.fundamentals = { revenue: 1e6 };
         mergeCityOffices(p, ch); const b = p.branches.find(x => x.c === 'krk'); assertNear(b.pct, CITY_BRANCH_RULES.actPct[cities.krk.tier] * 0.25, 'pct × 1/4', 1e-12);
         p.sector = ['Przemysł', 'Technologia']; assertEq(getMainSector(p), 'Przemysł'); assertNear(getCityOfficeAdj(p, 'margin'), (getStockOfficeRaw(p, 'Przemysł').margin - (cityEco.tagMean['Przemysł']?.[0] || 0)), 'tylko sektor główny', 1e-12);
+    });
+});
+
+group('0.19.2c D6 Przegrana kandydatura (decyzja dyrygenta)', () => {
+    test('szansa przegranej z siły kandydatury: 25% przy 0,5, mniej przy silnej, więcej przy słabej; rozkład 2000 wyborów z narzuconą siłą; przegrana zapisana w historii', () => {
+        assertNear(getBigEventLoseChance(0.5), 0.25, '0,5', 1e-12); assert(getBigEventLoseChance(0.7) < 0.25 && getBigEventLoseChance(0.3) > 0.25, 'kierunek');
+        assertEq(getBigEventLoseChance(2), 0.05); assertEq(getBigEventLoseChance(-2), 0.6);
+        world192c(6); const real = getBigEventScore; let lost = 0;
+        try {
+            getBigEventScore = () => 0.5;
+            for (let i = 0; i < 2000; i++) { bigEvent = null; const ev = startBigEventBid('football'); if (!resolveBigEventPick(ev)) { lost++; assert(bigEventHistory[0].lost && bigEventHistory[0].won === false, 'historia'); } }
+        } finally { getBigEventScore = real; }
+        assertNear(lost / 2000, 0.25, 'rozkład', 0.04);
     });
 });
