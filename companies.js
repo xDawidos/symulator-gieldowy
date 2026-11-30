@@ -3274,7 +3274,7 @@ function computeQuarterResults(stock) {
     const projectAdj = (typeof getSpecialProjectGrowth === 'function' ? getSpecialProjectGrowth(stock) : 0) // bonusy projektów specjalnych
         + (typeof getMafiaFrontGrowth === 'function' ? getMafiaFrontGrowth(stock) : 0) // spółki-przykrywki rosną z wpływami mafii
         + (typeof getDefenseGrowthBonus === 'function' ? getDefenseGrowthBonus(stock) : 0); // zbrojeniówka: bonus od siły policji
-    const societyAdj = (typeof getSocietyGrowthAdj === 'function' ? getSocietyGrowthAdj(stock) : 0) + getSubsectorGrowthAdj(stock) + getNicheGrowthAdj(stock) + getCooperationGrowthAdj(stock); // 0.13: popyt klas, niedobór specjalistów; T2: podsektory; T3: nisze; T5: kooperacje
+    const societyAdj = (typeof getSocietyGrowthAdj === 'function' ? getSocietyGrowthAdj(stock) : 0) + getSubsectorGrowthAdj(stock) + getNicheGrowthAdj(stock) + getCooperationGrowthAdj(stock) + (typeof getCityGrowthAdj === 'function' ? getCityGrowthAdj(stock) : 0); // 0.19.2b G1: tagi miast biur (średnia zero); 0.13: popyt klas, niedobór specjalistów; T2: podsektory; T3: nisze; T5: kooperacje
     // 0.15 H1b: Wpływ ról rynkowych (Jednorożec 🦄 / Gasnąca gwiazda 📉)
     let starGrowthAdj = 0;
     let starMarginAdj = 0;
@@ -3310,8 +3310,8 @@ function computeQuarterResults(stock) {
     const stabilizedBaseMargin = baseMargin - competitiveErosion;
     // 0.13: marża = marża_bazowa + udział_kosztu_pracy × (1 − indeks); neutralnie (indeks 1,0) bez zmian.
     const controller = stock.deputies ? (1 - getDeputyFactor(stock, 'costs')) * (1 - stabilizedBaseMargin) : 0; // 0.17.3 R3: Kontroler, koszty −0,5%
-    const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock))); // 0.19.1a A5: polityki sektorowe
-    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0);
+    const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock) + (typeof getCityMarginAdj === 'function' ? getCityMarginAdj(stock) : 0))); // 0.19.1a A5: polityki sektorowe; 0.19.2b G1: tagi i polityki miast biur
+    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0) + (typeof getBranchUpkeep === 'function' ? getBranchUpkeep(stock) : 0); // 0.19.2b G1: utrzymanie oddziałów
 
     // Działające inwestycje: kwartalny zysk lub strata (investments.js).
     const investmentResult = typeof processOperatingInvestments === 'function' ? processOperatingInvestments(stock) : 0;
@@ -3763,15 +3763,16 @@ function updateVolatilityAfterReport(stock) {
 /** Raport kwartalny: podatek miejski od dodatniego zysku. */
 function payCityTaxFromEarnings(stock) {
     if (stock.quarterlyEarnings > 0 && !stock.isBankrupt) {
-        const cityTaxRate = typeof getCityTaxRate === 'function' ? getCityTaxRate(city) : 0.005 + (city.mayor.taxModifier || 0); // 0.19.2a M13: 1% ± polityki Stolicy (H27)
+        const hq = (typeof getStockHqCity === 'function' && getStockHqCity(stock)) || city; // 0.19.2b: podatek do budżetu miasta siedziby (H27)
+        const cityTaxRate = typeof getCityTaxRate === 'function' ? getCityTaxRate(hq) : 0.005 + (city.mayor.taxModifier || 0); // 0.19.2a M13: 1% ± polityki miasta
 
         if (cityTaxRate > 0) {
              const cityTax = stock.quarterlyEarnings * cityTaxRate;
              if (stock.cash >= cityTax) {
                  adjustCompanyCash(stock, -cityTax);
                  adjustBalanceSheet(stock, { assets: -cityTax, retainedEarnings: -cityTax });
-                 city.budget += cityTax;
-                 city.corpYear = (Number(city.corpYear) || 0) + cityTax; // 0.19.2a: karta miasta (podatek od spółek)
+                 hq.budget += cityTax;
+                 hq.corpYear = (Number(hq.corpYear) || 0) + cityTax; // 0.19.2a: karta miasta (podatek od spółek)
              }
              // Nie logujemy tego, żeby nie spamować
         }
@@ -4316,6 +4317,7 @@ function resolveMerger(stock1, stock2, process) {
             // 6. Aktualizacja spółki-matki (bez zmian)
             initiator.financialHealth = Math.max(-5, Math.min(5, ((initiator.financialHealth + target.financialHealth) / 2) + 0.5));
             (initiator.absorbedCompanies = initiator.absorbedCompanies || []).push({ symbol: target.symbol, name: target.name, date: Date.now() }); // 0.14.2 P3: wchłonięta, nie córka
+            if (typeof mergeCityOffices === 'function') mergeCityOffices(initiator, target); // 0.19.2b G1a
             noteGenealogy('takeover', initiator, target, { note: `${formatZl(process.offerDetails.buyoutPricePerShare)} za akcję` });
 
             successMessage = `✅ Przejęcie zakończone! ${initiator.name} wchłonął ${target.name}.`;
@@ -4357,6 +4359,7 @@ function resolveMerger(stock1, stock2, process) {
             });
 
             transferSpecialBonuses(target, initiator);
+            if (typeof mergeCityOffices === 'function') mergeCityOffices(initiator, target); // 0.19.2b G1a
             target.absorbedBy = initiator.symbol;
             initiator.name = `${initiator.name.split(' ')[0]}-${target.name.split(' ')[0]} Group`;
             initiator.totalShares = newTotalShares;
@@ -8144,6 +8147,7 @@ function startInternalInvestment(stock, investment, cost, options = {}) {
     const project = {
         uid: nextSimulationId('inv'),
         id: investment.id,
+        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock) : null, // 0.19.2b G2
         name: options.name || investment.name,
         kind: options.phase === 'equipment' ? 'equipment' : investment.kind,
         phase: options.phase || 'main',
@@ -9297,6 +9301,7 @@ function registerOperatingInvestment(stock, { id, name, cost, incomeBonus, quali
     const operating = {
         uid: nextSimulationId('op'),
         id, name,
+        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock) : null, // 0.19.2b G2: miasto (siedziba albo oddział) — zakłady i magazyny zajmują punkty
         cost: Math.max(0, Number(cost) || 0),
         roi: getExpectedAnnualRoi(incomeBonus),
         quality,
@@ -13040,6 +13045,7 @@ function absorbSubsidiary(child, parent = getParentOf(child), premium = null) {
     syncSubsidiaryLinks();
     updateFundamentalRatios(parent);
     noteStrategyStat('subsAbsorbed');
+    if (typeof mergeCityOffices === 'function') mergeCityOffices(parent, child); // 0.19.2b G1a
     if (typeof addChartEvent === 'function') addChartEvent(parent, '🧲', `Wchłonięcie ${child.name}`);
     logEvent(`🧲 ${parent.name} wchłania ${child.name} — przymusowy wykup reszty akcji po ${formatZl(price)} (premia), spółka znika z giełdy.`, 'market');
     return { price, paid };

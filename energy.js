@@ -206,7 +206,7 @@ function getPowerResultAdj(stock) {
     const input = POWER_INPUT_SYMBOLS[stock.symbol] ?? getStockSegments(stock).reduce((sum, seg) => sum + (POWER_INPUTS[seg.sector] || 0) * seg.share, 0);
     if (input > 0) {
         marginAdj -= input * deviation * (1 - ENERGY_RULES.pass);
-        if (e.blackoutUntil >= getEnergyQuarter()) revenueFactor -= ENERGY_RULES.blackoutCut;
+        if (e.blackoutUntil >= getEnergyQuarter() || (typeof isStockLocalBlackout === 'function' && isStockLocalBlackout(stock))) revenueFactor -= ENERGY_RULES.blackoutCut; // 0.19.2b G7: także lokalny blackout w mieście siedziby
     }
     if (stock.deposit && stock.deposit.untilQ > getEnergyQuarter()) revenueFactor *= stock.deposit.factor;
     const emission = getStockEmissionFactor(stock);
@@ -473,7 +473,7 @@ function getEcoPressure(e = society?.energy) {
     if (!Number.isFinite(e.pressure)) e.pressure = getEcoPressureTarget(e);
     return e.pressure;
 }
-function getEcoPressureTarget(e) { return clampValue(((Number(e.pollution) || 0) - ECO_PRESSURE_RULES.from) * ECO_PRESSURE_RULES.scale, 0, 100); }
+function getEcoPressureTarget(e) { return clampValue(((Number(e.pollution) || 0) - ECO_PRESSURE_RULES.from) * ECO_PRESSURE_RULES.scale + (typeof getCityEcoPressureExtra === 'function' && e === society?.energy ? getCityEcoPressureExtra() : 0), 0, 100); } // 0.19.2b G2a: dodatek z miast ≥ 60
 function bumpEcoPressure(e, id) { const b = ECO_PRESSURE_RULES.bumps[id]; if (b && e) e.pressure = clampValue(getEcoPressure(e) + b, 0, 100); }
 /** Co kwartał (po zanieczyszczeniu i zdarzeniach): presja dąży do celu, przy wysokiej możliwy strajk ekologiczny. */
 function processEcoPressure(e) {

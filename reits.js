@@ -92,6 +92,7 @@ function getReitTargetOccupancy(stock) {
     if (phase === 'recession') target += type.recession;
     else if (phase === 'expansion' || phase === 'overheating') target += type.expansion;
     if (typeof crisisLine !== 'undefined' && crisisLine && crisisLine.id === 'pandemic' && ['burst', 'spread', 'intervention', 'bottom'].includes(crisisLine.stage)) target += type.pandemic;
+    if (typeof getCityReitOccupancyAdj === 'function') target += getCityReitOccupancyAdj(stock?.reit?.type); // 0.19.2b G5
     return Math.max(REIT_RULES.occupancyMin, Math.min(REIT_RULES.occupancyMax, target));
 }
 
@@ -134,7 +135,8 @@ function computeReitQuarter(stock) {
     reit.portfolioValue = Math.max(1, reit.portfolioValue + revaluation);
     adjustBalanceSheet(stock, { assets: revaluation, retainedEarnings: revaluation });
 
-    const rent = reit.portfolioValue * reit.rentYield / 4 * reit.occupancy;
+    const rent = reit.portfolioValue * reit.rentYield / 4 * reit.occupancy + (Number(reit.cityRent) || 0); // 0.19.2b G5: najem z miast (MZ, biura oddziałów)
+    reit.lastCityRent = Number(reit.cityRent) || 0; reit.cityRent = 0;
     const costs = reit.portfolioValue * rules.maintenanceRate / 4;
     const interest = getReitDebt(stock) * (base + rules.rateMargin) / 4;
     const profit = rent - costs - interest;

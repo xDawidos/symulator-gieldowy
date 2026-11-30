@@ -4602,7 +4602,7 @@ function renderCompanyCard() {
     document.getElementById('company-card-header').innerHTML = `
         <div class="cc-header">
             <div>
-                <div class="cc-kicker">${sectorIcon(getMainSector(stock), 14)}${escapeHtml(sector)} · ${escapeHtml(stripEmoji(exchange))} ${renderAffairPill(stock)}</div>
+                <div class="cc-kicker">${sectorIcon(getMainSector(stock), 14)}${escapeHtml(sector)} · ${escapeHtml(stripEmoji(exchange))}${!foreign && typeof renderStockHqKicker === 'function' ? renderStockHqKicker(stock) : ''} ${renderAffairPill(stock)}</div>
                 <h2 class="m-0">${escapeHtml(stock.name)} <span class="cc-symbol">${escapeHtml(stock.symbol)}</span></h2>
                 <div class="text-sm text-muted">${stock.isStateOwned ? `<span class="badge badge--neutral">${foreign ? escapeHtml(getForeignStateOwnerName(stock.foreignSource)) : 'Skarb Państwa'}</span> ` : ''}${typeof isConcern === 'function' && isConcern(stock) ? '<span class="badge badge--info">koncern</span> ' : ''}${stock.marketStar?.type === 'unicorn' ? `<span class="badge badge--accent" title="${escapeHtml(typeof getMarketStarTooltip === 'function' ? getMarketStarTooltip(stock) : '')}">🦄 Jednorożec (${stock.marketStar.quartersLeft} kw.)</span> ` : ''}${foreign ? `${escapeHtml(COUNTRY_DEFS[stock.country]?.name || stock.country)} · ` : ''}${stock.ceo?.name ? `prezes ${escapeHtml(stock.ceo.name)}` : ''}</div>
             </div>
@@ -4699,6 +4699,7 @@ function renderCompanyCardOverview(stock) {
                     <p class="text-xs text-muted mt-0">wiek ${stock.ceo.age ?? '—'}, staż ${Math.floor((stock.ceo.tenure || 0) / 4)} lat</p>
                     <div class="ceo-traits-container">${traits}</div>` : ''}
                 ${typeof renderEsgShortcut === 'function' ? renderEsgShortcut(stock) : ''}
+                ${!foreign && typeof renderCompanyHqBlock === 'function' ? (stock.hq && typeof unlockAcademyEntry === 'function' && unlockAcademyEntry('siedziby'), renderCompanyHqBlock(stock)) : ''}
                 ${stock.deputies?.length ? `<h4>Wiceprezesi</h4><ul class="ceo-deputies">${stock.deputies.map(deputy => `<li>${escapeHtml(deputy.name)} <button class="ceo-link" onclick="openTiedProfile('${escapeHtml(getCeoRelationKey(deputy.id))}')">${uiIcon('grupa', 12)} Profil w Tied</button></li>`).join('')}</ul>` : ''}
                 ${typeof renderCompanyEnergyKpi === 'function' ? renderCompanyEnergyKpi(stock) : ''}
                 ${!foreign ? renderEcoImpactSection(stock) : ''}
@@ -4895,6 +4896,7 @@ function renderCompanyCardManage(stock) {
             <button class="btn-secondary" onclick="openCompanyInvestments('${stock.symbol}')">${uiIcon('wzrost', 14)} Inwestycje spółki</button>
             ${pct > 0.5 ? `<button onclick="openManagementModal('${stock.symbol}')">${uiIcon('korona', 14)} Zarządzaj spółką</button>` : ''}
         </div>
+        ${pct > 0.5 && typeof renderCompanyHqBlock === 'function' ? renderCompanyHqBlock(stock, true) : ''}
         ${typeof renderEnergyManage === 'function' ? renderEnergyManage(stock) : ''}
         ${renderEsgBlock(stock)}
         ${renderStrategyOrders(stock)}`;
@@ -5363,7 +5365,7 @@ function openCityInvestmentModal() {
     if (!modal) return;
     
     modal.style.display = 'block';
-    if (typeof unlockAcademyEntry === 'function') { unlockAcademyEntry('miasta'); unlockAcademyEntry('tagiMiast'); } // 0.19.2a C8
+    if (typeof unlockAcademyEntry === 'function') { unlockAcademyEntry('miasta'); unlockAcademyEntry('tagiMiast'); unlockAcademyEntry('gospodarkaMiasta'); } // 0.19.2a C8, 0.19.2b
     updateCityModalContent(); // po pokazaniu — funkcja aktualizuje tylko widoczne okno
 }
 

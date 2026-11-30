@@ -122,7 +122,7 @@ function runCityEconomy(c = city) {
     ensureCityModel(c);
     const capital = c === city, scale = (c.baseExpenses || CITY_BASE_EXPENSES) / CITY_BASE_EXPENSES;
     const expenses = c.baseExpenses + c.infrastructureLevel * 10000 * scale;
-    const citizenTax = c.population * 25;
+    const citizenTax = typeof takeFromTreasury === 'function' ? takeFromTreasury(c.population * 25) : c.population * 25; // 0.19.2b (drobne 2 z kontroli 0.19.2a): udział miasta w podatkach mieszkańców ze skarbu, najwyżej tyle, ile jest w skarbie
     let stateGrant = 0;
     if (capital && governmentTreasury > 10000000) {
         stateGrant = governmentTreasury * 0.01;
@@ -151,11 +151,12 @@ function runMayorPolicy(c = city) {
     const policy = c.mayor.policy;
     c.mayor.taxModifier = MAYOR_POLICIES[policy].taxModifier;
 
-    if (policy === 'infrastructure') {
+    if (hasCityPolicy(c, 'infrastructure')) { // 0.19.2b W2: także jako druga polityka
         c.infrastructureLevel += 0.05;
         if (c === city) commissionCityTender();
         else if (cityOtherTendersLeft > 0 && commissionCityTender(c)) cityOtherTendersLeft--;
-    } else if (policy === 'business') {
+    }
+    if (hasCityPolicy(c, 'business')) {
         // Program wsparcia lokalnego biznesu: kilka spółek dostaje dotację i lepszy sentyment.
         const candidates = stocks.filter(s => !s.assetType && !s.isBankrupt && !s.isStateOwned);
         for (let i = 0; i < 3 && candidates.length; i++) {
@@ -173,9 +174,10 @@ function runMayorPolicy(c = city) {
     }
     if (hasCityPolicy(c, 'security')) c.budget -= Math.max(0, c.budget) * 0.05; // 0.19.2a C4: policja miejska
     if (hasCityPolicy(c, 'tourism') && c.budget > 0) { const cost = c.budget * 0.02; c.budget -= cost; c.festivalQ = macro.quarter; } // festyn w mieście
-    if (policy === 'municipal' && c === city) { // spółki miejskie należą do Stolicy (H7)
-        municipalCompanies.forEach(company => { company.budget += 10000; });
-        if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
+    if (hasCityPolicy(c, 'municipal')) { // spółki miejskie swojego miasta (H7: Stolica, „EkoGdańsk” w Gdańsku); 0.19.2b W2: także jako druga polityka
+        const own = municipalCompanies.filter(company => (typeof getMunicipalCityId === 'function' ? getMunicipalCityId(company) : getCapitalId()) === (c.id || getCapitalId()));
+        own.forEach(company => { const add = Math.min(10000, Math.max(0, c.budget)); c.budget -= add; company.budget += add; }); // 0.19.2b: z budżetu miasta (drugą stroną jest miasto)
+        if (own.length && c === city && typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
     }
 }
 
@@ -329,7 +331,7 @@ function changeReputationWithMayor(amount) {
 /** Co kwartał: start festynu, gdy minęło odliczanie (raz w roku). */
 function processCityQuarterly() {
     ensureCityModel();
-    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6
+    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); if (typeof processCityEconomyQuarterly === 'function') processCityEconomyQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6; 0.19.2b
     if (!festival && nextFestivalCountdown <= 0) updateCity();
     if (ensurePpp().offers.filter(o => o.payer !== 'state').length < 2) generatePppOffer(); // nowy projekt PPP co kwartał
 }
@@ -1163,7 +1165,7 @@ function renderProjectBondForm(project) {
     if (!playerFund) return '';
     const own = getProjectBonds().filter(b => b.projectId === project.id).reduce((sum, b) => sum + b.principal, 0);
     const room = Math.max(0, Math.min(project.cost * PROJECT_BOND_MAX_SHARE - getProjectBondTotal(project), getFundAssets() * PROJECT_BOND_FUND_LIMIT - getFundProjectBondsValue()));
-    return `<p class="text-xs text-muted">📜 Obligacje projektowe: ${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}% rocznie od konsorcjum, +${formatNumberPl((PROJECT_BOND_PREMIUM * 100), 0)}% przy ukończeniu, upadek w budowie = odzysk 50%.${own ? ` Twoje: ${formatZl(own, 0)}.` : ''}</p>
+    return `<p class="text-xs text-muted">${typeof uiIcon === 'function' ? uiIcon('raport', 12) : ''} Obligacje projektowe: ${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}% rocznie od konsorcjum, +${formatNumberPl((PROJECT_BOND_PREMIUM * 100), 0)}% przy ukończeniu, upadek w budowie = odzysk 50%.${own ? ` Twoje: ${formatZl(own, 0)}.` : ''}</p>
         ${room >= 100 ? `<div class="bank-card-form"><input type="text" inputmode="numeric" id="bond-amt-${project.id}" value="${Math.floor(room)}" aria-label="Kwota obligacji">
         <button class="btn-secondary" onclick="buyProjectBond('${project.id}', parseFloat(document.getElementById('bond-amt-${project.id}').value)); renderCitySpecialProjects();">Kup obligacje (fundusz)</button></div>` : ''}`;
 }

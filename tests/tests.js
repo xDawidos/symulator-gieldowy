@@ -6198,7 +6198,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 30, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 31, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -14535,7 +14535,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 30, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 31, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15033,7 +15033,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 30); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 31); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -19274,7 +19274,7 @@ group('0.19.2a C1 Miasta i szczeble', () => {
     });
     test('zapis v30: miasta wracają po wczytaniu, Stolica dalej w city', () => {
         fresh(); cities.krk.budget = 123_456; cities.wro.open = true; const snap = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })));
-        assertEq(snap.version, 30); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
+        assertEq(snap.version, 31); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
         cities = {}; const report = applySaveSnapshot(snap); assert(report.ok, (report.errors || []).join());
         assertEq(cities.krk.budget, 123_456); assert(cities.wro.open && getCityById('waw') === city && city.name === 'Warszawa');
     });
@@ -19439,7 +19439,7 @@ group('0.19.2a C6 Zdarzenia lokalne', () => {
         assert(applyCityEvent(cities.wro, 'discovery'), 'zdarzenie'); assert(cities.wro.discovery && cities.wro.tags.includes('ore'), 'tag');
         processCityLinksQuarterly(); assert(cities.wro.open, 'otwarte');
         assert(applyCityEvent(cities.kon, 'discovery') && cities.kon.tags.includes('ore'), 'otwarte miasto: nowy tag');
-        const b = cities.krk.budget; applyCityEvent(cities.krk, 'flood'); assert(cities.krk.budget < b && cities.krk.eventAdj.v < 0, 'powódź');
+        const bud = stocks[0]; bud.sector = ['Budowlany']; const cash = bud.cash, b = cities.krk.budget; applyCityEvent(cities.krk, 'flood'); assert(cities.krk.budget < b && cities.krk.eventAdj.v < 0, 'powódź'); assertNear(b - cities.krk.budget, bud.cash - cash, 'naprawa płaci spółce budowlanej (0.19.2b)', 1e-6);
     });
 });
 
@@ -19502,5 +19502,260 @@ group('0.19.2a C8 Okno „Miasta” (makiety 47–50, 53)', () => {
         assertEq(getInfraItemLabel({ type: 'road_link', link: ['waw', 'lod'] }), 'Droga Warszawa – Łódź, otwiera Łódź');
         assertEq(summarizeDecadeCity({ gifts: {}, backed: 0, won: 0 }).sum, 0); const d = summarizeDecadeCity({ gifts: { ryb: 300, waw: 100 }, backed: 2, won: 1 }); assert(d.sum === 400 && d.n === 2 && d.top === 'Rybnik'); assert(/400/.test(renderDecadeCityCell(d)) && /1 z 2/.test(renderDecadeCityCell(d)));
         society.infra = society.infra || initInfraState(); society.infra.lastUpkeep = 1_000_000; const alloc = processCityStateQuarterly(); box.innerHTML = renderCityUpkeepKv(); const tot = getOpenCities().reduce((t, c) => t + c.miAlloc, 0); assertNear(tot + alloc.province, 300_000, '30%', 20); assert(/Razem w miastach/.test(box.textContent));
+    });
+});
+
+group('0.19.2b G1 Siedziby i oddziały', () => {
+    const fresh = (n = 6) => { resetWorld(Array.from({ length: n }, (_, i) => makeCompany('HQ' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.cash = 1e9; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } ensureStockOffices(); };
+    const setLevel = (s, ex) => { s.exchange = ex; };
+    test('każda krajowa spółka ma siedzibę w otwartym mieście; spółka miejska „EkoGdańsk” w Gdańsku', () => {
+        fresh(); assert(stocks.every(s => s.hq && getCityById(s.hq)?.open), 'siedziby');
+        const m = stocks[0]; m.isMunicipal = true; m.name = "Sortownia Odpadów 'EkoGdańsk'"; assignStockHq(m); assertEq(m.hq, 'gda');
+    });
+    test('limit oddziałów 1 / 3 / 6 według giełdy i najwyżej 1 oddział w mieście; spadek poziomu nie zamyka oddziałów, tylko blokuje nowe', () => {
+        fresh(); const s = stocks[0];
+        for (const [ex, lim] of [['JUNK', 1], ['BRONZE', 1], ['SILVER', 3], ['GOLD', 3], ['PLATINUM', 6], ['RUBY', 6]]) { setLevel(s, ex); assertEq(getBranchLimit(s), lim, ex); }
+        setLevel(s, 'PLATINUM'); const others = getOpenCities().filter(c => c.id !== s.hq && cityAllowsEmitter(c, s));
+        for (const c of others.slice(0, 6)) assert(openBranch(s, c), c.id);
+        assertEq(s.branches.length, 6); assert(!canOpenBranch(s, others[6]).ok, 'ponad limit');
+        assert(!canOpenBranch(stocks[1], getCityById(stocks[1].hq)).ok, 'nie w mieście siedziby');
+        setLevel(s, 'BRONZE'); assertEq(s.branches.length, 6, 'zostają'); assertEq(canOpenBranch(s, others[6]).why, 'limit');
+    });
+    test('otwarcie: koszt 3/4/5% rocznego przychodu (−30% przy „Przyciąganiu inwestorów”), przychód +3–6%, utrzymanie 10% przychodu oddziału w kosztach', () => {
+        fresh(); const s = stocks[0]; setLevel(s, 'PLATINUM'); const pow = getOpenCities().find(c => c.tier === 3 && c.id !== s.hq && cityAllowsEmitter(c, s));
+        setCityPolicies(pow, ['infrastructure', 'housing']); const ann = getAnnualRevenue(s), cash = s.cash, rev = s.fundamentals.revenue;
+        assertNear(getBranchOpenCost(s, pow), ann * 0.03, 'powiatowe 3%', 1); assert(openBranch(s, pow)); assertNear(cash - s.cash, ann * 0.03, 'z kasy', 1);
+        assertNear(s.fundamentals.revenue, rev * 1.03, 'przychód +3%', 1); assertNear(getBranchUpkeep(s), s.fundamentals.revenue * 0.003, 'utrzymanie', 1);
+        const woj = getOpenCities().find(c => c.tier === 2 && c.id !== s.hq); setCityPolicies(woj, ['investors', 'housing']); assertNear(getBranchOpenCost(s, woj), getAnnualRevenue(s) * 0.04 * 0.7, 'Przyciąganie inwestorów', 1);
+    });
+    test('Kurort bez oddziałów emitentów powyżej średniej', () => {
+        fresh(); const [a] = stocks; setLevel(a, 'PLATINUM'); const orig = getStockEmissionFactor; getStockEmissionFactor = s => s === a ? 0.9 : 0.1;
+        try { a.hq = 'waw'; assertEq(canOpenBranch(a, cities.zak).why, 'spa'); for (let i = 0; i < 20; i++) { assignStockHq(a); assert(a.hq !== 'zak', 'siedziba poza Kurortem'); } } finally { getStockEmissionFactor = orig; }
+    });
+    test('przejęcia: córka zachowuje siedzibę; wchłonięcie w tym samym mieście daje konsolidację 4–6 kw. z utrzymaniem 120%; oddziały ponad limit blokują nowe', () => {
+        fresh(); const [p, c] = stocks; setLevel(p, 'GOLD'); c.isSubsidiaryOf = p.symbol; const hq0 = c.hq; ensureStockOffices(); assertEq(c.hq, hq0, 'córka');
+        p.hq = 'waw'; c.hq = 'waw'; c.branches = ['krk', 'gda', 'kat'].map(id => ({ c: id, q: 0, pct: 0.045 }));
+        mergeCityOffices(p, c); assertEq(p.consolid.length, 1); const k = p.consolid[0]; assert(k.c === 'waw' && k.untilQ - macro.quarter >= 4 && k.untilQ - macro.quarter <= 6, 'konsolidacja');
+        assertNear(getBranchUpkeep(p) - p.branches.reduce((t, b) => t + getBranchUpkeepOne(p, b), 0), 0.2 * 0.06 * 0.1 * getStockRevenue(p), '120% zamiast 200%', 1);
+        assertEq(p.branches.length, 3); setLevel(p, 'BRONZE'); const q = stocks[2]; mergeCityOffices(p, { branches: [], hq: getOpenCities().find(x => !getStockOfficeCities(p).includes(x.id)).id, name: 'X' });
+        assert(p.branchOverMa && p.branches.length === 4, 'ponad limit'); assertEq(canOpenBranch(p, getOpenCities().find(x => !getStockOfficeCities(p).includes(x.id))).why, 'after-ma');
+        macro.quarter = k.untilQ; const cash = p.cash; resolveConsolidations(p); assertEq(p.consolid.length, 0, 'wybór bota'); assert(p.cash < cash, 'koszt wyboru'); macro.quarter = k.q || macro.quarter;
+    });
+    test('skutki tagów przez biura: średnia ważona przychodem w sektorze 0; przeniesienie siedziby kosztuje 2% i raz na 5 lat', () => {
+        fresh(12); for (const [i, s] of stocks.entries()) { s.sector = ['Przemysł']; s.fundamentals.revenue = 1e6 * (1 + i); } cityEco.q = null;
+        const tot = stocks.reduce((t, s) => t + getCityOfficeAdj(s, 'margin') * getStockRevenue(s), 0) / stocks.reduce((t, s) => t + getStockRevenue(s), 0);
+        assertNear(tot, 0, 'średnia zero', 1e-9); stocks[0].hq = 'ryb'; stocks[1].hq = 'zak'; cityEco.q = null; assert(getCityOfficeAdj(stocks[0], 'margin') > getCityOfficeAdj(stocks[1], 'margin'), 'Zagłębie surowcowe tańsze');
+        const s = stocks[2]; s.hqSinceQ = macro.quarter; assert(!canMoveHq(s, cities.gda), 'przed 5 latach'); s.hqSinceQ = macro.quarter - 20; const cash = s.cash, cost = getHqMoveCost(s);
+        assert(moveStockHq(s, cities.gda) && s.hq === 'gda'); assertNear(cash - s.cash, getAnnualRevenue(s) * 0.02, '2%', 1); assertEq(cost, Math.round(getAnnualRevenue(s) * 0.02));
+    });
+    test('podatek miejski płynie do miasta siedziby według jego polityk', () => {
+        fresh(); const s = stocks[0]; s.hq = 'krk'; s.quarterlyEarnings = 100_000; s.cash = 1e6; const b = cities.krk.budget, bc = city.budget;
+        payCityTaxFromEarnings(s); assertNear(cities.krk.budget - b, 100_000 * getCityTaxRate(cities.krk), 'Kraków', 1e-6); assertEq(city.budget, bc, 'Stolica bez zmian');
+    });
+});
+
+group('0.19.2b G2 Pojemność miasta', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 8 }, (_, i) => makeCompany('CP' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; } ensureStockOffices(); for (const c of getAllCities()) c.bld = null; updateCityCapacities(); };
+    test('pula Stolica 100, wojewódzkie 60, powiatowe 25 (przy infrastrukturze 50); zajęte + wolne = pula; na starcie 60–80% we wszystkich otwartych miastach', () => {
+        fresh();
+        for (const c of getOpenCities()) {
+            const cap = getCityCapacity(c); assertNear(cap.used + cap.free, cap.pool, c.id, 1e-9);
+            assertNear(cap.pool, [0, 100, 60, 25][c.tier] + 0.3 * (getCityInfra(c) - 50), 'pula ' + c.id, 1e-9);
+            assert(cap.used / cap.pool >= 0.58 && cap.used / cap.pool <= 0.82, `${c.id}: ${(cap.used / cap.pool).toFixed(2)}`);
+            assertNear(cap.rows.reduce((t, r) => t + r.pts, 0), cap.used, 'wiersze', 1e-9);
+        }
+    });
+    test('przekroczenie: płace (marża) w dół, podatek +0,5 pp, zanieczyszczenie +3, zadowolenie −5', () => {
+        fresh(); const c = cities.kat, s = stocks[0]; s.hq = 'kat'; s.workforce = { laborShare: 0.3 }; cityEco.q = null;
+        const m0 = getCityOverMarginAdj(s), t0 = getCityTaxRate(c), p0 = getCityPollution(c), sat0 = getCitySatisfaction(c);
+        c.bld.factory += 20; updateCityCapacities(); assert(c.capOver > 0.2, 'ponad'); cityStateCache.key = null;
+        assert(getCityOverMarginAdj(s) < m0 - 0.01, 'płace'); assertNear(getCityTaxRate(c) - t0, 0.005, 'podatek', 1e-9);
+        assert(getCityPollution(c) > p0 + 2, 'zanieczyszczenie'); assert(getCitySatisfaction(c) < sat0 - 3, 'zadowolenie');
+    });
+    test('inwestycja spółki (zakład) dostaje miasto i zajmuje 3 punkty', () => {
+        fresh(); const s = stocks[0], c = getCityById(s.hq), u0 = getCityCapacity(c).used;
+        s.operatingInvestments = [{ id: 'new_factory', city: s.hq }]; assertNear(getCityCapacity(c).used - u0, 3, 'zakład', 1e-9);
+        assert(getStockOfficeCities(s).includes(pickInvestmentCity(s)), 'miasto z biur');
+    });
+});
+
+group('0.19.2b G2a Zanieczyszczenie na miasto', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 8 }, (_, i) => makeCompany('PL' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } ensureStockOffices(); cityStateCache.key = null; };
+    test('średnia ważona mieszkańcami (miasta + prowincja) = kraj ± 0,5, także po emisjach biur; start kraju 40 ± 0,5', () => {
+        fresh(); assertNear(getCitiesPollutionMean(), getCountryPollution(), 'start', 0.5); assertNear(getCountryPollution(), 40, 'kraj 40', 0.5);
+        const orig = getStockEmissionFactor; getStockEmissionFactor = s => s === stocks[0] ? 2 : 0.05; stocks[0].hq = 'ryb';
+        try { for (let i = 0; i < 30; i++) updateCityEmissionDev(); } finally { getStockEmissionFactor = orig; }
+        assert(cities.ryb.emDev > 5, 'Rybnik brudniejszy: ' + cities.ryb.emDev); assertNear(getCitiesPollutionMean(), getCountryPollution(), 'po emisjach', 0.5);
+    });
+    test('zanieczyszczone miasto obniża poziom życia u siebie, prowincja bez zmiany; presja ekologiczna rośnie od miast ≥ 60', () => {
+        fresh(); const l0 = getCityLife(cities.ryb), prov = getCityLife(null), extra0 = getCityEcoPressureExtra();
+        cities.ryb.emDev = 25; cityStateCache.key = null;
+        assert(getCityLife(cities.ryb) < l0 - 0.5, 'Rybnik ' + (getCityLife(cities.ryb) - l0)); assertNear(getCityLife(null), prov, 'prowincja', 0.3);
+        assert(getCityPollution(cities.ryb) >= 60 && getCityEcoPressureExtra() > extra0, 'presja');
+    });
+});
+
+group('0.19.2b W1 Klasy na miasto', () => {
+    const fresh = () => { resetWorld([makeCompany('KLA')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); cityStateCache.key = null; };
+    const wmean = i => (getOpenCities().reduce((t, c) => t + getCityClassShares(c)[i] * getCityResidents(c), 0) + getCityClassShares(null)[i] * getProvinceResidents()) / society.population;
+    test('średnia ważona klas miast i prowincji = kraj (± 0,5 pp); Stolica zamożniejsza niż powiatowe', () => {
+        fresh(); updateCityClasses(); const k = getCountryClassShares(), ks = k.reduce((a, b) => a + b, 0);
+        for (let i = 0; i < 6; i++) assertNear(wmean(i), k[i] / ks, 'klasa ' + i, 0.005);
+        assert(getCityClassShares(city)[4] > getCityClassShares(cities.ryb)[4] && getCityClassShares(cities.ryb)[0] > getCityClassShares(city)[0], 'Stolica / Rybnik');
+    });
+    test('napływ imigrantów zwiększa klasę biedną miasta; poparcie lewicy rośnie z udziałem klas niższych', () => {
+        fresh(); updateCityClasses(); const c = cities.krk, p0 = getCityClassShares(c)[0], s0 = getCityPartySupport(c, { social: 20, market: 20, state: 20, people: 20, tech: 10, green: 10 }).social;
+        c.migIn = getCityResidents(c) * 0.05; updateCityClasses(); assert(getCityClassShares(c)[0] > p0 + 0.005, 'biedna');
+        assert(getCityPartySupport(c, { social: 20, market: 20, state: 20, people: 20, tech: 10, green: 10 }).social > s0, 'Socjaldemokraci');
+    });
+    test('karta miasta: sekcja „Mieszkańcy” z 6 klasami i kreską kraju', () => {
+        fresh(); updateCityClasses(); const el = document.createElement('div'); renderCityCard(el, cities.ryb);
+        assertEq(el.querySelectorAll('.cq-cls li').length, 6); assert(/Mieszkańcy/.test(el.textContent) && el.querySelector('.cq-cls .meter b'), 'kraj');
+    });
+});
+
+group('0.19.2b G3 Usługi lokalne i zaawansowana produkcja', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 6 }, (_, i) => makeCompany('AD' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } initCityUniversities(); ensureStockOffices(); cityStateCache.key = null; cityEco.advQ = null; };
+    test('pokrycie usług lokalnych 0–100% w każdym otwartym mieście; komunalne ze spółek miejskich albo z budżetu miasta', () => {
+        fresh(); for (const c of getOpenCities()) { const v = getCityCoverage(c); for (const k of ['security', 'municipal', 'care']) assert(v[k] >= 0 && v[k] <= 100, c.id + k); }
+        assertEq(getCityCoverage(city).municipalSrc, 'companies'); assertEq(getCityCoverage(cities.ryb).municipalSrc, 'budget');
+    });
+    test('na start 3 miasta z uczelnią; średnia ważona indeksów nauki i zdrowia miast i prowincji = kraj ± 0,5', () => {
+        fresh(); assertEq(getAllCities().filter(c => c.uni).length, 3); society.science = { index: 55 }; society.health = { index: 60 };
+        for (const k of ['science', 'health']) assertNear((getOpenCities().reduce((t, c) => t + getCityIndex(c, k) * getCityResidents(c), 0) + getCityIndex(null, k) * getProvinceResidents()) / society.population, society[k].index, k, 0.5);
+    });
+    test('spółka zaawansowanej produkcji z siedzibą w mieście z nauką < 50 nie wnosi zdolności do grafu; nowa siedziba tylko w mieście z nauką ≥ 50', () => {
+        fresh(); society.science = { index: 50 }; const s = stocks[0]; s.sector = ['Technologia']; s.segments = [{ sector: 'Technologia', subsector: 'Półprzewodniki', share: 1 }];
+        assert(isAdvancedProducer(s), 'producent'); const bad = getOpenCities().find(c => !cityHasAdvancedProduction(c)); assert(bad, 'miasto z nauką < 50');
+        s.hq = bad.id; cityEco.advQ = null; assertNear(getCityAdvancedShocks()[`Technologia/Półprzewodniki|${getStartCountry()}`], 0, 'bez zdolności', 1e-9);
+        assert(getChainShocks()[`Technologia/Półprzewodniki|${getStartCountry()}`] === 0, 'szok w grafie');
+        for (let i = 0; i < 10; i++) { s.hq = null; assignStockHq(s); assert(cityHasAdvancedProduction(getCityById(s.hq)), 'siedziba'); }
+    });
+});
+
+group('0.19.2b G4 Galerie i popyt na dobra Z', () => {
+    const fresh = () => { resetWorld([makeCompany('RT0'), makeCompany('RT1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const c of getAllCities()) c.retail = null; };
+    test('na starcie pokrycie 100% w otwartych miastach i mnożnik popytu 1; pokrycie 70% obniża popyt Z w mieście o ok. 12%', () => {
+        fresh(); for (const c of getOpenCities()) assertNear(getCityRetailCoverage(c), 1, c.id, 1e-9); assertNear(getRetailDemandFactor(), 1, 'kraj', 1e-12);
+        const c = cities.krk; c.broadband = 50; c.retail.area = getCityRetailNeed(c) * 0.7; assertNear(getCityRetailDemandCut(c), 0.12, '12%', 0.005);
+        assertNear(1 - getRetailDemandFactor(), getCityResidents(c) / society.population * getCityRetailDemandCut(c), 'udział miasta w kraju', 1e-9);
+        c.retail.area = getCityRetailNeed(c) * 0.85; assertEq(getCityRetailDemandCut(c), 0, 'powyżej 80% bez spadku');
+        const sp = getCityRetailSplit(c); assertNear(sp.malls + sp.chains + sp.ecom, 1, 'podział', 1e-12);
+    });
+    test('spadek pokrycia obniża D_g dobra Z w grafie (nie marżę po fakcie), masa grafu zachowana', () => {
+        const mk = r => [{ key: 'Żywność/Przetwórstwo spożywcze', country: 'PL', revenue: 100, prev: 100, products: {} }, { key: 'Usługi', country: 'PL', revenue: 100, prev: 100, products: {} }];
+        resetChainState(); stepChains(mk(), { q: 1 }); stepChains(mk(), { q: 2 }); const d0 = chainState.g.food?.D?.[0];
+        stepChains(mk(), { q: 3, retail: { PL: 0.9 } }); const d1 = chainState.g.food?.D?.[0];
+        assert(d0 > 0 && d1 < d0 * 0.97, `D_g ${d0} → ${d1}`); assert(checkChainMass() < 1e-3, 'masa ' + checkChainMass()); resetChainState();
+    });
+    test('przetarg miasta na galerię przy pokryciu < 80%: pieniądze z budżetu miasta do spółki budowlanej, pokrycie rośnie', () => {
+        fresh(); const b = stocks[0]; b.sector = ['Budowlany']; const c = cities.krk; getCityRetailCoverage(c); c.retail.area = getCityRetailNeed(c) * 0.7; c.budget = 2_000_000; const cash = b.cash, bud = c.budget, cov = getCityRetailCoverage(c);
+        assert(commissionCityMall(c)); assertNear(bud - c.budget, b.cash - cash, 'druga strona', 1e-6); assert(getCityRetailCoverage(c) > cov);
+    });
+});
+
+group('0.19.2b G5 REIT z najmu', () => {
+    test('najem szpitali z puli placówek MZ (limit 30%), biura z utrzymania oddziałów; czynsz wchodzi do wyniku REIT-u raz', () => {
+        resetWorld([makeCompany('RB1')]); const h = makeCompany('HRX'); h.assetType = 'REIT'; h.reit = { type: 'health', portfolioValue: 1e8, rentYield: 0.07, occupancy: 0.92 }; stocks.push(h);
+        const o = makeCompany('UOX'); o.assetType = 'REIT'; o.reit = { type: 'office', portfolioValue: 5e7, rentYield: 0.075, occupancy: 0.92 }; stocks.push(o);
+        const r = payHealthReitRent(1e9); assertNear(r[0].amount, 1e8 * 0.032 / 4, 'pełny najem', 1); assertNear(payHealthReitRent(1e6)[0].amount, 1e6 * 0.3, 'limit puli', 1);
+        const s = stocks[0]; s.hq = 'x'; s.fundamentals = { revenue: 1e6 }; s.branches = [{ c: 'y', pct: 0.05 }]; const pool = payOfficeReitRent(); assertNear(pool, Math.min(0.6 * getBranchUpkeep(s), 5e7 * 0.004 / 4), '60% utrzymania, najwyżej 0,4% portfela rocznie', 1e-6); assertNear(o.reit.cityRent, pool, 'do biur', 1e-6);
+    });
+});
+
+group('0.19.2b G6 Uczelnie, instytuty i szpitale w miastach', () => {
+    test('instytuty dostają miasto z uczelnią, bonus uczelni tylko w mieście z uczelnią (najwyżej 1 na miasto)', () => {
+        resetWorld([makeCompany('UN1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); initCityUniversities();
+        const inst = makeCompany('UnG'); inst.assetType = 'ResearchInstitute'; stocks.push(inst); assignInstituteCities(); assertEq(inst.hq, 'gda');
+        assert(getAllCities().every(c => typeof c.uni === 'boolean'), 'flaga 0/1');
+        cities.krk.uni = false; assertEq(getCityOfficeRaw(cities.krk, 'Badania').growth, 0, 'bez uczelni bez bonusu'); cities.krk.uni = true; assert(getCityOfficeRaw(cities.krk, 'Badania').growth > 0, 'z uczelnią');
+    });
+});
+
+group('0.19.2b G7 Prąd miast i łącza', () => {
+    const fresh = () => { resetWorld(Array.from({ length: 5 }, (_, i) => makeCompany('PW' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.power = null; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; } ensureStockOffices(); cityEco.indQ = null; society.energy = society.energy || {}; society.energy.demand = 30000; };
+    test('suma zużycia miast i prowincji (domy i spółki) = popyt kraju', () => {
+        fresh(); stocks[0].branches = [{ c: getOpenCities().find(c => c.id !== stocks[0].hq).id, pct: 0.04 }]; cityEco.indQ = null;
+        const tot = getOpenCities().reduce((t, c) => t + getCityPowerDemand(c).total, 0) + getCityPowerDemand(null).total; assertNear(tot, 30000, 'suma', 1e-6);
+        const d = getCityPowerDemand(city); assertNear(d.total, d.home + d.firms, 'razem', 1e-9);
+    });
+    test('lokalny blackout tylko w mieście bez elektrowni, z siecią mniejszą niż popyt i przy napiętej rezerwie', () => {
+        fresh(); const c = cities.ryb, orig = getEnergyReserve, rnd = Math.random; getEnergyReserve = () => 1.0; Math.random = () => 0;
+        try {
+            updateCityPower(); assert(!(c.blackoutUntil >= macro.quarter), 'sieć wystarcza');
+            c.gridCap = 1e-9; c.infraStart = 1e9; updateCityPower(); assert(c.blackoutUntil >= macro.quarter, 'blackout');
+            const d = cities.kon; d.gridCap = 1e-9; d.infraStart = 1e9; stocks[1].hq = 'kon'; stocks[1].power = { type: 'coal', capacity: 100 }; updateCityPower(); assert(!(d.blackoutUntil >= macro.quarter), 'z elektrownią bez blackoutu');
+            stocks[2].hq = 'ryb'; stocks[3].hq = 'waw'; assert(isStockLocalBlackout(stocks[2]) && !isStockLocalBlackout(stocks[3]), 'tylko spółki z miasta');
+        } finally { getEnergyReserve = orig; Math.random = rnd; }
+    });
+    test('łącza: miasto zamawia rozbudowę u spółki (druga strona), po odbiorze rośnie informacja w poziomie życia', () => {
+        fresh(); const t = stocks[0]; t.sector = ['Telekomunikacja']; const c = cities.ryb; c.broadband = 30; c.budget = 1e8; const cash = t.cash, bud = c.budget, q0 = macro.quarter;
+        updateCityBroadband(); assert(c.bbBuild, 'budowa'); assertNear(bud - c.budget, t.cash - cash, 'z budżetu miasta do spółki', 1e-6);
+        cityStateCache.key = null; const i0 = getCityLifeFactors(c).information; macro.quarter = c.bbBuild.doneQ; updateCityBroadband(); assertEq(c.broadband, 55); cityStateCache.key = null; assert(getCityLifeFactors(c).information > i0, 'informacja'); macro.quarter = q0;
+    });
+});
+
+group('0.19.2b G8 Karta spółki i karta miasta (makiety 51, 52)', () => {
+    const EMOJI = /\p{Extended_Pictographic}/u;
+    const fresh = () => { resetWorld(Array.from({ length: 6 }, (_, i) => makeCompany('UI' + i))); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents(); for (const s of stocks) { s.hq = null; s.branches = []; s.cash = 1e9; s.fundamentals = s.fundamentals || {}; s.fundamentals.revenue = 1e6; s.reputation = { player: 0 }; } initCityUniversities(); ensureStockOffices(); for (const c of getAllCities()) c.bld = null; updateCityCapacities(); cityStateCache.key = null; society.energy = society.energy || {}; society.energy.demand = 30000; cityEco.indQ = null; };
+    const box = html => { const el = document.createElement('div'); el.innerHTML = html; return el; };
+    test('51: licznik „N z L”, lista nowych bez siedziby i miast z oddziałem, przy limicie przyciski wyłączone z opisem, Kurort bez przycisku, słowo pojemności zgodne z liczbą', () => {
+        fresh(); const s = stocks[0]; s.exchange = 'GOLD'; const c1 = getOpenCities().find(c => c.id !== s.hq && cityAllowsEmitter(c, s)); openBranch(s, c1);
+        let el = box(renderCompanyHqBlock(s, true)); assert(/1 z 3/.test(el.querySelector('h4').textContent), 'licznik');
+        const names = [...el.querySelectorAll('.br.new li:not(.hdr) .cty-n b')].map(x => x.textContent); assert(!names.includes(getCityById(s.hq).name) && !names.includes(c1.name), 'bez siedziby i oddziału'); assertEq(new Set(names).size, names.length, 'raz');
+        for (const cell of el.querySelectorAll('.br.new .cap')) { const [u, p] = cell.querySelector('.n').textContent.split(' z ').map(v => Number(v.replace(/\s/g, '').replace(',', '.'))); assertEq(cell.querySelector('span span').textContent.replace(/\s+/g, ' ').trim(), cityCapacityWord(u, p).trim(), 'słowo'); }
+        s.exchange = 'BRONZE'; el = box(renderCompanyHqBlock(s, true)); assert(/1 z 1/.test(el.textContent), '1 z 1'); const bt = [...el.querySelectorAll('.br.new button')]; assert(bt.length && bt.every(b => b.disabled && b.getAttribute('aria-describedby') === `lim-${s.symbol}`), 'wyłączone');
+        const orig = getStockEmissionFactor; getStockEmissionFactor = x => x === s ? 0.9 : 0.1; s.exchange = 'GOLD';
+        try { el = box(renderCompanyHqBlock(s, true)); const zak = [...el.querySelectorAll('.br.new li')].find(li => /Zakopane/.test(li.textContent)); assert(zak && !zak.querySelector('button') && /zakaz/.test(zak.textContent), 'Kurort'); } finally { getStockEmissionFactor = orig; }
+        assert(!EMOJI.test(el.textContent), 'emoji');
+    });
+    test('51: bez relacji z prezesem i umiejętności przychody i utrzymanie ukryte (kłódka), w Zarządzaniu liczby i inwestycje przy każdym oddziale', () => {
+        fresh(); const s = stocks[0]; s.exchange = 'GOLD'; openBranch(s, getOpenCities().find(c => c.id !== s.hq && cityAllowsEmitter(c, s)));
+        let el = box(renderCompanyHqBlock(s)); const row = el.querySelector('.br li:not(.hdr)'); assert(row.querySelectorAll('.sr-only').length === 2 && !/PLN/.test(row.textContent), 'ukryte'); assert(!el.querySelector('.inv') && !el.querySelector('.br.new'), 'Przegląd bez inwestycji i nowych');
+        el = box(renderCompanyHqBlock(s, true)); assert(/PLN/.test(el.querySelector('.br li:not(.hdr)').textContent), 'liczby'); assertEq(el.querySelectorAll('.br:not(.new) > li:not(.hdr) .inv').length, s.branches.length, 'inwestycje');
+        s.reputation.player = REPUTATION_LEVELS.POSITIVE; el = box(renderCompanyHqBlock(s)); assert(/PLN/.test(el.querySelector('.br li:not(.hdr)').textContent), 'przy dobrych relacjach');
+    });
+    test('52: suma wierszy zajęcia = zajęte, podział sprzedaży 100%, „▼” tylko poniżej 80%, zaawansowana produkcja dokładnie przy nauce ≥ 50, prąd razem = domy + spółki, bez emoji', () => {
+        fresh(); society.science = { index: 55 }; society.health = { index: 60 };
+        for (const c of [city, cities.ryb]) {
+            const el = box(renderCityEconomy(c)), cap = getCityCapacity(c), pts = [...el.querySelectorAll('.cq-cap dd')].reduce((t, d) => t + Number(d.textContent.replace(/\s/g, '').replace(',', '.')), 0);
+            assertNear(pts, cap.used, 'zajęcie ' + c.id, 0.5); const mix = [...el.querySelectorAll('.sl .n')].map(x => Number(x.textContent.replace('%', ''))); assertEq(mix.reduce((a, b) => a + b, 0), 100, 'podział');
+            assertEq(/▼/.test(el.querySelector('.cq-eco article:nth-child(4)').textContent), getCityRetailCoverage(c) < 0.8 && getCityRetailDemandCut(c) > 0, '▼'); assertEq(/dostępna/.test(el.textContent) && !/niedostępna/.test(el.textContent), cityHasAdvancedProduction(c), 'nauka');
+            assert(!EMOJI.test(el.textContent), 'emoji');
+        }
+        const c = cities.ryb; c.retail.area = getCityRetailNeed(c) * 0.7; assert(/▼/.test(box(renderCityEconomy(c)).textContent), '▼ przy braku');
+        const el = document.createElement('div'); cityUi.sub = 'economy'; renderCityCard(el, c); assert(el.querySelector('.cq-sub [aria-selected="true"]').textContent === 'Gospodarka' && el.querySelector('.cq-eco'), 'podzakładka'); cityUi.sub = 'overview';
+        renderCityCard(el, cities.wro); assert(!el.querySelector('.cq-sub'), 'zamknięte bez Gospodarki');
+    });
+});
+
+group('0.19.2b G8 Zapis v31', () => {
+    test('wersja 31; zapis niesie siedziby, oddziały i stan gospodarki miast', () => {
+        resetWorld([makeCompany('SV1'), makeCompany('SV2')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
+        for (const s of stocks) { s.hq = null; s.branches = []; } ensureStockOffices(); stocks[0].branches = [{ c: 'krk', q: 1, pct: 0.045 }]; cities.krk.broadband = 61; cities.krk.retail = { area: 0.05 };
+        assertEq(SAVE_FORMAT_VERSION, 31); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 31);
+        const s0 = snap.stocks.find(x => x.symbol === stocks[0].symbol); assert(s0.hq && s0.branches[0].c === 'krk', 'siedziba i oddział'); assertEq(snap.cities.krk.broadband, 61); assertEq(snap.cities.krk.retail.area, 0.05);
+    });
+});
+
+group('0.19.2b W2 Skutki polityk działają albo są ukryte', () => {
+    test('druga polityka działa jak pierwsza (Infrastruktura); Spółki miejskie w Gdańsku zasilają tylko „EkoGdańsk” z budżetu miasta; miasto bez spółek miejskich nie pokazuje skutku', () => {
+        resetWorld([makeCompany('WA1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
+        const c = cities.ryb; setCityPolicies(c, ['housing', 'infrastructure']); const i0 = c.infrastructureLevel; runMayorPolicy(c); assertNear(c.infrastructureLevel - i0, 0.05, 'infrastruktura jako druga', 1e-9);
+        municipalCompanies = [{ name: "Sortownia Odpadów 'EkoGdańsk'", budget: 0 }, { name: 'Wodociągi Miejskie', budget: 0 }]; const g = cities.gda; g.budget = 1e6; setCityPolicies(g, ['housing', 'municipal']); runMayorPolicy(g);
+        assertEq(municipalCompanies[0].budget, 10000); assertEq(municipalCompanies[1].budget, 0, 'Stolicy bez zmian'); assertEq(g.budget, 1e6 - 10000, 'z budżetu Gdańska');
+        setCityPolicies(c, ['municipal', 'housing']); const el = document.createElement('div'); renderCityCard(el, c); assert(/—/.test(el.querySelector('.po li').textContent), 'bez skutku');
+        assert(!/turystyka \+/.test(CITY_POLICY_META.tourism.effect), 'turystyka ukryta');
+    });
+});
+
+group('0.19.2b Poprawki makiety 51 (lista z ba5e15b)', () => {
+    test('51 (4): biurowiec w oddziale pokazuje się jako „Dodatkowe biuro”, w siedzibie z własną nazwą; 51 (2): oddziały ponad limit po przejęciu z powodem', () => {
+        resetWorld([makeCompany('PB1')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
+        const s = stocks[0]; s.hq = 'waw'; s.branches = [{ c: 'krk', q: 0, pct: 0.045 }, { c: 'gda', q: 0, pct: 0.045 }]; s.exchange = 'BRONZE'; s.branchOverMa = true; s.cash = 1e9; s.fundamentals = { revenue: 1e6 };
+        s.operatingInvestments = [{ id: 'office_building', name: 'Biurowiec', city: 'krk', quarters: 0 }];
+        assertEq(getStockCityInvestments(s, 'krk')[0][1], 'Dodatkowe biuro'); s.operatingInvestments[0].city = 'waw'; assertEq(getStockCityInvestments(s, 'waw')[0][1], 'Biurowiec');
+        const el = document.createElement('div'); el.innerHTML = renderCompanyHqBlock(s, true); assert(/2 z 1/.test(el.textContent) && /po przejęciu/.test(el.textContent), 'ponad limit');
+        assert([...el.querySelectorAll('.br.new button')].every(b => b.disabled), 'Otwórz wyłączone');
     });
 });
