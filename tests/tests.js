@@ -19983,7 +19983,7 @@ group('0.19.2c D9 Interfejs (makiety 54–57) i zapis v32', () => {
         const p = createCityProject(city, 'arena'); playerPortfolio[b.symbol] = { shares: b.totalShares * 0.6, avgPrice: 1 };
         p.participants.push({ symbol: b.symbol, name: b.name, amount: 1e5, player: true, fee: 0.05 });
         const el = box(renderCityProjectsTab(city));
-        assert(/W budowie w mieście\s*1 z 3/.test(el.querySelector('.lim').textContent) && /W kraju/.test(el.textContent), 'pasek limitów');
+        assert(/W budowie w mieście\s*1 z 1/.test(el.querySelector('.lim').textContent) && /W kraju/.test(el.textContent), 'pasek limitów');
         const rows = Object.fromEntries([...el.querySelectorAll('.cat > li[data-type]')].map(li => [li.dataset.type, li]));
         for (const li of Object.values(rows)) { const [n, l] = li.querySelector('.n').textContent.split(' z ').map(Number); assert(n <= l, 'N ≤ L'); assert(li.querySelector('.cond').textContent.trim().length > 0, 'stan słowem'); }
         assert(/z 2$/.test(rows.airport.querySelector('.n').textContent) && /z 4$/.test(rows.station.querySelector('.n').textContent) && /z 10$/.test(rows.skyscraper.querySelector('.n').textContent), 'Stolica');
@@ -20049,5 +20049,20 @@ group('0.19.2c D6 Przegrana kandydatura (decyzja dyrygenta)', () => {
             for (let i = 0; i < 2000; i++) { bigEvent = null; const ev = startBigEventBid('football'); if (!resolveBigEventPick(ev)) { lost++; assert(bigEventHistory[0].lost && bigEventHistory[0].won === false, 'historia'); } }
         } finally { getBigEventScore = real; }
         assertNear(lost / 2000, 0.25, 'rozkład', 0.04);
+    });
+});
+
+group('0.19.2c Kolejka projektów w mieście i czynsz biur (decyzje użytkownika 2026-11-30)', () => {
+    test('miasto ma najwyżej 1 projekt w budowie; kolejny dopiero po odbiorze; obiekt wielkiej imprezy z pierwszeństwem', () => {
+        world192c(6); city.budget = 1e9; city.lastYear = { citizen: 1e8, corp: 0, grant: 0 };
+        assert(createCityProject(city, 'arena'), 'pierwszy'); assertEq(createCityProject(city, 'opera'), null, 'drugi czeka');
+        assert(createCityProject(city, 'opera', { priority: true }), 'impreza z pierwszeństwem');
+        for (const p of [...specialProjects.active].filter(p => p.cityId === city.id)) completeProject(p);
+        assert(createCityProject(city, 'expo'), 'po odbiorze');
+    });
+    test('czynsz REIT-ów biurowych płacą spółki z oddziałami (suma pobrana = suma czynszu)', () => {
+        const [a, b] = world192c(2); a.hq = city.id; a.branches = [{ c: 'krk', q: 0, pct: 0.045 }]; a.fundamentals = { revenue: 1e8 }; a.cash = 1e9;
+        const r = makeCompany('UOR', { cash: 1e6 }); r.assetType = 'REIT'; r.reit = { type: 'office', portfolioValue: 1e9, cityRent: 0 }; stocks.push(r);
+        const c0 = a.cash, paid = payOfficeReitRent(); assert(paid > 0, 'czynsz'); assertNear(c0 - a.cash, paid, 'z kasy spółki', 1e-6); assertNear(r.reit.cityRent, paid, 'do REIT-u', 1e-6);
     });
 });

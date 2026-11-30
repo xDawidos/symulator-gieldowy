@@ -544,8 +544,13 @@ function payOfficeReitRent() {
     const list = stocks.filter(s => s.assetType === 'REIT' && !s.isBankrupt && ['office', 'mixed'].includes(s.reit?.type));
     const tot = list.reduce((t, s) => t + s.reit.portfolioValue, 0), pool = Math.min(tot * CITY_REIT_RULES.officeYieldMax / 4, stocks.reduce((t, s) => t + (s.branches?.length ? getBranchUpkeep(s) : 0), 0) * CITY_REIT_RULES.officeShare); // najwyżej 0,4% portfela rocznie
     if (!(pool > 0) || !(tot > 0)) return 0;
-    for (const s of list) s.reit.cityRent = (Number(s.reit.cityRent) || 0) + pool * s.reit.portfolioValue / tot;
-    return pool;
+    // 0.19.2c (decyzja użytkownika): czynsz płacą spółki z oddziałami, proporcjonalnie do utrzymania swoich oddziałów (z kasy, jako koszt)
+    const payers = stocks.filter(s => s.branches?.length && !s.isBankrupt), up = payers.map(getBranchUpkeep), upTot = up.reduce((a, b) => a + b, 0);
+    let paid = 0;
+    payers.forEach((s, i) => { const a = Math.min(pool * up[i] / Math.max(1e-9, upTot), Math.max(0, Number(s.cash) || 0)); if (!(a > 0)) return; adjustCompanyCash(s, -a); adjustBalanceSheet(s, { assets: -a, retainedEarnings: -a }); paid += a; });
+    if (!(paid > 0)) return 0;
+    for (const s of list) { const a = paid * s.reit.portfolioValue / tot; s.reit.cityRent = (Number(s.reit.cityRent) || 0) + a; recordPayment('external:najemcy-biur', s, a, 'Najem biur oddziałów'); }
+    return paid;
 }
 /** Obłożenie docelowe z miast: mieszkania z polityką „Budownictwo mieszkaniowe” (udział mieszkańców), galerie z pokryciem handlu (nadmiar powierzchni obniża obłożenie). */
 function getCityReitOccupancyAdj(type) {

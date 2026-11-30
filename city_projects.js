@@ -59,7 +59,8 @@ const CITY_PROJECTS = {
                    cond: c => cityHasRiver(c), why: 'rzeka' }
 };
 const CITY_PROJECT_TIER_COST = [0, 1, 0.7, 0.4];
-const CITY_PROJECT_RULES = { buildCap: [0, 3, 2, 1], countryCap: 8, chance: 0.45, perQuarter: 1 }; // strojenie po serii końcowej (0,35: suma bonusów wzrostu 0,81 bazy) // chance: szansa na nowy projekt w kraju na kwartał (kalibracja D0)
+const CITY_PROJECT_RULES = { buildCap: [0, 1, 1, 1], countryCap: 8, // decyzja użytkownika (2026-11-30): w mieście kolejny projekt dopiero po odbiorze poprzedniego (obiekty wielkiej imprezy z pierwszeństwem)
+    chance: 0.45, perQuarter: 1 }; // strojenie po serii końcowej (0,35: suma bonusów wzrostu 0,81 bazy) // chance: szansa na nowy projekt w kraju na kwartał (kalibracja D0)
 
 function getCityProjectDef(t) { return CITY_PROJECTS[t] || null; }
 function getCityProjectName(c, t) { const d = CITY_PROJECTS[t]; return d?.nameOf ? d.nameOf(c) : d?.name || t; }
