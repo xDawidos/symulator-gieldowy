@@ -6199,7 +6199,7 @@ group('0.17.2 E10: Akademia i zapis', () => {
         }
     });
     test('zapis: wersja 23, stara wersja dalej obsługiwana, stary zapis dostaje energię w pierwszym kwartale', () => {
-        assertEq(SAVE_FORMAT_VERSION, 31, 'wersja');
+        assertEq(SAVE_FORMAT_VERSION, 32, 'wersja');
         assert(SUPPORTED_SAVE_VERSIONS.includes(22), 'stare zapisy');
         resetWorld([makeCompany('AAA')]);
         delete society.energy;
@@ -14536,7 +14536,7 @@ group('0.16.7 Pełne spółki zagraniczne', () => {
         for (const row of Object.values(snap.issuers)) delete row.c; // zapis v17
         resetForeignIssuers(); applyCountriesSnapshot(snap); const c = foreignIssuers.YA1; assert(c.balanceSheet && c.cash > 0 && !c.fundamentals, 'v17: model z ceny, fundamenty przy pierwszym raporcie');
         quarter(); assert(foreignIssuers.YA1.fundamentals, 'po kwartale są fundamenty'); assertEq(checkWorldInvariants().join(' ; '), '', 'niezmienniki po migracji');
-        assertEq(SAVE_FORMAT_VERSION, 31, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
+        assertEq(SAVE_FORMAT_VERSION, 32, 'wersja zapisu'); assert(SUPPORTED_SAVE_VERSIONS.includes(17), 'v17 nadal wczytywany');
     }));
 
     test('F2: prezes po 65. roku odchodzi (nowa osoba, cecha kraju z definicji)', () => withYY(() => {
@@ -15034,7 +15034,7 @@ group('0.16.9 W1 Gotówka w wielu walutach', () => {
         assert(basis > 0 && snap.basis.CHF === basis, 'basis w zapisie');
         applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, basis, 'odtworzony kurs nabycia', 1e-12);
         delete snap.basis; fxRates.CHF = fxRates.CHF; applyCurrencySnapshot(snap); assertNear(playerFxBasis.CHF, fxRates.CHF, 'v19: kurs nabycia = bieżący', 1e-12);
-        assertEq(SAVE_FORMAT_VERSION, 31); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
+        assertEq(SAVE_FORMAT_VERSION, 32); assert(SUPPORTED_SAVE_VERSIONS.includes(19) && SUPPORTED_SAVE_VERSIONS.includes(20) && SUPPORTED_SAVE_VERSIONS.includes(21), 'v19, v20 i v21 obsługiwane');
         assertEq(checkCurrencyInvariants().length, 0);
         initFxState();
     });
@@ -19278,7 +19278,7 @@ group('0.19.2a C1 Miasta i szczeble', () => {
     });
     test('zapis v30: miasta wracają po wczytaniu, Stolica dalej w city', () => {
         fresh(); cities.krk.budget = 123_456; cities.wro.open = true; const snap = JSON.parse(JSON.stringify(buildSaveSnapshot({ compact: 0 })));
-        assertEq(snap.version, 31); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
+        assertEq(snap.version, 32); assert(snap.cities && !snap.cities.waw, 'bez kopii Stolicy');
         cities = {}; const report = applySaveSnapshot(snap); assert(report.ok, (report.errors || []).join());
         assertEq(cities.krk.budget, 123_456); assert(cities.wro.open && getCityById('waw') === city && city.name === 'Warszawa');
     });
@@ -19737,7 +19737,7 @@ group('0.19.2b G8 Zapis v31', () => {
     test('wersja 31; zapis niesie siedziby, oddziały i stan gospodarki miast', () => {
         resetWorld([makeCompany('SV1'), makeCompany('SV2')]); startNewCareer({ name: 'T', corporation: 'K', fundName: 'F' }); city.id = null; cities = {}; cityLinks = []; initCityModel(); society.population = 38e6; updateCityResidents();
         for (const s of stocks) { s.hq = null; s.branches = []; } ensureStockOffices(); stocks[0].branches = [{ c: 'krk', q: 1, pct: 0.045 }]; cities.krk.broadband = 61; cities.krk.retail = { area: 0.05 };
-        assertEq(SAVE_FORMAT_VERSION, 31); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 31);
+        assertEq(SAVE_FORMAT_VERSION, 32); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 32);
         const s0 = snap.stocks.find(x => x.symbol === stocks[0].symbol); assert(s0.hq && s0.branches[0].c === 'krk', 'siedziba i oddział'); assertEq(snap.cities.krk.broadband, 61); assertEq(snap.cities.krk.retail.area, 0.05);
     });
 });
@@ -19973,5 +19973,60 @@ group('0.19.2c D8 Grupy Naukowe', () => {
         try { for (let i = 0; i < 12; i++) { macro.quarter++; processSciGroupsQuarterly(); } } finally { SCI_GROUP_RULES.floatChance.market = old; }
         assert(g.sciGroup.offerQ != null && g.sciGroup.floatQ != null && g.sciGroup.floatQ - g.sciGroup.q >= 8, 'oferta po 8 kw.');
         assert(g.stateOwnershipPct >= 0.51 && !g.isTradeLocked, 'państwo ≥ 51%');
+    });
+});
+
+group('0.19.2c D9 Interfejs (makiety 54–57) i zapis v32', () => {
+    const EMO = /\p{Extended_Pictographic}/u, box = html => { const el = document.createElement('div'); el.innerHTML = html; return el; };
+    test('54: podzakładka Projekty — pasek limitów, „N z L” ≤ L (Stolica: lotnisko z 2, dworce z 4, wieżowce z 10), stan słowem, finansowanie 100%, bonus tylko siedziba/oddział, spółka gracza spoza miasta z opłatą', () => {
+        const [a, b] = world192c(6); a.sector = ['Media']; a.hq = city.id; b.sector = ['Media']; b.hq = 'krk'; city.budget = 1e8; city.lastYear = { citizen: 1e8, corp: 0, grant: 0 };
+        const p = createCityProject(city, 'arena'); playerPortfolio[b.symbol] = { shares: b.totalShares * 0.6, avgPrice: 1 };
+        p.participants.push({ symbol: b.symbol, name: b.name, amount: 1e5, player: true, fee: 0.05 });
+        const el = box(renderCityProjectsTab(city));
+        assert(/W budowie w mieście\s*1 z 3/.test(el.querySelector('.lim').textContent) && /W kraju/.test(el.textContent), 'pasek limitów');
+        const rows = Object.fromEntries([...el.querySelectorAll('.cat > li[data-type]')].map(li => [li.dataset.type, li]));
+        for (const li of Object.values(rows)) { const [n, l] = li.querySelector('.n').textContent.split(' z ').map(Number); assert(n <= l, 'N ≤ L'); assert(li.querySelector('.cond').textContent.trim().length > 0, 'stan słowem'); }
+        assert(/z 2$/.test(rows.airport.querySelector('.n').textContent) && /z 4$/.test(rows.station.querySelector('.n').textContent) && /z 10$/.test(rows.skyscraper.querySelector('.n').textContent), 'Stolica');
+        assert(!rows.spaceport, 'port kosmiczny bez wiersza'); assertEq(rows.arena.querySelector('.cond').textContent, 'w budowie');
+        const fin = el.querySelector('.pj .fin'); assertNear([...fin.querySelectorAll('i')].reduce((t, i) => t + parseFloat(i.style.width), 0), 100, 'finansowanie 100%', 0.01); assert(/Finansowanie:/.test(fin.getAttribute('aria-label')), 'opis');
+        const bon = [...el.querySelectorAll('.pj .bon li')].map(li => li.textContent); assert(bon.length && bon.every(t => /siedziba 100%|oddział 50%/.test(t)) && bon.some(t => t.includes(a.name)) && !bon.some(t => t.includes(b.name)), 'bonus z miasta');
+        assert(/opłata 5% rocznie przez 20 kw\./.test(el.querySelector('.pj .mine').parentElement.textContent), 'opłata dla spółki gracza spoza miasta');
+        assert(!EMO.test(el.textContent), 'emoji');
+        const card = document.createElement('div'); cityUi.sub = 'projects'; renderCityCard(card, city); assert(card.querySelector('.cq-sub [aria-selected="true"]').textContent === 'Projekty' && card.querySelector('.cat'), 'podzakładka'); cityUi.sub = 'overview';
+        cityObjects.push({ id: 'o1', c: city.id, t: 'stadium', lvl: 1, state: 'done', q: 0, doneQ: 0, pid: 'o1' }); assert(/Stadion/.test(getCityLayerText(city, 'obj')) && CITY_LAYERS.obj, 'warstwa Obiekty');
+    });
+    test('55: zakładka Imprezy — jedna faza z aria-current, wcześniejsze „on”; wymagane obiekty z miastem i stanem słowem, ryzyko wysokie z ikoną; imprezy miejskie jako wiersze', () => {
+        world192c(6); const ev = startBigEventBid('summer'); ev.rivals.forEach(r => { r.score = 0; }); macro.quarter = ev.pickQ; resolveBigEventPick(ev); macro.quarter = ev.eventQ - 1;
+        hostCityFest(cities.gda, 'regatta');
+        const el = document.createElement('div'); renderCityEventsTab(el);
+        assertEq(el.querySelectorAll('.ph [aria-current="step"]').length, 1, 'jedna faza'); const cur = [...el.querySelectorAll('.ph li')].findIndex(li => li.getAttribute('aria-current')); assert([...el.querySelectorAll('.ph li')].slice(0, cur).every(li => li.classList.contains('on')), 'wcześniejsze on');
+        const req = [...el.querySelectorAll('.req li')]; assert(req.length === getBigEventReq(ev).length && req.every(li => /jest|do budowy/.test(li.textContent) && li.querySelector('.muted').textContent.length), 'obiekty');
+        assert(req.filter(li => /ryzyko: wysokie/.test(li.textContent)).every(li => li.querySelector('.risk svg')), 'ikona przy wysokim'); assert(el.querySelector('.pill.warn'), 'znacznik zagrożenia');
+        assert(el.querySelectorAll('.sm li').length === 1 && /Regaty/.test(el.querySelector('.sm').textContent), 'imprezy miejskie'); assert(!EMO.test(el.textContent), 'emoji');
+        bigEvent = null; macro.bigEventNextQ = macro.quarter + 24; const e2 = document.createElement('div'); renderCityEventsTab(e2); assert(/Następna wielka impreza/.test(e2.textContent), 'następna');
+    });
+    test('56: uczelnie w MN „N z 19”, Grupa: instytucje „N z 4”, przychód = suma + synergia, Skarb Państwa ≥ 51%; sponsoring z konta prywatnego', () => {
+        world192c(6); for (const id of ['waw', 'krk', 'gda']) getCityById(id).uni = true; ensureUniversities(); getMinistry('science').level = 2;
+        const el = box(renderUniversitiesSection()); assert(el.textContent.includes(`${universities.length} z ${getAllCities().length} miast`) && el.querySelectorAll('.two > div:first-child > ul.obj > li').length === universities.length, 'N z 19');
+        assert(/konto prywatne/.test(el.textContent) && /Sponsoruj/.test(el.textContent), 'sponsoring'); assert(el.querySelector('.map'), 'mapa z warstwą uczelni');
+        const g = createSciGroup(universities.slice(0, 3)), gb = box(renderSciGroupBlock(g));
+        assert(/3 z 4 instytucji/.test(gb.textContent) && /Skarb Państwa 100%/.test(gb.textContent) && /nienotowana/.test(gb.textContent), 'karta Grupy');
+        assertNear(getSciGroupIncome(g), getInstituteQuarterlyIncome() * 3 * 1.1, 'przychód', 1); assert(!EMO.test(gb.textContent + el.textContent), 'emoji');
+    });
+    test('57: szpitale w Gospodarce — suma łóżek wierszy = „Łóżka”, pokrycie = łóżka / potrzeba ± 1 pp, limity „N z L” albo „—”', () => {
+        world192c(6); processHospitalsQuarterly();
+        for (const c of [city, cities.krk, cities.zak]) {
+            const el = box(renderCityHospitalsCard(c)), rows = [...el.querySelectorAll('.hs li .n')].map(x => Number(x.textContent.replace(/\D/g, '')));
+            const beds = Number(el.querySelector('.kv dd').textContent.replace(/\D/g, '')), need = Number(el.querySelectorAll('.kv dd')[1].textContent.replace(/\D/g, ''));
+            assertEq(rows.reduce((a, x) => a + x, 0), beds, 'łóżka ' + c.id); assertNear(Number(el.querySelector('.big .n').textContent.replace('%', '')), beds / need * 100, 'pokrycie ' + c.id, 1.01);
+            assert(/—/.test(el.querySelector('.lims').textContent) === (c.tier === 3 || !c.uni), 'limity');
+            assert(!EMO.test(el.textContent), 'emoji');
+        }
+        const eco = box(renderCityEconomy(city)); assert(eco.querySelector('.cq-hs') && !/szpital kliniczny/.test(eco.querySelector('.cq-eco article:nth-child(3)').textContent), 'karta Szpitale w Gospodarce');
+    });
+    test('zapis v32: obiekty miast, imprezy, uczelnie i Grupa w zapisie', () => {
+        world192c(6); for (const id of ['waw', 'krk']) getCityById(id).uni = true; ensureUniversities(); createSciGroup(universities.slice(0, 2)); startBigEventBid('football'); processHospitalsQuarterly();
+        assertEq(SAVE_FORMAT_VERSION, 32); const snap = JSON.parse(JSON.stringify(buildSaveSnapshot())); assertEq(snap.version, 32);
+        assert(snap.cityObjects.length > 0 && snap.bigEvent && snap.universities.length === 2 && snap.stocks.some(s => s.sciGroup), 'pola v32');
     });
 });

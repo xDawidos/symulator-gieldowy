@@ -4699,7 +4699,7 @@ function renderCompanyCardOverview(stock) {
                     <p class="text-xs text-muted mt-0">wiek ${stock.ceo.age ?? '—'}, staż ${Math.floor((stock.ceo.tenure || 0) / 4)} lat</p>
                     <div class="ceo-traits-container">${traits}</div>` : ''}
                 ${typeof renderEsgShortcut === 'function' ? renderEsgShortcut(stock) : ''}
-                ${!foreign && typeof renderCompanyHqBlock === 'function' ? (stock.hq && typeof unlockAcademyEntry === 'function' && unlockAcademyEntry('siedziby'), renderCompanyHqBlock(stock)) : ''}
+                ${!foreign && typeof renderCompanyHqBlock === 'function' ? (stock.hq && typeof unlockAcademyEntry === 'function' && unlockAcademyEntry('siedziby'), renderCompanyHqBlock(stock)) : ''}${stock.sciGroup && typeof renderSciGroupBlock === 'function' ? renderSciGroupBlock(stock) : ''}
                 ${stock.deputies?.length ? `<h4>Wiceprezesi</h4><ul class="ceo-deputies">${stock.deputies.map(deputy => `<li>${escapeHtml(deputy.name)} <button class="ceo-link" onclick="openTiedProfile('${escapeHtml(getCeoRelationKey(deputy.id))}')">${uiIcon('grupa', 12)} Profil w Tied</button></li>`).join('')}</ul>` : ''}
                 ${typeof renderCompanyEnergyKpi === 'function' ? renderCompanyEnergyKpi(stock) : ''}
                 ${!foreign ? renderEcoImpactSection(stock) : ''}
@@ -5365,7 +5365,7 @@ function openCityInvestmentModal() {
     if (!modal) return;
     
     modal.style.display = 'block';
-    if (typeof unlockAcademyEntry === 'function') { unlockAcademyEntry('miasta'); unlockAcademyEntry('tagiMiast'); unlockAcademyEntry('gospodarkaMiasta'); } // 0.19.2a C8, 0.19.2b
+    if (typeof unlockAcademyEntry === 'function') { unlockAcademyEntry('miasta'); unlockAcademyEntry('tagiMiast'); unlockAcademyEntry('gospodarkaMiasta'); unlockAcademyEntry('projektyMiejskie'); } // 0.19.2a C8, 0.19.2b, 0.19.2c
     updateCityModalContent(); // po pokazaniu — funkcja aktualizuje tylko widoczne okno
 }
 
@@ -6726,7 +6726,7 @@ function switchCityTab(tabName) {
         btn.classList.remove('active');
     });
     document.getElementById(`tab-btn-city-${tabName}`).classList.add('active');
-    if (typeof renderCitiesWindow === 'function' && ['main', 'card', 'election'].includes(tabName)) { const el = document.getElementById(`city-content-${tabName}`); if (el) el.dataset.sig = ''; renderCitiesWindow(); }
+    if (typeof renderCitiesWindow === 'function' && ['main', 'card', 'election', 'events'].includes(tabName)) { const el = document.getElementById(`city-content-${tabName}`); if (el) el.dataset.sig = ''; renderCitiesWindow(); }
     if (tabName === 'airport' && typeof renderAirportWindow === 'function') renderAirportWindow(); // 0.16.2 G7: bilety do rynków zagranicznych
 }
 

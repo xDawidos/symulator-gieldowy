@@ -4,7 +4,8 @@
 // =================================================================================
 
 let cityUi = { layer: 'tags', sel: null };
-const CITY_LAYERS = { tags: ['Specjalizacje', 'etykieta'], res: ['Ludność', 'klienci'], pol: ['Zanieczyszczenie', 'emisje'], life: ['Poziom życia', 'poziom-zycia'], party: ['Burmistrzowie', 'glosowanie'], mig: ['Migracja', 'osoba'] };
+const CITY_LAYERS = { tags: ['Specjalizacje', 'etykieta'], res: ['Ludność', 'klienci'], pol: ['Zanieczyszczenie', 'emisje'], life: ['Poziom życia', 'poziom-zycia'], party: ['Burmistrzowie', 'glosowanie'], mig: ['Migracja', 'osoba'], obj: ['Obiekty', 'budownictwo'] }; // 0.19.2c (54): warstwa „Obiekty”
+const CITY_EXTRA_LAYERS = { uni: ['Uczelnie', 'akademia'] }; // 0.19.2c (56): warstwa mapy w Ministerstwie Nauki
 const CITY_PARTY_COLORS = { market: '--blue-400', tech: '--teal-400', state: '--violet-400', people: '--green-400', social: '--rose-400', libert: '--yellow-400', green: '--orange-400', commie: '--red-400', anarch: '--ink-400' }; // bursztyn zostaje dla gracza (R4)
 const CITY_EVENT_UI_ICONS = { grid: 'blackout', discovery: 'kopalnia', fair: 'firma', flood: 'alert', investment: 'magnes', epidemic: 'kryzys-pandemia', strike: 'piesc', festival: 'gwiazdka' };
 const cityWordPollution = v => v < 30 ? 'niskie' : v < 50 ? 'umiarkowane' : v < 65 ? 'wysokie' : 'bardzo wysokie';
@@ -42,6 +43,8 @@ function getCityLayerText(c, layer) {
     if (layer === 'pol') { const v = Math.round(getCityPollution(c)); return `${v} · ${cityWordPollution(v)}`; }
     if (layer === 'life') { const v = Math.round(getCityLife(c)); return `${v} · ${cityWordIndex(v)}`; }
     if (layer === 'party') return cityPartyName(c.mayor?.party);
+    if (layer === 'obj' && typeof getCityObjectsLayerText === 'function') return getCityObjectsLayerText(c); // 0.19.2c
+    if (layer === 'uni' && typeof getCityUniLayerText === 'function') return getCityUniLayerText(c);
     return '';
 }
 
@@ -60,7 +63,7 @@ function renderCityMapSvg(layer = cityUi.layer, sel = cityUi.sel) {
         const sh = c.open && layer === 'pol' ? [20, 45, 70, 100][Math.min(3, Math.floor(Math.max(0, getCityPollution(c) - 15) / 17))] : c.open && layer === 'life' ? [20, 45, 70, 100][Math.min(3, Math.max(0, Math.floor((getCityLife(c) - 25) / 15)))] : 0;
         const A = { r: [r + 6, 4, 'start'], l: [-r - 6, 4, 'end'], t: [0, -r - 22, 'middle'], b: [0, r + 15, 'middle'] }[d.lab], fs = FS[c.tier], isNew = c.open && c.openedQ > 0 && macro.quarter - c.openedQ < 4;
         const second = c.open && layer === 'tags' ? `<g class="ti" transform="translate(${A[2] === 'start' ? A[0] : A[2] === 'end' ? A[0] - c.tags.length * 17 : -c.tags.length * 8.5},${A[1] + 5})">${c.tags.map((t, i) => citySvgIcon(CITY_TAGS[t][1], i * 17, 0, 14)).join('')}</g>` : layer === 'mig' && c.open ? '' : val ? `<text class="v" x="${A[0]}" y="${A[1] + 14}" text-anchor="${A[2]}">${escapeHtml(val)}</text>` : '';
-        const label = `${c.name}, ${CITY_TIER_NAMES[c.tier]}${c.open ? (layer === 'tags' ? ', ' + c.tags.map(t => CITY_TAGS[t][0]).join(', ') : val ? ', ' + CITY_LAYERS[layer][0].toLowerCase() + ': ' + val : '') : ', zamknięte' + (why ? ', ' + why : '')}`;
+        const label = `${c.name}, ${CITY_TIER_NAMES[c.tier]}${c.open ? (layer === 'tags' ? ', ' + c.tags.map(t => CITY_TAGS[t][0]).join(', ') : val ? ', ' + (CITY_LAYERS[layer] || CITY_EXTRA_LAYERS[layer])[0].toLowerCase() + ': ' + val : '') : ', zamknięte' + (why ? ', ' + why : '')}`;
         const fill = pc ? ` style="fill:var(${pc})"` : sh ? ` style="fill:color-mix(in srgb, var(--color-text-info) ${sh}%, var(--ink-750))"` : '';
         return `<g class="cty t${c.tier}${c.open ? '' : ' off'}${c.id === sel ? ' sel' : ''}" data-city="${c.id}" tabindex="0" role="button" aria-pressed="${c.id === sel}" aria-label="${escapeHtml(label)}" transform="translate(${d.x},${d.y})">${c.id === sel ? `<circle class="ring" r="${r + 5}"/>` : ''}<circle class="pt" r="${r}"${fill}/>${pc && c.tier < 3 ? citySvgIcon(RULING_PARTIES[party]?.icon || 'glosowanie', -r * 0.62, -r * 0.62, r * 1.24, 'pi') : ''}<text class="nm" x="${A[0]}" y="${A[1]}" text-anchor="${A[2]}" font-size="${fs}">${escapeHtml(c.name)}${isNew ? ' (nowe)' : ''}</text>${second}</g>`;
     }).join('');
@@ -158,9 +161,10 @@ function getCityProjects(c) {
 function renderCityCard(el, c) {
     if (!el) return;
     if (!c.open) { el.innerHTML = `<header class="cq-ch"><button type="button" class="btn-ghost" onclick="switchCityTab('main')">${uiIcon('cofnij', 14)}Mapa</button><h3>${escapeHtml(c.name)}</h3><span class="muted">${CITY_TIER_NAMES[c.tier]} · zamknięte</span>${cityTagPills(c)}</header><section class="sec"><dl class="kv"><dt>Połączenie</dt><dd>${escapeHtml(getClosedCityLinkText(c) || 'brak')}</dd></dl></section>`; return; }
-    const sub = `<div class="cq-sub" role="tablist" aria-label="Karta miasta">${[['overview', 'Przegląd'], ['economy', 'Gospodarka']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${(cityUi.sub || 'overview') === k}" onclick="cityUi.sub='${k}'; renderCityCard(document.getElementById('city-content-card'), getCityById('${c.id}'))">${n}</button>`).join('')}</div>`; // 0.19.2b: makieta 52
+    const sub = `<div class="cq-sub" role="tablist" aria-label="Karta miasta">${[['overview', 'Przegląd'], ['economy', 'Gospodarka'], ['projects', 'Projekty']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${(cityUi.sub || 'overview') === k}" onclick="cityUi.sub='${k}'; renderCityCard(document.getElementById('city-content-card'), getCityById('${c.id}'))">${n}</button>`).join('')}</div>`; // 0.19.2b: makieta 52
     const head = `<header class="cq-ch"><button type="button" class="btn-ghost" onclick="switchCityTab('main')">${uiIcon('cofnij', 14)}Mapa</button><h3>${escapeHtml(c.name)}</h3><span class="muted">${CITY_TIER_NAMES[c.tier]}</span>${cityTagPills(c)}</header>`;
     if (cityUi.sub === 'economy') { el.innerHTML = head + sub + renderCityEconomy(c); return; }
+    if (cityUi.sub === 'projects' && typeof renderCityProjectsTab === 'function') { el.innerHTML = head + sub + renderCityProjectsTab(c); return; } // 0.19.2c (54)
     const sat = Math.round(getCitySatisfaction(c)), life = Math.round(getCityLife(c)), pol = Math.round(getCityPollution(c)), sec = Math.round(getCitySecurity(c)), infra = Math.round(getCityInfra(c)), y = c.lastYear || {};
     const favor = Number(c.favorUntilQ) > macro.quarter ? `przychylne do ${formatQuarterDate(c.favorUntilQ)}` : 'neutralne', capital = c === city;
     const st = (k, v, cls = '') => `<div class="bank-ticker-item${cls}"><span>${k}</span><strong>${v}</strong></div>`;
@@ -212,7 +216,8 @@ function renderLocalElectionTab(el) {
 
 /** Okno „Miasta”: zakładki Mapa, Karta miasta i (w kampanii i kwartał po wyborach) Wybory samorządowe (H30). */
 function renderCitiesWindow() {
-    const main = document.getElementById('city-content-main'), card = document.getElementById('city-content-card'), elect = document.getElementById('city-content-election'), btn = document.getElementById('tab-btn-city-election');
+    const main = document.getElementById('city-content-main'), card = document.getElementById('city-content-card'), elect = document.getElementById('city-content-election'), btn = document.getElementById('tab-btn-city-election'), evs = document.getElementById('city-content-events');
+    if (evs && evs.style.display !== 'none' && !evs.contains(document.activeElement) && typeof renderCityEventsTab === 'function') { const s = [macro.quarter, bigEvent?.phase, bigEvent?.bonds?.length, bigEvent?.lobbyQ, cityFests.length].join('|'); if (evs.dataset.sig !== s) { evs.dataset.sig = s; renderCityEventsTab(evs); } } // 0.19.2c (55)
     bindCityWindow(main); bindCityWindow(card);
     if (btn) btn.style.display = isLocalElectionTabVisible() ? '' : 'none';
     if (main && main.style.display !== 'none') renderCityMapTab(main);
@@ -355,7 +360,7 @@ function renderCityEconomy(c) {
     const sci = getCityIndex(c, 'science'), hlt = getCityIndex(c, 'health'), retail = Math.round(getCityRetailCoverage(c) * 100), split = getCityRetailSplit(c), cut = getCityRetailDemandCut(c);
     const mix = [split.malls, split.chains, split.ecom].map(v => Math.round(v * 100)); mix[1] = 100 - mix[0] - mix[2];
     const pw = getCityPowerDemand(c), plants = getCityPowerPlants(c), prod = Object.entries(plants), prodSum = prod.reduce((t, [, v]) => t + v, 0);
-    const inst = stocks.filter(s => !s.isBankrupt && s.hq === c.id && (s.assetType === 'ResearchInstitute' || (typeof getClinicalHospital === 'function' && s === getClinicalHospital())));
+    const inst = stocks.filter(s => !s.isBankrupt && s.hq === c.id && s.assetType === 'ResearchInstitute'); // 0.19.2c (57): szpitale w osobnej karcie
     const bbP = getCityBroadbandProgress(c), bb = c.bbBuild ? `w budowie ${Math.round(bbP * 100)}%` : c.broadband >= 70 ? 'są' : c.broadband >= 40 ? 'częściowo' : 'słabe';
     const trans = [...getCityTransit(c), ['serwer', 'Łącza', bb, c.bbBuild ? bbP * 100 : null]];
     const fxOver = over ? `<div class="efx"><span class="pill down">▲ płace +${formatNumberPl(cap.over * 10 * 2, 0)}%</span><span class="pill down">▲ podatek miejski +0,5 pp</span><span class="pill down">▲ zanieczyszczenie +3</span><span class="pill down">▼ zadowolenie −5</span></div>` : '';
@@ -368,7 +373,8 @@ function renderCityEconomy(c) {
             <h4>Infrastruktura miejska</h4><dl class="kv">${trans.map(([i, n, v, p]) => `<dt>${uiIcon(i, 14)} ${n}</dt><dd>${v}${p != null ? `<span class="meter" role="img" aria-label="${n}: postęp ${Math.round(p)}%" style="--v:${p}%"><i></i></span>` : ''}</dd>`).join('')}</dl></article>
         <article class="card"><h4>${uiIcon('akademia', 16)}Nauka i zdrowie</h4><ul class="list-plain fx">${cityEcoRow('badania', 'Indeks nauki', sci, kraj(society?.science?.index, 50), '', false)}${cityEcoRow('sektor-medycyna', 'Indeks zdrowia', hlt, kraj(society?.health?.index, 50), '', false)}</ul>
             <dl class="kv"><dt>Uczelnia</dt><dd>${c.uni ? 'jest' : 'brak'}</dd><dt>Zaawansowana produkcja</dt><dd>${cityHasAdvancedProduction(c) ? 'dostępna' : 'niedostępna'}</dd></dl>
-            <h4>Instytuty i szpitale</h4>${inst.length ? `<ul class="list-plain obj">${inst.map(s => `<li><b>${escapeHtml(s.name)}</b><small>${escapeHtml(s.symbol)} · ${s.assetType === 'ResearchInstitute' ? 'instytut badawczy' : 'szpital kliniczny'}</small></li>`).join('')}</ul>` : '<p class="muted">brak</p>'}</article>
+            <h4>Instytuty</h4>${inst.length ? `<ul class="list-plain obj">${inst.map(s => `<li><b>${escapeHtml(s.name)}</b><small>${escapeHtml(s.symbol)} · ${s.sciGroup ? 'Grupa Naukowa' : 'instytut badawczy'}</small></li>`).join('')}</ul>` : '<p class="muted">brak</p>'}</article>
+        ${typeof renderCityHospitalsCard === 'function' ? renderCityHospitalsCard(c) : ''}
         <article class="card"><h4>${uiIcon('koszyk', 16)}Handel</h4><div class="big${retail < 80 ? ' warn' : ''}"><b>${cityCoverageWord(retail)}</b><span class="n">${retail}%</span></div><span class="meter${retail < 80 ? ' warn' : ''}" role="img" aria-label="Powierzchnia handlowa ${retail}%, ${cityCoverageWord(retail)}" style="--v:${retail}%"><i></i></span>
             <div class="stack" role="img" aria-label="Sprzedaż przez: galerie ${mix[0]}%, sieci handlowe ${mix[1]}%, e-commerce ${mix[2]}%">${mix.map((v, i) => `<i class="s${i}" style="width:${v}%"></i>`).join('')}</div>
             <ul class="list-plain sl">${['Galerie', 'Sieci handlowe', 'E-commerce'].map((n, i) => `<li><i class="s${i}"></i><span>${n}</span><span class="n">${mix[i]}%</span></li>`).join('')}</ul>

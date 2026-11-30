@@ -51,6 +51,19 @@
       ],
       "port": 8781,
       "autoPort": false
+    },
+    {
+      "name": "gra-0192c",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8793",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8793,
+      "autoPort": false
     }
   ]
 }
