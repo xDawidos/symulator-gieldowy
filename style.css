@@ -7051,5 +7051,7 @@ section.hq .note { display: flex; flex-wrap: wrap; gap: 6px; align-items: center
     .big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; } .big .n { font: 600 18px var(--font-family-mono); } .big.warn b { color: var(--color-text-warn); }
     .efx { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
     .big-ev { margin-bottom: 12px; }
+    .ph-n { display: none; } /* 0.19.2d BD0a: przy 800 px numer fazy w kółku, nazwa tylko przy bieżącej (reszta dla czytnika) */
+    @media (max-width: 860px) { .ph li { display: flex; align-items: center; gap: 4px; min-width: 0; } .ph-n { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; } .ph li:not([aria-current]) .ph-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ph li[aria-current] .ph-n { background: var(--color-text-primary); color: var(--color-bg-surface); border-color: var(--color-text-primary); } .ph li[aria-current] .ph-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
     @media (max-width: 860px) { .cat > li { grid-template-columns: 20px minmax(0, 1fr) auto; } .cat > li.hdr { display: none; } .cat .cond, .cat .sec, .cat .cost, .cat .time { grid-column: 2 / -1; text-align: left; } }
 }

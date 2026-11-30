@@ -299,6 +299,7 @@ function getCityCapacityRows(c) {
     }
     const b = c.bld || {};
     for (const k of ['factory', 'warehouse', 'mall', 'hospital']) n[k] += Number(b[k]) || 0;
+    if (typeof getCityHospitals === 'function') n.hospital += getCityHospitals(c).filter(o => o.state === 'done').length; // 0.19.2d BD0a: szpitale z D7 (obiekty) zamiast dawnego c.bld.hospital
     n.uni = c.uni ? 1 : 0;
     n.housing = (Number(c.share) || 0) / R.housingPer;
     return Object.entries(n).map(([k, v]) => ({ k, n: v, pts: v * R.pts[k] }));
