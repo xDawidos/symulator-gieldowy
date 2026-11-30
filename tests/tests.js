@@ -20082,3 +20082,66 @@ group('0.19.2c D8 Instytut giełdowy w Grupie przez wymianę akcji (decyzja uży
         const big = makeCompany('INB'); big.assetType = 'ResearchInstitute'; big.price = 1e4; big.totalShares = 1e6; stocks.push(big); assert(!canExchangeInstitute(big, g), 'za duży: Skarb < 51%');
     });
 });
+
+// =================================================================================
+// 0.19.2d Budynki i działki
+// =================================================================================
+function world192d(n = 4, emp = 4000) {
+    const list = world192c(n);
+    for (const s of list) { s.workforce = { employees: emp, satisfaction: 50, policy: 'standard', version: 1 }; s.fundamentals = { revenue: 1e7 }; s.cash = 1e9; }
+    for (const c of getOpenCities()) { c.offB = []; c.nb = 0; delete c.bld; c.homes = null; }
+    for (const s of stocks) delete s.offices;
+    syncAllOffices(true); updateCityCapacities();
+    return list;
+}
+
+group('0.19.2d BD1 Budynki, biura, komfort, mieszkania', () => {
+    test('zajęte punkty = suma budynków; biurowiec 2 punkty i 5 miejsc, każde zajęte ma najem albo własność; kampus 4,5', () => {
+        world192d(8, 3000);
+        for (const c of getOpenCities()) {
+            const cap = getCityCapacity(c), rows = getCityCapacityRows(c);
+            assertNear(cap.used, rows.reduce((t, r) => t + r.pts, 0), 'suma', 1e-9);
+            assertNear(cap.used + cap.free, cap.pool, 'zajęte + wolne = pula', 1e-9);
+            assertEq(rows.find(r => r.k === 'office').n, getCityOfficeBuildings(c).filter(b => b.k === 'office').length, 'biurowce = budynki');
+            for (const b of getCityOfficeBuildings(c).filter(b => b.k === 'office')) { const occ = getBuildingOccupants(c, b.id); assert(occ.length <= 5, '≤ 5 miejsc'); assert(occ.every(([, o]) => typeof o.own === 'boolean'), 'najem albo własność'); }
+        }
+        assertEq(CITY_CAPACITY_RULES.pts.office, 2); assertEq(CITY_CAPACITY_RULES.pts.campus, 4.5); assert(!('hq' in CITY_CAPACITY_RULES.pts), 'bez 0,4 za siedzibę');
+    });
+    test('sloty 0 / 2 / 4 / 6 / 8 według poziomu; ulepszenie ponad sloty i poniżej poziomu odmówione', () => {
+        assertEq(OFFICE_LEVELS.slice(1).map(L => L.slots).join('/'), '0/2/4/6/8');
+        const [s] = world192d(1, 3000), o = s.offices[0];
+        o.lv = 2; o.up = []; assert(addOfficeUpgrade(s, o, 'social') && addOfficeUpgrade(s, o, 'it'), 'dwa sloty'); assertEq(canAddOfficeUpgrade(s, o, 'open').why, 'slots');
+        assertEq(canAddOfficeUpgrade(s, o, 'parking').why, 'level'); o.lv = 3; assert(addOfficeUpgrade(s, o, 'parking'), 'poziom 3');
+        o.lv = 1; o.up = []; assert(!canAddOfficeUpgrade(s, o, 'social').ok && getOfficeSlots(o) === 0, 'garaż bez slotów');
+    });
+    test('na starcie zmiana kosztu biur = 0 (wynik bez zmian); najem w kosztach stałych, własność w bilansie', () => {
+        const list = world192d(6, 2000);
+        for (const s of list) assertNear(getOfficeCostDelta(s), 0, 'start: bez zmiany wyniku ' + s.symbol, 1e-6);
+        const s = list[0], o = s.offices[0]; o.lv = 3; o.own = false; o.book = 0; o.b = findFreeSeat(getCityById(o.c))?.id || addCityBuilding(getCityById(o.c), 'office', 'city').id; resetOfficeBaseline(s);
+        const fe0 = getStockFixedExpenses(s), assets0 = s.balanceSheet.assets, cash0 = s.cash, fa0 = getStockFixedAssets(s), price = getOfficeValue(s, o);
+        assert(price > 0 && buyOffice(s, o), 'kupno');
+        assertNear(s.cash, cash0 - price, 'kasa − cena', 1e-6); assertNear(s.balanceSheet.assets, assets0, 'aktywa bez zmian (kasa → budynek)', 1e-6);
+        assertNear(getStockFixedAssets(s), fa0 + price, 'budynek w bilansie', 1e-6);
+        assert(getStockFixedExpenses(s) < fe0, 'własność: niższe koszty stałe niż najem');
+    });
+    test('brak punktów blokuje budowę biurowca i kampusu; wolne miejsce w biurowcu wystarcza', () => {
+        const [s] = world192d(1, 30000), o = s.offices[0], c = getCityById(o.c);
+        c.capInv = -1e4; o.lv = 3;
+        assertEq(canRaiseOffice(s, o, 4).why, 'points', 'biurowiec'); assertEq(canRaiseOffice(s, o, 5).why, 'points', 'kampus');
+        c.capInv = 0; assert(canRaiseOffice(s, o, 4).ok, 'z punktami');
+        const n0 = getCityOfficeBuildings(c).length; assert(raiseOfficeLevel(s, o, 4), 'podniesienie'); assertEq(getCityOfficeBuildings(c).length, n0 + 1, 'nowy biurowiec'); assert(o.own && o.book > 0, 'własny biurowiec w bilansie');
+    });
+    test('komfort: zatłoczenie obniża, afera −15 i filar S, kantyna −10% rotacji, centrum szkoleniowe +5% R&D, certyfikat eko +10 E', () => {
+        const [s] = world192d(1, 3000), o = s.offices[0]; o.lv = 3; o.up = []; o.hit = [];
+        const c0 = getOfficeComfort(s, o); s.workforce.employees = 3000 * 3; assert(getOfficeComfort(s, o) < c0, 'zatłoczenie'); s.workforce.employees = 3000;
+        const sat0 = s.workforce.satisfaction, sHit0 = getEsgHitSum(s, 's'); triggerOfficeScandal(s, o);
+        assertEq(getOfficeComfort(s, o), c0 - 15, 'afera −15'); assert(s.workforce.satisfaction < sat0, 'opinia'); assertEq(getEsgHitSum(s, 's'), sHit0 + 4, 'filar S'); assertEq(s.offSc.length, 1);
+        o.up = ['canteen']; assertNear(getOfficeRotationFactor(s), 0.9, 'kantyna'); o.lv = 5; o.up = ['training', 'eco']; assertNear(getOfficeResearchFactor(s), 1.05, 'szkolenia'); assertEq(getOfficeEsgE(s), 10, 'eko');
+        s.ceo = { traits: [{ id: 'ignorant' }] }; s.workforce.policy = 'exploit'; assert(getOfficeScandalChance(s) >= OFFICE_RULES.scandal.base * 6, 'ignorant i Wyzysk częściej');
+    });
+    test('mieszkania: brak mieszkań podnosi czynsze i hamuje napływ; osiedla rosną z wolnymi punktami', () => {
+        world192d(2); const c = cities.krk; c.homes = getCityHousingNeed(c) * 0.9;
+        assert(getCityRentIndex(c) > 1 && getCityHousingFactor(c) < 1, 'skutki'); const h0 = c.homes; updateCityHousing(); assert(c.homes > h0, 'osiedla rosną');
+        c.homes = getCityHousingNeed(c); assertEq(getCityRentIndex(c), 1); assertEq(getCityHousingFactor(c), 1);
+    });
+});

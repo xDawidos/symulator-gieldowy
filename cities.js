@@ -428,7 +428,7 @@ function processInternalMigration() {
     const res = open.map(c => (c.share || 0) * pop), attr = open.map(getCityAttractiveness), totRes = res.reduce((t, v) => t + v, 0) || 1;
     const mean = open.reduce((t, c, i) => t + attr[i] * res[i], 0) / totRes;
     const out = open.map((c, i) => res[i] * Math.min(R.maxShare, R.perPoint * Math.max(0, mean - attr[i])));
-    const pull = open.map((c, i) => Math.max(0, attr[i] - mean) * res[i]), pullSum = pull.reduce((t, v) => t + v, 0), outSum = out.reduce((t, v) => t + v, 0);
+    const pull = open.map((c, i) => Math.max(0, attr[i] - mean) * res[i] * (typeof getCityHousingFactor === 'function' ? getCityHousingFactor(c) : 1)), pullSum = pull.reduce((t, v) => t + v, 0), outSum = out.reduce((t, v) => t + v, 0); // 0.19.2d BD1: brak mieszkań hamuje napływ
     if (!(pullSum > 0) || !(outSum > 0)) { cityMigration = { q: macro.quarter, flows: [] }; return []; }
     const flows = [];
     open.forEach((from, i) => { if (out[i] > 0) open.forEach((to, j) => { if (pull[j] > 0) flows.push([from.id, to.id, out[i] * pull[j] / pullSum]); }); });

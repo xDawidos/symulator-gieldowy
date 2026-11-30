@@ -3311,7 +3311,7 @@ function computeQuarterResults(stock) {
     // 0.13: marża = marża_bazowa + udział_kosztu_pracy × (1 − indeks); neutralnie (indeks 1,0) bez zmian.
     const controller = stock.deputies ? (1 - getDeputyFactor(stock, 'costs')) * (1 - stabilizedBaseMargin) : 0; // 0.17.3 R3: Kontroler, koszty −0,5%
     const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock) + (typeof getCityMarginAdj === 'function' ? getCityMarginAdj(stock) : 0))); // 0.19.1a A5: polityki sektorowe; 0.19.2b G1: tagi i polityki miast biur
-    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0); // 0.19.2c D0a: utrzymanie oddziałów nie jest już kosztem stałym (odjęte od dopłaty przychodu przy otwarciu)
+    const fixedExpenses = typeof getStockFixedExpenses === 'function' ? getStockFixedExpenses(stock) : Math.max(0, Number(stock.fixedExpenses) || 0); // 0.19.2d BD1: + zmiana kosztu biur (najem, własność); 0.19.2c D0a: utrzymanie oddziałów nie jest już kosztem stałym (odjęte od dopłaty przychodu przy otwarciu)
 
     // Działające inwestycje: kwartalny zysk lub strata (investments.js).
     const investmentResult = typeof processOperatingInvestments === 'function' ? processOperatingInvestments(stock) : 0;
@@ -6406,7 +6406,7 @@ function updateResearchProgress(deltaTime) {
                 }
 
                 // Dodaj punkty postępu
-                stock.research.progress += researchPoints * getScienceResearchFactor() * (typeof getFacultyResearchFactor === 'function' ? getFacultyResearchFactor(stock) : 1) * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
+                stock.research.progress += researchPoints * getScienceResearchFactor() * (typeof getFacultyResearchFactor === 'function' ? getFacultyResearchFactor(stock) : 1) * (typeof getOfficeResearchFactor === 'function' ? getOfficeResearchFactor(stock) : 1) * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
 
                 // Sprawdź, czy badanie zostało ukończone
                 const currentTechCost = technologies[stock.research.currentTech]?.cost;
@@ -10775,7 +10775,7 @@ function updateWorkforceSatisfaction(stock) {
     const policy = LABOR_POLICIES[wf.policy] || LABOR_POLICIES.standard;
     wf.rotation = 0;
     if (wf.satisfaction < 35) {
-        wf.rotation = getRandomInRange(0.03, 0.08) * (policy.rotation || 1) * (wf.union || getSectorUnion(stock) ? 0.7 : 1);
+        wf.rotation = getRandomInRange(0.03, 0.08) * (policy.rotation || 1) * (wf.union || getSectorUnion(stock) ? 0.7 : 1) * (typeof getOfficeRotationFactor === 'function' ? getOfficeRotationFactor(stock) : 1); // 0.19.2d: kantyna
     }
     const targetProductivity = 1 + policy.productivity + (wf.satisfaction > 70 ? 0.02 : 0) - wf.rotation * 0.35;
     wf.productivity += (targetProductivity - wf.productivity) * 0.5;

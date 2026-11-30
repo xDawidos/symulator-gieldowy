@@ -352,11 +352,11 @@ function cityEcoRow(icon, name, v, ref, note, pct = true) {
     return `<li>${uiIcon(icon, 16)}<span>${name}${pct ? `: <span class="w${lo ? ' warn' : ''}">${cityCoverageWord(v)}</span>` : ''}</span><span class="n">${Math.round(v)}${pct ? '%' : ''}</span><span class="meter${lo ? ' warn' : ''}" role="img" aria-label="${name}: ${Math.round(v)}${pct ? '%' : ''}, kraj ${Math.round(ref)}" style="--v:${Math.min(100, v)}%;--mark:${Math.min(100, ref)}%"><i></i><b></b></span>${note ? `<small>${note}</small>` : ''}</li>`;
 }
 function cityGw(v) { return `${formatNumberPl((Number(v) || 0) / 1000, 2)} GW`; }
-const CITY_CAP_NAMES = { hq: 'Siedziby', branch: 'Oddziały', factory: 'Zakłady', warehouse: 'Magazyny', mall: 'Galerie', hospital: 'Szpitale', uni: 'Uczelnia', housing: 'Osiedla' };
+const CITY_CAP_NAMES = { office: 'Biurowce', campus: 'Kampusy', factory: 'Zakłady', warehouse: 'Magazyny', mall: 'Galerie', hospital: 'Szpitale', uni: 'Uczelnia', workshop: 'Warsztaty komunalne', housing: 'Osiedla' };
 const CITY_PLANT_NAMES = { coal: 'Węglowa', gas: 'Gazowa', nuclear: 'Jądrowa', oze: 'Odnawialna' };
 function renderCityEconomy(c) {
     const cap = getCityCapacity(c), over = cap.used > cap.pool, cov = getCityCoverage(c), ref = { security: clampValue(getCitySecurity(null) + 30, 0, 100), care: clampValue((Number(society?.health?.index) || 50) + 30, 0, 100) }; // kreska: kraj
-    const nHq = cap.rows.find(r => r.k === 'hq').n, nBr = cap.rows.find(r => r.k === 'branch').n;
+    const nHq = stocks.filter(s => hasCityOffice(s) && s.hq === c.id).length, nBr = stocks.reduce((t, s) => t + (hasCityOffice(s) ? (s.branches || []).filter(b => b.c === c.id).length : 0), 0);
     const sci = getCityIndex(c, 'science'), hlt = getCityIndex(c, 'health'), retail = Math.round(getCityRetailCoverage(c) * 100), split = getCityRetailSplit(c), cut = getCityRetailDemandCut(c);
     const mix = [split.malls, split.chains, split.ecom].map(v => Math.round(v * 100)); mix[1] = 100 - mix[0] - mix[2];
     const pw = getCityPowerDemand(c), plants = getCityPowerPlants(c), prod = Object.entries(plants), prodSum = prod.reduce((t, [, v]) => t + v, 0);
