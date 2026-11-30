@@ -1654,6 +1654,20 @@ const PROBE_PROJ = `(function () {
     const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.proj = T; return r; };
 })();`;
 
+// 0.19.2d BD0: sonda budynków — co kwartał wolne punkty miast (średnio, najmniej), koszt biur spółek krajowych (utrzymanie oddziałów, czynsz, koszty stałe biur) do przychodu; od BD1 najem/własność, komfort, afery, działki, współfinansowanie. Wynik: pole bld.
+const PROBE_BLD = `(function () {
+    const s = window.__sim, T = s.bld = { q: [] };
+    const take = () => { if (typeof getOpenCities !== 'function' || typeof getCityCapacity !== 'function') return; const open = getOpenCities(), caps = open.map(getCityCapacity).filter(Boolean), dom = stocks.filter(x => !x.assetType && !x.isBankrupt && !x.kind && x.hq);
+        const rev = dom.reduce((t, x) => t + Math.max(0, getStockRevenue(x)), 0) || 1, up = dom.reduce((t, x) => t + getBranchUpkeep(x), 0), off = typeof getOfficeQuarterCost === 'function' ? dom.reduce((t, x) => t + getOfficeQuarterCost(x), 0) : null;
+        const offs = dom.flatMap(x => x.offices || []), cf = typeof getStockComfort === 'function' ? dom.map(getStockComfort).filter(Number.isFinite) : [];
+        T.q.push({ q: macro.quarter, free: +(caps.reduce((t, c) => t + c.free, 0) / Math.max(1, caps.length)).toFixed(2), freeMin: +Math.min(...caps.map(c => c.free)).toFixed(2), use: +(caps.reduce((t, c) => t + c.used / c.pool, 0) / Math.max(1, caps.length)).toFixed(3), over: caps.filter(c => c.over > 0).length,
+            up: +(up / rev * 1e4).toFixed(2), off: off == null ? null : +(off / rev * 1e4).toFixed(2), lease: offs.filter(o => o.own === false || o.lease).length, own: offs.filter(o => o.own === true).length, lv: offs.length ? +(offs.reduce((t, o) => t + (o.lv || 1), 0) / offs.length).toFixed(2) : null,
+            cf: cf.length ? +(cf.reduce((a, b) => a + b, 0) / cf.length).toFixed(1) : null, sc: typeof officeScandalLog === 'object' && Array.isArray(officeScandalLog) ? officeScandalLog.length : null,
+            plots: typeof getAllCities === 'function' ? getAllCities().reduce((t, c) => t + (c.plots || []).length, 0) : null, sold: typeof cityPlotStats === 'object' && cityPlotStats ? { ...cityPlotStats } : null, cofin: typeof cityObjects === 'object' && Array.isArray(cityObjects) ? cityObjects.filter(o => o.cofin).length : null }); };
+    const origSample = s.sample; s.sample = function () { const r = origSample.apply(this, arguments); try { take(); } catch (e) { T.err = String(e).slice(0, 200); } return r; };
+    const origFinish = s.finish; s.finish = function () { const r = origFinish.apply(this, arguments); r.bld = T; return r; };
+})();`;
+
 async function oneRun(index) {
     localStorage.setItem('gra_inwestycyjna_debug_mode', '1');
     localStorage.setItem('gra_inwestycyjna_skip_intro', '1');
@@ -1672,6 +1686,7 @@ async function oneRun(index) {
     w.eval(PROBE_CITIES);
     w.eval(PROBE_CITYECO);
     w.eval(PROBE_PROJ);
+    w.eval(PROBE_BLD);
     const quarterMs = 300000 / SPEED;
     const startQ = w.eval('macro.quarter');
     w.eval('__sim.sample()');
