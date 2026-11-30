@@ -845,15 +845,15 @@ function findConsortiumCandidates(project, exclude = []) {
 }
 
 /** Nowy projekt w fazie zapisów (konsorcjum AI + miejsce dla spółki funduszu). */
-function createProject(def, { timed = false, deadline = null, cityId = null, orderer = null, ministry = null } = {}) {
+function createProject(def, { timed = false, deadline = null, cityId = null, orderer = null, ministry = null, fin = null } = {}) {
     const project = {
         id: `sp${specialProjects.nextId++}`, templateId: def.id, name: def.name, icon: def.icon, timed,
         cost: def.cost, quarters: def.quarters, sectors: def.sectors, bonus: def.bonus,
         status: 'signup', signupLeft: CONSORTIUM_SIGNUP_QUARTERS, progress: 0, deadline,
-        participants: [], builder: null, ...(cityId ? { cityId, orderer, ministry } : {}) // 0.19.2c D1: projekt miejski (miasto i zamawiający)
+        participants: [], builder: null, ...(cityId ? { cityId, orderer, ministry, fin } : {}) // 0.19.2c D1: projekt miejski (miasto i zamawiający)
     };
     // Boty dobierają uczestników (max 4 — jedno miejsce zostaje na zapisy).
-    let remaining = project.cost * (1 - BUILDER_SHARE);
+    let remaining = getConsortiumNeed(project);
     for (const stock of findConsortiumCandidates(project).slice(0, 4)) {
         if (remaining <= 0) break;
         const contribution = Math.min(remaining, stock.cash * 0.3, project.cost * MAX_MEMBER_SHARE);
@@ -866,6 +866,9 @@ function createProject(def, { timed = false, deadline = null, cityId = null, ord
     logEvent(`🏗️ Miasto ogłasza ${timed ? 'projekt czasowy' : 'megaprojekt'} ${def.icon} ${def.name} (${formatProjectMoney(def.cost)}). Konsorcjum: ${project.participants.map(p => p.name).join(', ') || 'szuka uczestników'}.`, 'city');
     return project;
 }
+
+/** Część kosztu dla konsorcjum (bez wykonawcy); 0.19.2c D2: w projekcie miejskim po odjęciu wkładu miasta i państwa. */
+function getConsortiumNeed(project) { return Math.max(0, project.fin ? project.fin.cons - project.cost * BUILDER_SHARE : project.cost * (1 - BUILDER_SHARE)); }
 
 function formatProjectMoney(value) {
     return `${formatNumberPl(value / getBaseScale() / 1e6, 1)} mln ${getBaseCurrency()}`;
@@ -895,11 +898,12 @@ function joinConsortium(projectId, symbol, amount) {
 /** Start budowy: wpłaty uczestników (gotówka → inwestycja w aktywach), wykonawca. */
 function startProjectBuild(project) {
     const builder = findBuilder(project);
-    const needed = project.cost * (1 - BUILDER_SHARE) - getProjectBondTotal(project);
+    const needed = getConsortiumNeed(project) - getProjectBondTotal(project);
     const funding = project.participants.filter(p => stocks.some(s => s.symbol === p.symbol && s.cash >= p.amount)).reduce((sum, p) => sum + p.amount, 0);
     if (!builder || funding < needed * 0.999) return false;
+    if (project.cityId && typeof payCityProjectShares === 'function' && !payCityProjectShares(project)) return false; // 0.19.2c D2: wkład miasta i państwa
     // Skalowanie wkładów do kosztu (nadwyżka nie jest pobierana).
-    const scale = needed / funding;
+    const scale = funding > 0 ? needed / funding : 0;
     for (const member of project.participants) {
         const stock = stocks.find(s => s.symbol === member.symbol);
         if (!stock || stock.cash < member.amount) { member.amount = 0; continue; }
@@ -911,7 +915,7 @@ function startProjectBuild(project) {
     adjustCompanyCash(builder, -builderShare);
     project.builder = { symbol: builder.symbol, name: builder.name, amount: builderShare };
     // Wykonawca: marża 8% od wpłat konsorcjum jako przychód (reszta to koszty materiałów i podwykonawców).
-    const margin = getProjectFunding(project) * 0.08;
+    const margin = (getProjectFunding(project) + (project.fin ? project.fin.city + project.fin.state : 0)) * 0.08; // 0.19.2c D2: także od wkładu miasta i państwa
     adjustCompanyCash(builder, margin);
     adjustBalanceSheet(builder, { assets: margin, retainedEarnings: margin });
     project.status = 'building';
@@ -940,7 +944,7 @@ function completeProject(project) {
     specialProjects.active = specialProjects.active.filter(p => p !== project);
     specialProjects.completed.unshift(project);
     logEvent(`🎉 Ukończono ${project.icon} ${project.name}! Bonusy dla: ${members.map(m => m.name).join(', ')}${project.timed ? ` (do ${MAX_TIMED_BONUS_QUARTERS / 4} lat)` : ''}.`, 'city');
-    if (project.cityId && typeof completeCityObject === 'function') completeCityObject(project); // 0.19.2c D1
+    if (project.cityId && typeof completeCityObject === 'function') { completeCityObject(project); grantCityProjectFees(project); } // 0.19.2c D1, D2
     createSuperprojectCompany(project);
     if (typeof migrateLegacyInfraMegaProjects === 'function') migrateLegacyInfraMegaProjects(); // 0.17 S5: stare lotnisko / port w budowie → obiekt S5
 }
@@ -1053,7 +1057,7 @@ function processSpecialProjectsQuarterly() {
 
 function topUpConsortium(project) {
     const funding = getProjectFunding(project);
-    let remaining = project.cost * (1 - BUILDER_SHARE) - funding;
+    let remaining = getConsortiumNeed(project) - funding;
     if (remaining <= 0 || project.participants.length >= MAX_CONSORTIUM_MEMBERS) return;
     for (const stock of findConsortiumCandidates(project, project.participants.map(p => p.symbol))) {
         if (remaining <= 0 || project.participants.length >= MAX_CONSORTIUM_MEMBERS) break;

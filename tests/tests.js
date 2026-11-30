@@ -19810,3 +19810,27 @@ group('0.19.2c D1 Katalog projektów miejskich', () => {
         completeProject(mk('k2')); assertEq(stocks.length, n, 'bez nowej spółki'); assert(kte.balanceSheet.assets > a && kte.fundamentals.revenue > r, 'powiększona');
     });
 });
+
+group('0.19.2c D2 Zamawiający, finansowanie łączone, opłata z obiektu', () => {
+    test('każdy projekt ma zamawiającego i plan finansowania (suma ≤ koszt); miasto bez pieniędzy odkłada; dług ≤ 2 × roczny budżet', () => {
+        world192c(6);
+        cities.krk.budget = 0; cities.krk.lastYear = { citizen: 0, corp: 0, grant: 0 };
+        assertEq(createCityProject(cities.krk, 'arena'), null, 'odłożony'); assertEq(getCityProjectStatus(cities.krk, 'arena').st, 'budget');
+        city.budget = 1e6; city.lastYear = { citizen: 500000, corp: 0, grant: 0 };
+        const p = createCityProject(city, 'arena'); assert(p && p.orderer === 'city' && p.cityId === city.id, 'zamawiający');
+        const f = p.fin; assert(f.city > 0 && f.city + f.state + f.cons <= p.cost + 1, 'plan');
+        for (const t of Object.keys(CITY_PROJECTS)) assert(['city', 'state', 'company'].includes(CITY_PROJECTS[t].ord), t);
+        p.signupLeft = 1; for (const s of stocks) s.cash = 1e9; assert(startProjectBuild(p), 'budowa'); assert(city.budget >= -getCityDebtLimit(city), 'limit długu');
+    });
+    test('uczestnik z siedzibą w mieście i pasującym sektorem: bonus bez opłaty; spoza miasta: opłata 4–6% rocznie przez 20 kw. z budżetu miasta', () => {
+        const [a, b] = world192c(6); a.sector = ['Turystyka']; b.sector = ['Turystyka']; a.hq = city.id; b.hq = 'krk';
+        const p = { id: 'spF', templateId: 'arena', name: 'Hala', icon: 'gwiazdka', cost: 1e6, quarters: 3, sectors: ['Media', 'Turystyka'], bonus: CITY_PROJECTS.arena.bonus, participants: [{ symbol: a.symbol, name: a.name, amount: 4e5 }, { symbol: b.symbol, name: b.name, amount: 4e5 }], builder: null, cityId: city.id, orderer: 'city', fin: { city: 2e5, state: 0, cons: 8e5, bonds: 0 } };
+        cityObjects.push({ id: 'spF', c: city.id, t: 'arena', lvl: 1, state: 'build', q: 0, doneQ: null, pid: 'spF' });
+        completeProject(p);
+        const ma = p.participants.find(m => m.symbol === a.symbol), mb = p.participants.find(m => m.symbol === b.symbol);
+        assert(!ma.fee && getCityBonusWeight(a, city.id, p.sectors) === 1, 'z miasta: bonus, bez opłaty');
+        assert(mb.fee >= 0.04 && mb.fee <= 0.06 && mb.feeUntil === macro.quarter + 20, 'spoza miasta: opłata');
+        city.budget = 1e6; const cash = b.cash; payCityProjectFees(); assertNear(b.cash - cash, 4e5 * mb.fee / 4, 'opłata kwartalna', 1); assertNear(1e6 - city.budget, 4e5 * mb.fee / 4, 'z budżetu miasta', 1);
+        b.branches = [{ c: city.id, q: 0, pct: 0.03 }]; assertEq(getCityBonusWeight(b, city.id, p.sectors), 0.5, 'oddział 50%');
+    });
+});

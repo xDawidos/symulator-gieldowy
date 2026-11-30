@@ -113,8 +113,9 @@ function pickCityProject() {
 /** Projekt miejski: projekt specjalny z miastem (wpis w `specialProjects.active`) i obiekt w budowie (`cityObjects`). */
 function createCityProject(c, t) {
     if (!canStartCityProject(c, t)) return null;
-    const d = CITY_PROJECTS[t], cost = getCityProjectCost(c, t);
-    const project = createProject({ id: t, name: `${getCityProjectName(c, t)} — ${c.name}`, icon: d.icon, cost, quarters: d.q, sectors: d.sectors, bonus: d.bonus }, { cityId: c.id, orderer: d.ord, ministry: d.min });
+    const d = CITY_PROJECTS[t], cost = getCityProjectCost(c, t), fin = planCityProjectFunding(c, t, cost);
+    if (!fin) { c.projDeferQ = macro.quarter; c.projDeferT = t; return null; } // D2: miasto bez pieniędzy odkłada projekt
+    const project = createProject({ id: t, name: `${getCityProjectName(c, t)} — ${c.name}`, icon: d.icon, cost, quarters: d.q, sectors: d.sectors, bonus: d.bonus }, { cityId: c.id, orderer: d.ord, ministry: d.min, fin });
     if (!project) return null;
     cityObjects.push({ id: project.id, c: c.id, t, lvl: countCityObjects(c, t) + 1, state: 'build', q: macro.quarter, doneQ: null, pid: project.id });
     return project;
@@ -139,6 +140,7 @@ function dropCityObject(project) { cityObjects = cityObjects.filter(o => o.pid !
 /** Co kwartał (z processSpecialProjectsQuarterly): nowy projekt miejski z potrzeby, najwyżej 1 na kwartał. */
 function processCityProjectsQuarterly() {
     if (typeof getOpenCities !== 'function' || !city?.id) return null;
+    payCityProjectFees(); // D2
     if (Math.random() >= CITY_PROJECT_RULES.chance) return null;
     const pick = pickCityProject();
     return pick ? createCityProject(pick.c, pick.t) : null;
@@ -147,3 +149,76 @@ function processCityProjectsQuarterly() {
 // Wpływ obiektów miasta na pokrycie usług komunalnych i powódź (wały: skutki o 70% mniejsze)
 const getCityMunicipalObjAdj = c => Number(c?.municipalObj) || 0;
 const getCityFloodFactor = c => countCityObjects(c, 'floodwall', 'done') ? 0.3 : 1;
+
+// ---------------------------------------------------------------------------------
+// D2: kto zamawia i kto płaci — miasto (budżet, dług do 2 × roczny budżet), państwo (saldo ministerstwa, bez dopłaty skarbu), konsorcjum spółek;
+// opłata z obiektu (H16): uczestnik konsorcjum bez bonusu (spoza miasta albo spoza sektorów) dostaje 4–6% wkładu rocznie przez 20 kw. od zamawiającego.
+// ---------------------------------------------------------------------------------
+const CITY_FUNDING_RULES = { city: { city: 0.25, state: 0.05 }, state: { city: 0.1, state: 0.35 }, cityMin: 0.02, stateBalance: 0.5, debtYears: 2, fee: [0.04, 0.06], feeQ: 20 };
+const CITY_ORDERER_NAMES = { city: 'miasto', state: 'państwo', company: 'spółka' };
+const MINISTRY_SHORT = { infra: 'MI', health: 'MZ', science: 'MN', defense: 'MOiB' };
+
+/** Roczny budżet miasta (wpływy z ostatniego roku; przed pierwszym rokiem — stan budżetu). */
+function getCityAnnualBudget(c) { const y = c?.lastYear, inc = y ? (Number(y.citizen) || 0) + (Number(y.corp) || 0) + (Number(y.grant) || 0) : 0; return inc > 0 ? inc : Math.max(0, Number(c?.budget) || 0); }
+function getCityDebtLimit(c) { return CITY_FUNDING_RULES.debtYears * getCityAnnualBudget(c); }
+/** Ile miasto może wydać bez przekroczenia limitu długu. */
+function getCitySpendRoom(c) { return Math.max(0, (Number(c?.budget) || 0) + getCityDebtLimit(c)); }
+function getMinistryRoom(id) { const m = id && typeof getMinistry === 'function' ? getMinistry(id) : null; return m ? Math.max(0, Number(m.budget?.balance) || 0) * CITY_FUNDING_RULES.stateBalance : 0; }
+
+/** Plan finansowania: { city, state, cons, bonds } w PLN (suma = koszt); null = miasto odkłada projekt (brak pieniędzy w budżecie). */
+function planCityProjectFunding(c, t, cost) {
+    const d = CITY_PROJECTS[t], R = CITY_FUNDING_RULES, sh = d.ord === 'company' ? { city: 0, state: 0 } : R[d.ord] || R.city;
+    const cityPay = Math.min(sh.city * cost, getCitySpendRoom(c) * 0.5);
+    if (d.ord === 'city' && cityPay < R.cityMin * cost) return null;
+    const statePay = d.min ? Math.min(sh.state * cost, getMinistryRoom(d.min)) : 0;
+    return { city: Math.round(cityPay), state: Math.round(statePay), cons: Math.max(0, Math.round(cost - cityPay - statePay)), bonds: 0 };
+}
+/** Udział spółki w bonusie projektu w mieście: siedziba 100%, oddział 50%, inne 0 — przy pasującym sektorze (D3, M7). */
+function getCityBonusWeight(stock, cityId, sectors) {
+    if (!stock || stock.assetType || stock.isBankrupt || !cityId) return 0;
+    const own = new Set([...(stock.sector || []), ...(typeof getStockSegments === 'function' ? getStockSegments(stock).map(s => s.sector) : [])]);
+    if (!(sectors || []).some(n => own.has(canonicalSectorName(n)))) return 0;
+    return stock.hq === cityId ? 1 : (stock.branches || []).some(b => b.c === cityId) ? 0.5 : 0;
+}
+/** Start budowy projektu miejskiego: miasto i ministerstwo wpłacają swoje części (wypływ do wykonawcy i dostawców). */
+function payCityProjectShares(project) {
+    const f = project.fin, c = getCityById(project.cityId);
+    if (!f || !c) return true;
+    if (f.city > getCitySpendRoom(c)) return false;
+    c.budget -= f.city;
+    if (f.city > 0) recordPayment('external:miasto', 'external:projekt', f.city, `${project.name}: wkład miasta`);
+    if (f.state > 0) {
+        const b = getMinistry(project.ministry)?.budget, pay = Math.min(f.state, Math.max(0, Number(b?.balance) || 0));
+        if (b) { b.balance -= pay; b.spent = (Number(b.spent) || 0) + pay; }
+        f.state = Math.round(pay); // brak salda: projekt idzie z mniejszym wkładem państwa (skarb nie dopłaca)
+        if (pay > 0) recordPayment('external:skarb-panstwa', 'external:projekt', pay, `${project.name}: wkład państwa`);
+    }
+    return true;
+}
+/** Opłaty z obiektu (H16) przyznane przy odbiorze: uczestnicy bez bonusu. */
+function grantCityProjectFees(project) {
+    for (const m of project.participants) {
+        const s = stocks.find(x => x.symbol === m.symbol);
+        if (getCityBonusWeight(s, project.cityId, project.sectors) > 0) continue;
+        m.fee = +getRandomInRange(...CITY_FUNDING_RULES.fee).toFixed(3); m.feeUntil = macro.quarter + CITY_FUNDING_RULES.feeQ;
+    }
+}
+/** Co kwartał: zamawiający (miasto w limicie długu, ministerstwo z salda) płaci opłaty z obiektów. */
+function payCityProjectFees() {
+    let paid = 0;
+    for (const p of specialProjects.completed) {
+        if (!p.cityId) continue;
+        const c = getCityById(p.cityId);
+        for (const m of p.participants) {
+            if (!(m.fee > 0) || !(m.feeUntil > macro.quarter)) continue;
+            const s = stocks.find(x => x.symbol === (m.heldBy || m.symbol) && !x.isBankrupt); if (!s) continue;
+            const state = p.orderer === 'state', a = Math.min(m.amount * m.fee / 4, state ? getMinistryRoom(p.ministry) : getCitySpendRoom(c));
+            if (!(a > 0)) continue;
+            if (state) getMinistry(p.ministry).budget.balance -= a; else c.budget -= a;
+            adjustCompanyCash(s, a); adjustBalanceSheet(s, { assets: a, retainedEarnings: a });
+            recordPayment(state ? 'external:skarb-panstwa' : 'external:miasto', s, a, `Opłata z obiektu: ${p.name}`);
+            m.feePaid = (Number(m.feePaid) || 0) + a; paid += a;
+        }
+    }
+    return paid;
+}
