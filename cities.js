@@ -471,10 +471,11 @@ function applyCityEvent(c, id) {
     const e = CITY_EVENTS[id];
     if (!e || !canCityHaveEvent(c, id)) return false;
     c.lastEventQ = macro.quarter; cityStateCache.key = null;
-    if (e.budget && c.open) applyCityEventMoney(c, id, Math.abs(Number(c.budget) || 0) * e.budget); // 0.19.2b: druga strona to spółki (naprawy, opłaty)
-    if (e.sat) c.eventAdj = { v: e.sat, untilQ: macro.quarter + CITY_EVENT_RULES.satQ };
+    const k = id === 'flood' && typeof getCityFloodFactor === 'function' ? getCityFloodFactor(c) : 1; // 0.19.2c: wały przeciwpowodziowe — skutki powodzi o 70% mniejsze
+    if (e.budget && c.open) applyCityEventMoney(c, id, Math.abs(Number(c.budget) || 0) * e.budget * k); // 0.19.2b: druga strona to spółki (naprawy, opłaty)
+    if (e.sat) c.eventAdj = { v: e.sat * k, untilQ: macro.quarter + CITY_EVENT_RULES.satQ };
     if (e.residents) c.share = Math.max(0, c.share * (1 + e.residents));
-    if (e.infra) c.infrastructureLevel = Math.max(0.2, (Number(c.infrastructureLevel) || 1) + e.infra);
+    if (e.infra) c.infrastructureLevel = Math.max(0.2, (Number(c.infrastructureLevel) || 1) + e.infra * k);
     if (e.tag) { if (c.open) addCityTag(c, e.tag); else { c.discovery = true; c.tags = c.tags.includes(e.tag) ? c.tags : [...c.tags.slice(0, CITY_TIER_MAX_TAGS[c.tier] - 1), e.tag]; } }
     if (e.price && c.open) {
         const sectors = new Set(c.tags.flatMap(t => CITY_TAG_SECTORS[t] || []));
@@ -509,6 +510,7 @@ function processCityEventsQuarterly() {
         const ids = Object.keys(CITY_EVENTS).filter(id => c.open || id === 'discovery'), id = getRandomElement(ids);
         if (applyCityEvent(c, id)) n++;
     }
+    if (typeof cityLocalCount === 'object') cityLocalCount = { q: macro.quarter, n }; // 0.19.2c D5: imprezy miejskie w tym samym limicie
     return n;
 }
 

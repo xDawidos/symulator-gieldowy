@@ -141,7 +141,7 @@ function resetWorld(companies) {
     if (typeof LISTING_RULES === 'object') LISTING_RULES.debutRouting = false; // 0.15.6: testy starsze — debiut zawsze na GPW (bez wymogów wejścia)
     if (typeof cooperations !== 'undefined') { cooperations = []; cooperationLog = []; } // 0.14 T5
     constructionProjects = [];
-    if (typeof cityObjects !== 'undefined') cityObjects = []; // 0.19.2c
+    if (typeof cityObjects !== 'undefined') { cityObjects = []; cityFests = []; cityLocalCount = { q: null, n: 0 }; } // 0.19.2c
     paymentJournal = [];
     paymentTotals = { externalIn: 0, externalOut: 0, byPurpose: {} };
     specialists = [
@@ -19869,5 +19869,19 @@ group('0.19.2c D4 Lotniska w miastach', () => {
         assertEq(countCityObjects(city, 'airport'), 2, 'Stolica 2'); assert(getOpenCities().every(c => countCityObjects(c, 'airport') <= getCityProjectLimit(c, 'airport')), 'limity miast');
         assert(sum <= 0.3 + 1e-9 && getInfraCapacity('air') <= 1.3 + 1e-9, `suma ${sum}`);
         assertNear(getAirportWeightTotal() > 0 ? AIRPORT_RULES.first + AIRPORT_RULES.rest : 0, 0.3, 'łącznie 0,30', 1e-12);
+    });
+});
+
+group('0.19.2c D5 Imprezy miejskie', () => {
+    test('impreza wymaga obiektu albo tagu; ≤ 1 na miasto na 2 lata; razem ze zdarzeniami lokalnymi ≤ 2 na kwartał; bonus Turystyki i Usług w mieście przez 2 kw.; projekty czasowe bez nowych ofert', () => {
+        const [a, b] = world192c(6); a.sector = ['Turystyka']; a.hq = 'gda'; b.sector = ['Turystyka']; b.hq = 'krk';
+        assert(!canCityHostFest(cities.krk, 'fair'), 'bez centrum wystawienniczego'); assert(canCityHostFest(cities.gda, 'regatta'), 'regaty: port');
+        assert(hostCityFest(cities.gda, 'regatta'), 'impreza'); assert(getSpecialProjectGrowth(a) > 0 && getSpecialProjectGrowth(b) === 0, 'bonus tylko w mieście');
+        assertEq(a.specialBonuses.at(-1).until, macro.quarter + 2, '2 kw.');
+        assert(!canCityHostFest(cities.gda, 'regatta'), 'nie częściej niż co 2 lata'); macro.quarter += 8; assert(canCityHostFest(cities.gda, 'regatta'), 'po 2 latach');
+        cityLocalCount = { q: macro.quarter, n: 2 }; assert(!hostCityFest(cities.gda, 'regatta'), 'limit kwartału wspólny z C6');
+        const old = Math.random; Math.random = () => 0.001; try { specialProjects.timedOffers = []; processSpecialProjectsQuarterly(); } finally { Math.random = old; }
+        assertEq(specialProjects.timedOffers.length, 0, 'bez ofert czasowych');
+        cityObjects.push({ id: 'fw', c: 'krk', t: 'floodwall', lvl: 1, state: 'done', q: 0, doneQ: macro.quarter, pid: 'fw' }); assertEq(getCityFloodFactor(cities.krk), 0.3, 'wały');
     });
 });

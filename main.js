@@ -231,7 +231,7 @@ function buildSaveSnapshot({ compact = 0 } = {}) {
         aiCompetitors: serializeWithStockRefs(aiCompetitors),
         city: serializeWithStockRefs(city),
         cities, cityLinks, cityMeta, localElection, cityMigration, // 0.19.2a C1, C2, C4, C5
-        cityObjects, // 0.19.2c D1
+        cityObjects, cityFests, // 0.19.2c D1, D5
         centralBank: serializeWithStockRefs(centralBank),
         specialists: typeof serializeSubcontractors === 'function' ? serializeSubcontractors() : serializeWithStockRefs(specialists), // 0.15.5 B6: wersja skrócona
         constructionAwardLog, // 0.15.5 B1: okno wygranych przetargów (pole opcjonalne)
@@ -634,6 +634,7 @@ function applySaveSnapshot(snapshot) {
     localElection = snapshot.localElection && typeof snapshot.localElection === 'object' ? snapshot.localElection : { nextQ: null, campaign: null, last: null, bonus: null }; // C4
     cityMigration = snapshot.cityMigration && Array.isArray(snapshot.cityMigration.flows) ? snapshot.cityMigration : { q: null, flows: [] }; // C5
     cityObjects = Array.isArray(snapshot.cityObjects) ? snapshot.cityObjects : []; // 0.19.2c D1
+    cityFests = Array.isArray(snapshot.cityFests) ? snapshot.cityFests : []; // D5
     if (snapshot.centralBank) centralBank = resolveOther(snapshot.centralBank);
     const savedSpecialists = typeof deserializeSubcontractors === 'function' ? deserializeSubcontractors(snapshot.specialists) : snapshot.specialists;
     if (Array.isArray(savedSpecialists)) specialists = resolveOther(savedSpecialists);
@@ -2145,7 +2146,7 @@ function createNewWorld() {
     initMarketOperators(); // GPW i przyszli operatorzy rynków (markets.js)
     initDefenseSector(); // spółki zbrojeniowe i fundusz Gwardia (defense.js)
     specialProjects = createSpecialProjects(); // projekty specjalne miasta (projects.js)
-    cityObjects = []; // 0.19.2c D1
+    cityObjects = []; cityFests = []; // 0.19.2c D1, D5
     marketStabilityProject = createMarketStabilityProject();
     ensureAllStockSegments(); // 0.14 T1a: sektory z rejestru i segmenty (przed ETF-ami i zatrudnieniem)
     applyStartSubsectors(); // 0.14 T2: podsektory spółek startowych (tabela)

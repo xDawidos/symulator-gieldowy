@@ -461,7 +461,7 @@ function getCityCoverage(c) {
     const mun = getCityMunicipalCount(c), budgetOk = (Number(c.budget) || 0) > 0 ? 8 : -10;
     return {
         security: Math.round(clampValue(getCitySecurity(c) + 30, 0, 100)),
-        municipal: Math.round(clampValue(72 + Math.min(3, mun) * 6 + 0.4 * (getCityInfra(c) - 50) + budgetOk, 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget',
+        municipal: Math.round(clampValue(72 + Math.min(3, mun) * 6 + 0.4 * (getCityInfra(c) - 50) + budgetOk + (typeof getCityMunicipalObjAdj === 'function' ? getCityMunicipalObjAdj(c) : 0), 0, 100)), municipalSrc: mun > 0 ? 'companies' : 'budget', // 0.19.2c: spalarnia +10
         care: Math.round(clampValue(getCityIndex(c, 'health') + 30, 0, 100))
     };
 }

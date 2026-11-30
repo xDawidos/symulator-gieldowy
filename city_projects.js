@@ -287,3 +287,53 @@ function completeAirportObject(p) {
     grantCityProjectBonuses({ id: p.id, name: `Lotnisko — ${getCityById(p.cityId)?.name || ''}`, icon: d.icon, cityId: p.cityId, sectors: d.sectors, bonus: d.bonus });
     return o;
 }
+
+// ---------------------------------------------------------------------------------
+// D5: imprezy miejskie (zastępują projekty czasowe): miasto z wymaganym obiektem albo tagiem, najwyżej 1 na miasto na 2 lata i 2 na kwartał w kraju
+// razem ze zdarzeniami lokalnymi C6; skutek: Turystyka, Usługi (i sektory imprezy) w mieście przez 2 kw., budżet miasta ± przez spółki (bez pieniędzy z niczego).
+// ---------------------------------------------------------------------------------
+const CITY_FESTS = {
+    techfest: { name: 'Festiwal technologii', icon: 'serwer', sectors: ['Technologia', 'Gaming'], req: c => countCityObjects(c, 'expo', 'done') + countCityObjects(c, 'arena', 'done') > 0, reqName: 'centrum wystawiennicze albo hala' },
+    climate:  { name: 'Szczyt klimatyczny', icon: 'lisc', sectors: ['Energia', 'Usługi'], req: c => countCityObjects(c, 'expo', 'done') > 0, reqName: 'centrum wystawiennicze' },
+    culture:  { name: 'Stolica Kultury', icon: 'megafon', sectors: ['Media', 'Turystyka'], req: c => countCityObjects(c, 'opera', 'done') > 0, reqName: 'filharmonia' },
+    games:    { name: 'Igrzyska akademickie', icon: 'medal', sectors: ['Usługi', 'Media'], req: c => !!c.uni && countCityObjects(c, 'stadium', 'done') + countCityObjects(c, 'arena', 'done') > 0, reqName: 'uczelnia i stadion albo hala' },
+    fair:     { name: 'Targi branżowe', icon: 'firma', sectors: ['Usługi', 'Dobra konsumpcyjne'], req: c => countCityObjects(c, 'expo', 'done') > 0, reqName: 'centrum wystawiennicze' },
+    marathon: { name: 'Maraton', icon: 'osoba', sectors: ['Turystyka', 'Usługi'], req: c => countCityObjects(c, 'stadium', 'done') > 0, reqName: 'stadion' },
+    regatta:  { name: 'Regaty', icon: 'transport-sea', sectors: ['Turystyka', 'Usługi'], req: c => (c.tags || []).includes('port'), reqName: 'port' },
+    skijump:  { name: 'Konkurs skoków', icon: 'gwiazdka', sectors: ['Turystyka', 'Media'], req: c => (c.tags || []).includes('spa'), reqName: 'kurort' }
+};
+const CITY_FEST_RULES = { chance: 0.04, cityGapQ: 8, perQuarter: 2, quarters: 2, growth: 0.002, budget: [-0.01, 0.02], log: 12 };
+let cityFests = [];   // [{ id, c, q, until }] — ostatnie imprezy miejskie (zapis v32)
+let cityLocalCount = { q: null, n: 0 }; // zdarzenia lokalne C6 w bieżącym kwartale (wspólny limit 2)
+
+function canCityHostFest(c, id) {
+    const f = CITY_FESTS[id];
+    if (!f || !c?.open || !f.req(c)) return false;
+    return !cityFests.some(x => x.c === c.id && macro.quarter - x.q < CITY_FEST_RULES.cityGapQ);
+}
+function getCityFestRoom() { return CITY_FEST_RULES.perQuarter - (cityLocalCount.q === macro.quarter ? cityLocalCount.n : 0); }
+function hostCityFest(c, id) {
+    if (!canCityHostFest(c, id) || getCityFestRoom() <= 0) return false;
+    const f = CITY_FESTS[id], R = CITY_FEST_RULES, until = macro.quarter + R.quarters, sectors = [...new Set(['Turystyka', 'Usługi', ...f.sectors])];
+    for (const s of stocks) {
+        const w = getCityBonusWeight(s, c.id, sectors);
+        if (!(w > 0)) continue;
+        if (!Array.isArray(s.specialBonuses)) s.specialBonuses = [];
+        s.specialBonuses.push({ projectId: 'fest:' + id, name: `${f.name} — ${c.name}`, icon: f.icon, growth: R.growth * w, valuation: 0, until, city: c.id, w });
+    }
+    if (typeof applyCityEventMoney === 'function') applyCityEventMoney(c, 'festival', Math.abs(Number(c.budget) || 0) * getRandomInRange(...R.budget));
+    cityFests = [{ id, c: c.id, q: macro.quarter, until }, ...cityFests].slice(0, R.log);
+    cityLocalCount = { q: macro.quarter, n: (cityLocalCount.q === macro.quarter ? cityLocalCount.n : 0) + 1 };
+    if (typeof addMacroLog === 'function') addMacroLog(`${c.name}: ${f.name.toLowerCase()}.`);
+    return true;
+}
+function processCityFestsQuarterly() {
+    let n = 0;
+    for (const c of getOpenCities().sort(() => Math.random() - 0.5)) {
+        if (getCityFestRoom() <= 0) break;
+        if (Math.random() >= CITY_FEST_RULES.chance) continue;
+        const ids = Object.keys(CITY_FESTS).filter(id => canCityHostFest(c, id));
+        if (ids.length && hostCityFest(c, getRandomElement(ids))) n++;
+    }
+    return n;
+}

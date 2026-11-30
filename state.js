@@ -331,7 +331,7 @@ function changeReputationWithMayor(amount) {
 /** Co kwartał: start festynu, gdy minęło odliczanie (raz w roku). */
 function processCityQuarterly() {
     ensureCityModel();
-    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); if (typeof processCityEconomyQuarterly === 'function') processCityEconomyQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6; 0.19.2b
+    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); if (typeof processCityFestsQuarterly === 'function') processCityFestsQuarterly(); if (typeof processCityEconomyQuarterly === 'function') processCityEconomyQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6; 0.19.2b
     if (!festival && nextFestivalCountdown <= 0) updateCity();
     if (ensurePpp().offers.filter(o => o.payer !== 'state').length < 2) generatePppOffer(); // nowy projekt PPP co kwartał
 }
@@ -735,6 +735,7 @@ const MEGA_PROJECTS = [
     { id: 'offshore',   name: 'Morska farma wiatrowa',         icon: '🌬️', cost: 55e6, quarters: 8, sectors: ['Energia', 'Chemia'],                   bonus: { growth: 0.009, valuation: 0.05, health: 0.4 } }
 ];
 
+const CITY_FESTS_REPLACE_TIMED = true; // 0.19.2c D5: projekty czasowe stały się imprezami miejskimi (city_projects.js) albo projektami miast (dworzec, wały)
 const MEGA_NATIONAL = ['nuclear', 'offshore']; // 0.19.2c D1: zostają krajowe; reszta MEGA_PROJECTS to definicje projektów miejskich (CITY_PROJECTS)
 
 const TIMED_PROJECT_TEMPLATES = [
@@ -1038,7 +1039,7 @@ function processSpecialProjectsQuarterly() {
         const free = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id));
         if (free.length) createProject(getRandomElement(free));
     }
-    if (specialProjects.timedOffers.length < 2 && Math.random() < 0.25) {
+    if (!CITY_FESTS_REPLACE_TIMED && specialProjects.timedOffers.length < 2 && Math.random() < 0.25) {
         const busy = [...specialProjects.timedOffers.map(o => o.templateId), ...specialProjects.active.filter(p => p.timed).map(p => p.templateId)];
         const template = getRandomElement(TIMED_PROJECT_TEMPLATES.filter(t => !busy.includes(t.id)));
         if (template) {
@@ -1047,7 +1048,7 @@ function processSpecialProjectsQuarterly() {
             logEvent(`⏳ Miasto ogłasza projekt czasowy ${template.icon} ${template.name} — realizacja do ${deadline - quarter} kwartałów.`, 'city');
         }
     }
-    // Boty biorą projekty czasowe.
+    // Boty biorą projekty czasowe (0.19.2c D5: nowych ofert nie ma — zastąpiły je imprezy miejskie).
     for (const offer of [...specialProjects.timedOffers]) {
         if (specialProjects.active.length >= MAX_ACTIVE_PROJECTS + 1 || Math.random() > 0.35) continue;
         const template = TIMED_PROJECT_TEMPLATES.find(t => t.id === offer.templateId);
