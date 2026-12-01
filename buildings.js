@@ -533,3 +533,76 @@ function resolveOfficeConsolidation(stock, cityId, kind) {
     addOfficeHit(main, OFFICE_RULES.reduceComfort, OFFICE_RULES.reduceQ);
     return true;
 }
+
+// =================================================================================
+// BD4: współfinansowanie infrastruktury — miasto bez wolnych punktów zbiera na inwestycję (+5 punktów);
+// spółki dopłacają (≤ 30% kosztu każda), w zamian 8 kw. pierwszeństwa do wolnych punktów i opłata z obiektu (wzór D2).
+// =================================================================================
+const COFIN_RULES = { cost: 1_200_000, tier: [0, 1, 0.6, 0.35], pts: 5, cityShare: 0.6, maxShare: 0.3, raiseQ: 4, buildQ: 4, prioQ: 8, fee: 0.05, feeQ: 20, chance: 0.25, freeBelow: 0.1, botChance: 0.3, botCash: 0.05 };
+const COFIN_NAMES = ['Droga dojazdowa', 'Uzbrojenie terenu', 'Węzeł drogowy', 'Sieć ciepłownicza'];
+function getCofinStats() { if (typeof cityMeta !== 'object' || !cityMeta) return { done: 0, dropped: 0 }; return cityMeta.cofin || (cityMeta.cofin = { done: 0, dropped: 0 }); }
+function getCofinRaised(f) { return (Number(f.city) || 0) + Object.values(f.cos || {}).reduce((t, v) => t + v, 0); }
+function getCofinLeft(f) { return Math.max(0, f.cost - getCofinRaised(f)); }
+/** Miasto otwiera zbiórkę: koszt według szczebla, miasto wpłaca do 60% (w swoim limicie wydatków). */
+function startCityCofin(c) {
+    if (!c?.open || c.cofin) return null;
+    const R = COFIN_RULES, cost = Math.round(R.cost * R.tier[c.tier || 3] * (Number(society?.priceLevel) || 1) / 1000) * 1000;
+    const room = typeof getCitySpendRoom === 'function' ? getCitySpendRoom(c) : Math.max(0, Number(c.budget) || 0), city = Math.min(Math.round(cost * R.cityShare), Math.max(0, Math.floor(room)));
+    c.budget = (Number(c.budget) || 0) - city;
+    c.cofin = { nm: `${getRandomElement(COFIN_NAMES)} ${CITY_BLD_NAMES[(Number(c.nb) || 0) % CITY_BLD_NAMES.length]}`, cost, pts: R.pts, city, cos: {}, untilQ: macro.quarter + R.raiseQ, state: 'raise' };
+    return c.cofin;
+}
+function getCofinMaxFor(f, stock) { return Math.max(0, Math.min(Math.round(f.cost * COFIN_RULES.maxShare) - (f.cos?.[stock.symbol] || 0), getCofinLeft(f))); }
+/** Wpłata spółki (kasa spółki): najwyżej 30% kosztu łącznie i najwyżej brakująca kwota. */
+function joinCityCofin(stock, c, amount, who = 'bot') {
+    const f = c?.cofin; if (!f || f.state !== 'raise' || !stock) return 0;
+    const a = Math.min(Math.round(Number(amount) || 0), getCofinMaxFor(f, stock), Math.max(0, Math.floor(Number(stock.cash) || 0)));
+    if (!(a > 0)) return 0;
+    adjustCompanyCash(stock, -a);
+    adjustBalanceSheet(stock, { assets: -a, retainedEarnings: -a });
+    recordPayment(stock, 'external:miasto', a, `Współfinansowanie: ${f.nm}`);
+    f.cos[stock.symbol] = (f.cos[stock.symbol] || 0) + a;
+    if (who === 'player' && typeof logEvent === 'function') logEvent(`${stock.name} dopłaca ${formatZl(a, 0)} do inwestycji ${f.nm} (${c.name}).`, 'company');
+    return a;
+}
+function finishCityCofin(c) {
+    const f = c.cofin, R = COFIN_RULES, q = macro.quarter;
+    c.capInv = (Number(c.capInv) || 0) + f.pts;
+    const syms = Object.keys(f.cos);
+    if (syms.length) c.prio = { syms, pts: f.pts, untilQ: q + R.prioQ, nm: f.nm };
+    c.cofinFees = [...(c.cofinFees || []).filter(x => x.untilQ > q), ...syms.map(sym => ({ sym, amt: f.cos[sym], untilQ: q + R.feeQ }))];
+    c.cofinDone = [...(c.cofinDone || []), { nm: f.nm, q, pts: f.pts }].slice(-4);
+    c.cofin = null; getCofinStats().done++;
+}
+function dropCityCofin(c) {
+    const f = c.cofin;
+    c.budget = (Number(c.budget) || 0) + (Number(f.city) || 0);
+    for (const [sym, a] of Object.entries(f.cos)) { const s = stocks.find(x => x.symbol === sym); if (s) { adjustCompanyCash(s, a); adjustBalanceSheet(s, { assets: a, retainedEarnings: a }); recordPayment('external:miasto', s, a, `Zwrot: ${f.nm}`); } }
+    c.cofin = null; getCofinStats().dropped++;
+}
+/** Opłata z obiektu: 5% wpłaty rocznie przez 20 kw., z budżetu miasta (tylko z dodatniego). */
+function payCofinFees(c) {
+    for (const x of c.cofinFees || []) {
+        if (x.untilQ <= macro.quarter) continue;
+        const s = stocks.find(y => y.symbol === x.sym && !y.isBankrupt), a = Math.min(x.amt * COFIN_RULES.fee / 4, Math.max(0, Number(c.budget) || 0));
+        if (!s || !(a > 0)) continue;
+        c.budget -= a; adjustCompanyCash(s, a); adjustBalanceSheet(s, { assets: a, retainedEarnings: a }); recordPayment('external:miasto', s, a, 'Opłata z obiektu');
+    }
+    if (c.cofinFees) c.cofinFees = c.cofinFees.filter(x => x.untilQ > macro.quarter);
+}
+function processCityCofinQuarterly() {
+    const R = COFIN_RULES, q = macro.quarter;
+    for (const c of getOpenCities()) {
+        payCofinFees(c);
+        if (c.prio && c.prio.untilQ <= q) c.prio = null;
+        const f = c.cofin;
+        if (!f) { const cap = getCityCapacity(c); if (cap && cap.free < cap.pool * R.freeBelow && Math.random() < R.chance) startCityCofin(c); continue; }
+        if (f.state === 'build') { if (q >= f.readyQ) finishCityCofin(c); continue; }
+        for (const s of stocks) if (!isPlayerControlled(s) && hasCityOffice(s) && getStockOfficeCities(s).includes(c.id) && (Number(s.financialHealth) || 0) >= 0 && Math.random() < R.botChance) joinCityCofin(s, c, s.cash * R.botCash);
+        const left = getCofinLeft(f);
+        if (left <= 0) { f.state = 'build'; f.readyQ = q + R.buildQ; continue; }
+        if (q < f.untilQ) continue;
+        const room = typeof getCitySpendRoom === 'function' ? getCitySpendRoom(c) : 0;
+        if (room >= left) { c.budget -= left; f.city += left; f.state = 'build'; f.readyQ = q + R.buildQ; } else dropCityCofin(c);
+    }
+}

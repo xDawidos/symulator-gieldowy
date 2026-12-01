@@ -266,7 +266,7 @@ function processCityEconomyQuarterly() {
     updateCityClasses();
     updateCityRetail();
     processBranchesQuarterly();
-    if (typeof processOfficesQuarterly === 'function') { processOfficesQuarterly(); updateCityHousing(); processCityPlotsQuarterly(); } // 0.19.2d BD1, BD2
+    if (typeof processOfficesQuarterly === 'function') { processOfficesQuarterly(); updateCityHousing(); processCityPlotsQuarterly(); processCityCofinQuarterly(); } // 0.19.2d BD1, BD2, BD4
     payOfficeReitRent();
     updateCityBroadband();
     updateCityPower();
