@@ -20266,3 +20266,16 @@ group('0.19.2d Strojenie po serii k3', () => {
         processCityPlotsQuarterly(); assert(!(s.plots || []).includes(own), 'sprzedana'); assert(getCityCapacity(c).used <= used - own.pts + 1e-9, 'punkty wolne');
     });
 });
+
+group('0.19.2d B1 Spółki miejskie i prywatne w zapisie', () => {
+    test('zapis → wczytanie: ta sama liczba spółek miejskich i prywatnych, pokrycie Stolicy bez zmian', () => {
+        world192d(2); initializeCityCompanies(); for (const c of getAllCities()) delete c.munInit; ensureMunicipalCompanies();
+        for (const x of stocks) if (x.fundamentals && !x.fundamentals.history) x.fundamentals.history = [];
+        const nm = municipalCompanies.length, np = privateCompanies.length, cap = getCityMunicipalCount(city), krk = getCityMunicipalCount(cities.krk);
+        const snap = JSON.parse(JSON.stringify(buildSaveSnapshot()));
+        municipalCompanies = []; privateCompanies = [];
+        assert(applySaveSnapshot(snap).ok, 'wczytanie');
+        assertEq(municipalCompanies.length, nm, 'miejskie'); assertEq(privateCompanies.length, np, 'prywatne');
+        assertEq(getCityMunicipalCount(city), cap, 'Stolica'); assertEq(getCityMunicipalCount(getCityById('krk')), krk, 'Kraków');
+    });
+});

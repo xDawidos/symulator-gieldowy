@@ -232,6 +232,7 @@ function buildSaveSnapshot({ compact = 0 } = {}) {
         city: serializeWithStockRefs(city),
         cities, cityLinks, cityMeta, localElection, cityMigration, // 0.19.2a C1, C2, C4, C5
         cityObjects, cityFests, bigEvent, bigEventHistory, universities, universitiesMeta, // 0.19.2c D1, D5, D6, D7
+        municipalCompanies, privateCompanies, // 0.19.2d B1: spółki miejskie (BD5) i prywatne
         centralBank: serializeWithStockRefs(centralBank),
         specialists: typeof serializeSubcontractors === 'function' ? serializeSubcontractors() : serializeWithStockRefs(specialists), // 0.15.5 B6: wersja skrócona
         constructionAwardLog, // 0.15.5 B1: okno wygranych przetargów (pole opcjonalne)
@@ -634,6 +635,8 @@ function applySaveSnapshot(snapshot) {
     localElection = snapshot.localElection && typeof snapshot.localElection === 'object' ? snapshot.localElection : { nextQ: null, campaign: null, last: null, bonus: null }; // C4
     cityMigration = snapshot.cityMigration && Array.isArray(snapshot.cityMigration.flows) ? snapshot.cityMigration : { q: null, flows: [] }; // C5
     cityObjects = Array.isArray(snapshot.cityObjects) ? snapshot.cityObjects : []; // 0.19.2c D1
+    if (Array.isArray(snapshot.municipalCompanies)) municipalCompanies = snapshot.municipalCompanies; // 0.19.2d B1
+    if (Array.isArray(snapshot.privateCompanies)) privateCompanies = snapshot.privateCompanies;
     cityFests = Array.isArray(snapshot.cityFests) ? snapshot.cityFests : []; // D5
     bigEvent = snapshot.bigEvent && typeof snapshot.bigEvent === 'object' ? snapshot.bigEvent : null; bigEventHistory = Array.isArray(snapshot.bigEventHistory) ? snapshot.bigEventHistory : []; // D6
     universities = Array.isArray(snapshot.universities) ? snapshot.universities : []; universitiesMeta = snapshot.universitiesMeta && typeof snapshot.universitiesMeta === 'object' ? snapshot.universitiesMeta : { lastQ: null }; // D7
