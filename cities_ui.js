@@ -161,10 +161,12 @@ function getCityProjects(c) {
 function renderCityCard(el, c) {
     if (!el) return;
     if (!c.open) { el.innerHTML = `<header class="cq-ch"><button type="button" class="btn-ghost" onclick="switchCityTab('main')">${uiIcon('cofnij', 14)}Mapa</button><h3>${escapeHtml(c.name)}</h3><span class="muted">${CITY_TIER_NAMES[c.tier]} · zamknięte</span>${cityTagPills(c)}</header><section class="sec"><dl class="kv"><dt>Połączenie</dt><dd>${escapeHtml(getClosedCityLinkText(c) || 'brak')}</dd></dl></section>`; return; }
-    const sub = `<div class="cq-sub" role="tablist" aria-label="Karta miasta">${[['overview', 'Przegląd'], ['economy', 'Gospodarka'], ['projects', 'Projekty']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${(cityUi.sub || 'overview') === k}" onclick="cityUi.sub='${k}'; renderCityCard(document.getElementById('city-content-card'), getCityById('${c.id}'))">${n}</button>`).join('')}</div>`; // 0.19.2b: makieta 52
+    const sub = `<div class="cq-sub" role="tablist" aria-label="Karta miasta">${[['overview', 'Przegląd'], ['economy', 'Gospodarka'], ['projects', 'Projekty'], ['estate', 'Nieruchomości'], ['municipal', 'Spółki miejskie']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${(cityUi.sub || 'overview') === k}" onclick="cityUi.sub='${k}'; renderCityCard(document.getElementById('city-content-card'), getCityById('${c.id}'))">${n}</button>`).join('')}</div>`; // 0.19.2b: makieta 52
     const head = `<header class="cq-ch"><button type="button" class="btn-ghost" onclick="switchCityTab('main')">${uiIcon('cofnij', 14)}Mapa</button><h3>${escapeHtml(c.name)}</h3><span class="muted">${CITY_TIER_NAMES[c.tier]}</span>${cityTagPills(c)}</header>`;
     if (cityUi.sub === 'economy') { el.innerHTML = head + sub + renderCityEconomy(c); return; }
     if (cityUi.sub === 'projects' && typeof renderCityProjectsTab === 'function') { el.innerHTML = head + sub + renderCityProjectsTab(c); return; } // 0.19.2c (54)
+    if (cityUi.sub === 'estate' && typeof renderCityRealEstateTab === 'function') { el.innerHTML = head + sub + renderCityRealEstateTab(c); return; } // 0.19.2d (58)
+    if (cityUi.sub === 'municipal' && typeof renderCityMunicipalTab === 'function') { el.innerHTML = head + sub + renderCityMunicipalTab(c); return; } // 0.19.2d (59)
     const sat = Math.round(getCitySatisfaction(c)), life = Math.round(getCityLife(c)), pol = Math.round(getCityPollution(c)), sec = Math.round(getCitySecurity(c)), infra = Math.round(getCityInfra(c)), y = c.lastYear || {};
     const favor = Number(c.favorUntilQ) > macro.quarter ? `przychylne do ${formatQuarterDate(c.favorUntilQ)}` : 'neutralne', capital = c === city;
     const st = (k, v, cls = '') => `<div class="bank-ticker-item${cls}"><span>${k}</span><strong>${v}</strong></div>`;
@@ -305,7 +307,7 @@ function renderCompanyHqBlock(stock, manage = false) {
         <div class="seat"><span><b>${escapeHtml(hq.name)}</b></span><span class="muted small">siedziba od ${formatQuarterDate(stock.hqSinceQ || 0)}</span>${cityTagPills(hq)}</div>${fx.length ? `<ul class="list-plain fxl">${fx.map(([t, txt, v]) => `<li>${uiIcon(CITY_TAGS[t][1], 14)}${escapeHtml(txt)}<span class="n">${escapeHtml(v)}</span></li>`).join('')}</ul>` : ''}
         ${br.length ? `<ul class="list-plain br" aria-label="Oddziały"><li class="hdr" aria-hidden="true"><span>Miasto</span><span>Skutek</span><span class="n">Przychody</span><span class="n">Utrzymanie</span></li>${rows}</ul>` : '<p class="muted small">brak oddziałów</p>'}${cons}`;
     if (manage) out += renderNewBranchList(stock) + renderHqMove(stock);
-    return out + '</section>';
+    return out + '</section>' + (manage && typeof renderCompanyOfficesBlock === 'function' ? renderCompanyOfficesBlock(stock, true) : ''); // 0.19.2d (60): blok Biura pod siedzibą i oddziałami z 51
 }
 function renderNewBranchList(stock) {
     const br = stock.branches || [], lim = getBranchLimit(stock), full = br.length >= lim, id = `lim-${stock.symbol}`, ex = exchanges[stock.exchange]?.name || '';

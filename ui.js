@@ -9194,6 +9194,7 @@ function openTakeoverModal(symbol) {
             <div class="bank-ticker-item"><span>Cena oferty (premia ${formatNumberPl(((offer.premium || 0) * 100), 0)}%)</span><strong>${formatZl(offer.buyoutPricePerShare)}</strong></div>
             <div class="bank-ticker-item"><span>Udział funduszu</span><strong>${formatNumberPl((pct * 100), 1)}% · ${formatZl(value, 0)}</strong></div>
         </div>
+        ${typeof renderTakeoverFixedAssets === 'function' ? renderTakeoverFixedAssets(target) : ''}
         <p class="text-sm">${escapeHtml(process.statusMessage || '')}</p>
         ${defense}
         ${decided ? `<p class="text-info">${decided}</p>` : `

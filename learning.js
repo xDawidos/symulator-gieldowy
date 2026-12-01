@@ -2280,6 +2280,16 @@ Object.assign(ACADEMY_ENTRIES, {
             { q: 'Kiedy są wybory samorządowe?', a: ['w połowie kadencji Sejmu', 'razem z wyborami do Sejmu', 'co roku'], c: 0 }
         ]
     },
+    biura: { // 0.19.2d
+        title: 'Biura, budynki i działki', get icon() { return academyIcon('blok'); },
+        text: 'Biuro spółki ma pięć poziomów: od garażu przez małe biuro, piętro w biurowcu i własny biurowiec po kampus. Wyższy poziom mieści więcej ludzi i ma więcej slotów na ulepszenia (parking, kantyna, centrum szkoleniowe, certyfikat eko). Biuro można wynajmować (niski koszt wejścia, wyższy czynsz) albo mieć na własność (wysoka cena, niższe koszty, majątek w bilansie). Sprzedaż od ręki REIT-owi kosztuje 15–25% wartości, sprzedaż innej spółce trwa 2–4 kwartały. Zatłoczenie, afery biurowe i polityka „Wyzysk” obniżają komfort pracy. Miasto ma pulę punktów infrastruktury: biurowiec zajmuje 2, fabryka 3, magazyn 2, kupiona działka rezerwuje swoje punkty. Działka z szarej strefy jest o 20–40% tańsza, ale wykrycie oznacza karę, unieważnienie i aferę burmistrza. Spółki mogą współfinansować inwestycję miasta (do 30% kosztu) w zamian za pierwszeństwo do nowych punktów przez 8 kwartałów.',
+        example: () => { const s = typeof stocks === 'object' ? stocks.find(x => x.offices?.length > 1) : null; return s ? `${s.name}: ${s.offices.length} biura, komfort pracy ${getStockComfort(s)}.` : ''; },
+        quiz: [
+            { q: 'Ile slotów na ulepszenia ma piętro w biurowcu (poziom 3)?', a: ['4', '2', '8'], c: 0 },
+            { q: 'Ile kosztuje sprzedaż biura od ręki?', a: ['15–25% wartości', 'nic', 'połowę wartości'], c: 0 },
+            { q: 'Co daje współfinansowanie inwestycji miasta?', a: ['pierwszeństwo do nowych punktów przez 8 kw.', 'zwolnienie z podatku', 'darmowe biuro'], c: 0 }
+        ]
+    },
     siedziby: { // 0.19.2b
         title: 'Siedziby i oddziały', get icon() { return academyIcon('miasto'); },
         text: 'Każda spółka krajowa ma siedzibę w jednym z miast i może otwierać oddziały: na Giełdzie Śmieciowej i Brązowej 1, na Srebrnej i Złotej 3, na Platynowej i elitarnych 6, najwyżej jeden w mieście. Oddział kosztuje 3–5% rocznego przychodu, ma utrzymanie co kwartał i dokłada 3–6% przychodu oraz specjalizację miasta. Biura zajmują pojemność miasta; miasto ponad pojemność ma wyższe płace, podatek i zanieczyszczenie. Po fuzji dwa biura w tym samym mieście przechodzą konsolidację.',
