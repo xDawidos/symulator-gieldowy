@@ -1,0 +1,667 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Makieta UI — Katalog i karta projektu spółki</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>/* KOPIA tokens.css (podgląd plików w aplikacji nie wczytuje plików obok) */
+/* Tokeny redesignu 0.14.5 — kierunek A · Terminal (tylko ciemny motyw).
+   WYGENEROWANE z plany/design/tokens.json przez plany/design/narzedzia/gen_tokens.py — nie edytuj ręcznie.
+   Te same nazwy co zmienne w Figmie: color/bg/base → --color-bg-base. */
+
+:root {
+  color-scheme: dark; /* natywne paski przewijania, listy i pola w ciemnym motywie */
+  /* Prymitywy (nie używać bezpośrednio w komponentach) */
+  --ink-950: #07090D;
+  --ink-900: #0A0D12;
+  --ink-850: #0D1117;
+  --ink-800: #10141B;
+  --ink-750: #161B24;
+  --ink-700: #1F2631;
+  --ink-600: #2B3442;
+  --ink-500: #465163;
+  --ink-400: #6B778A;
+  --ink-300: #8792A3;
+  --ink-200: #B4BDCB;
+  --ink-100: #E8ECF2;
+  --amber-200: #FFD98A;
+  --amber-300: #FFC861;
+  --amber-400: #F5A524;
+  --amber-950: #1A1204;
+  --green-400: #3DDC84;
+  --red-400: #FF6B6B;
+  --blue-400: #5AB0FF;
+  --teal-400: #2DD4BF;
+  --violet-400: #B794F6;
+  --yellow-400: #EAB308;
+  --white-a04: rgba(255, 255, 255, 0.04);
+  --white-a08: rgba(255, 255, 255, 0.08);
+  --black-a60: rgba(0, 0, 0, 0.60);
+  --black-a75: rgba(0, 0, 0, 0.75);
+  --amber-a08: rgba(245, 165, 36, 0.08);
+  --amber-a14: rgba(245, 165, 36, 0.14);
+  --amber-a35: rgba(245, 165, 36, 0.35);
+  --green-a14: rgba(61, 220, 132, 0.14);
+  --red-a14: rgba(255, 107, 107, 0.14);
+  --red-a35: rgba(255, 107, 107, 0.35);
+  --blue-a14: rgba(90, 176, 255, 0.14);
+  --exchange-junk: #8B8F7A;
+  --exchange-bronze: #C08451;
+  --exchange-silver: #A8B2BD;
+  --exchange-gold: #D4AF37;
+  --exchange-platinum: #9FD3D6;
+  --exchange-ruby: #E0446E;
+  --exchange-emerald: #2ECC71;
+  --exchange-diamond: #B9F2FF;
+  --exchange-internet: #5AB0FF;
+  --orange-400: #FF9F43;
+  --green-300: #8CE5B0;
+  --rose-400: #FF5C8A;
+  --yellow-300: #FFE066;
+
+  /* Kolory semantyczne */
+  --color-bg-base: var(--ink-900); /* tło strony */
+  --color-bg-surface: var(--ink-800); /* panele, karty, okna */
+  --color-bg-raised: var(--ink-750); /* nagłówek tabeli, mini-karty, pola, dymki */
+  --color-bg-sunken: var(--ink-850); /* podnagłówki sektorów, pasek newsów */
+  --color-bg-hover: var(--white-a04); /* najechanie na wiersz/przycisk */
+  --color-bg-pressed: var(--white-a08); /* wciśnięty / wybrany wiersz */
+  --color-bg-overlay: var(--black-a75); /* zasłona pod oknem */
+  --color-bg-accent: var(--amber-400); /* przycisk główny, znacznik */
+  --color-bg-accent-hover: var(--amber-300); /* przycisk główny — najechanie */
+  --color-bg-accent-soft: var(--amber-a14); /* wybrany chip, aktywna pozycja menu */
+  --color-bg-up-soft: var(--green-a14); /* tło chipa wzrostu */
+  --color-bg-down-soft: var(--red-a14); /* tło chipa spadku */
+  --color-bg-warn-soft: var(--amber-a08); /* tło ostrzeżenia */
+  --color-bg-info-soft: var(--blue-a14); /* tło informacji */
+  --color-bg-danger: var(--red-400); /* przycisk niebezpieczny (tylko w potwierdzeniu) */
+  --color-text-primary: var(--ink-100); /* tekst główny, liczby */
+  --color-text-secondary: var(--ink-200); /* tekst drugorzędny */
+  --color-text-muted: var(--ink-300); /* podpisy, meta, etykiety (min. 12 px) */
+  --color-text-disabled: var(--ink-400); /* tekst wyłączony (nie dotyczy AA) */
+  --color-text-on-accent: var(--amber-950); /* tekst na bursztynie */
+  --color-text-on-danger: var(--ink-950); /* tekst na czerwonym przycisku */
+  --color-text-accent: var(--amber-400); /* wyróżnienie, link */
+  --color-text-up: var(--green-400); /* zysk / wzrost (zawsze ze znakiem ▲ lub +) */
+  --color-text-down: var(--red-400); /* strata / spadek (zawsze ze znakiem ▼ lub −) */
+  --color-text-warn: var(--amber-300); /* ostrzeżenie (zawsze z ikoną) */
+  --color-text-info: var(--blue-400); /* informacja */
+  --color-border-subtle: var(--ink-700); /* linie podziału, ramki kart (dekoracyjne) */
+  --color-border-default: var(--ink-600); /* ramki chipów, przycisków drugorzędnych */
+  --color-border-strong: var(--ink-400); /* ramki pól formularza (≥3:1) */
+  --color-border-accent: var(--amber-400); /* wybrany chip/segment */
+  --color-border-warn: var(--amber-a35); /* ramka ostrzeżenia */
+  --color-border-down: var(--red-a35); /* ramka błędu / okna zagrożenia */
+  --color-focus: var(--amber-200); /* obrys fokusu (2 px + 2 px odstępu) */
+  --color-chart-fund: var(--amber-400); /* wykres: Twój fundusz */
+  --color-chart-index: var(--blue-400); /* wykres: GIG / indeks */
+  --color-chart-rivals: var(--violet-400); /* wykres: rywale */
+  --color-chart-up: var(--green-400); /* świeca rosnąca (pusta w środku) */
+  --color-chart-down: var(--red-400); /* świeca malejąca (pełna) */
+  --color-section-bank: var(--amber-400); /* akcent okna: Bank */
+  --color-section-ju: var(--teal-400); /* akcent okna: Klienci i rynek JU */
+  --color-section-state: var(--red-400); /* akcent okna: Państwo */
+  --color-section-city: var(--green-400); /* akcent okna: Miasto */
+  --color-section-build: var(--yellow-400); /* akcent okna: Budownictwo */
+  --color-section-grey: var(--violet-400); /* akcent okna: Szara strefa */
+  --color-phase-accumulation: var(--teal-400); /* faza: Akumulacja (zawsze z ikoną i nazwą) */
+  --color-phase-bull: var(--green-400); /* faza: Hossa */
+  --color-phase-euphoria: var(--yellow-300); /* faza: Euforia */
+  --color-phase-distribution: var(--violet-400); /* faza: Dystrybucja */
+  --color-phase-bear: var(--red-400); /* faza: Bessa */
+  --color-phase-capitulation: var(--rose-400); /* faza: Kapitulacja */
+  --color-sentiment-extreme-fear: var(--red-400); /* wskaźnik < 20 (z liczbą i słowem) */
+  --color-sentiment-fear: var(--orange-400); /* wskaźnik 20–40 */
+  --color-sentiment-neutral: var(--ink-300); /* wskaźnik 40–60 */
+  --color-sentiment-greed: var(--green-300); /* wskaźnik 60–80 */
+  --color-sentiment-extreme-greed: var(--green-400); /* wskaźnik > 80 */
+  --color-section-market: var(--blue-400); /* akcent okna: Rynek (L5) */
+
+  /* Odstępy, promienie, rozmiary (px) */
+  --space-half: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-full: 999px;
+  --size-control-sm: 28px;
+  --size-control-md: 34px;
+  --size-control-lg: 40px;
+  --size-row: 40px;
+  --size-row-compact: 32px;
+  --size-row-sector: 28px;
+  --size-icon-sm: 14px;
+  --size-icon-md: 16px;
+  --size-icon-lg: 20px;
+  --size-topbar: 60px;
+  --size-ticker: 28px;
+  --size-sidebar: 220px;
+  --size-target-min: 24px;
+
+  /* Typografia */
+  --font-family-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-family-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --text-display-size: 28px; --text-display-line: 34px; --text-display-weight: 600; --text-display-track: -0.01em;
+  --text-heading-lg-size: 20px; --text-heading-lg-line: 26px; --text-heading-lg-weight: 600; --text-heading-lg-track: 0em;
+  --text-heading-md-size: 16px; --text-heading-md-line: 22px; --text-heading-md-weight: 600; --text-heading-md-track: 0em;
+  --text-heading-sm-size: 14px; --text-heading-sm-line: 20px; --text-heading-sm-weight: 600; --text-heading-sm-track: 0.04em;
+  --text-body-size: 14px; --text-body-line: 20px; --text-body-weight: 400; --text-body-track: 0em;
+  --text-body-strong-size: 14px; --text-body-strong-line: 20px; --text-body-strong-weight: 600; --text-body-strong-track: 0em;
+  --text-body-sm-size: 13px; --text-body-sm-line: 18px; --text-body-sm-weight: 400; --text-body-sm-track: 0em;
+  --text-caption-size: 12px; --text-caption-line: 16px; --text-caption-weight: 400; --text-caption-track: 0em;
+  --text-label-size: 12px; --text-label-line: 16px; --text-label-weight: 600; --text-label-track: 0.06em;
+  --text-num-sm-size: 13px; --text-num-sm-line: 18px; --text-num-sm-weight: 400; --text-num-sm-track: 0em;
+  --text-num-md-size: 14px; --text-num-md-line: 20px; --text-num-md-weight: 400; --text-num-md-track: 0em;
+  --text-num-strong-size: 14px; --text-num-strong-line: 20px; --text-num-strong-weight: 600; --text-num-strong-track: 0em;
+  --text-num-lg-size: 18px; --text-num-lg-line: 24px; --text-num-lg-weight: 600; --text-num-lg-track: 0em;
+  --text-num-xl-size: 24px; --text-num-xl-line: 30px; --text-num-xl-weight: 600; --text-num-xl-track: 0em;
+
+  /* Cienie i ruch */
+  --shadow-popover: 0px 8px 24px 0px rgba(0, 0, 0, 0.50);
+  --shadow-modal: 0px 16px 48px 0px rgba(0, 0, 0, 0.60), 0px 0px 0px 1px rgba(255, 255, 255, 0.04);
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-ease: cubic-bezier(.2,.8,.2,1);
+  --focus-ring: 0 0 0 2px var(--color-bg-base), 0 0 0 4px var(--color-focus);
+
+  /* Zmienne komponentów (aliasy — komponent czyta tylko swoje zmienne) */
+  --btn-height: var(--size-control-md);
+  --btn-height-sm: var(--size-control-sm);
+  --btn-pad-x: var(--space-4);
+  --btn-pad-x-sm: var(--space-3);
+  --btn-radius: var(--radius-sm);
+  --chip-height: var(--size-control-sm);
+  --chip-pad-x: var(--space-3);
+  --chip-radius: var(--radius-sm);
+  --field-height: var(--size-control-md);
+  --field-border: var(--color-border-strong);
+  --field-bg: var(--color-bg-base);
+  --card-bg: var(--color-bg-surface);
+  --card-border: var(--color-border-subtle);
+  --card-radius: var(--radius-md);
+  --card-pad: var(--space-4);
+  --table-row: var(--size-row);
+  --table-row-sector: var(--size-row-sector);
+  --table-head-bg: var(--color-bg-raised);
+  --table-sector-bg: var(--color-bg-sunken);
+  --table-line: var(--color-border-subtle);
+  --modal-bg: var(--color-bg-surface);
+  --modal-radius: var(--radius-lg);
+  --modal-shadow: var(--shadow-modal);
+  --modal-accent: var(--color-border-default);
+  --modal-w-sm: 440px;
+  --modal-w-md: 640px;
+  --modal-w-lg: 820px;
+  --modal-w-xl: 1100px;
+  --toast-w: 360px;
+  --toast-bg: var(--color-bg-raised);
+  --toast-shadow: var(--shadow-popover);
+  --nav-item-h: var(--size-control-md);
+  --nav-active-bg: var(--color-bg-accent-soft);
+  --mood-meter-w: 120px;
+  --mood-meter-h: 4px;
+  --gauge-size: 220px;
+  --achievement-w: 220px;
+  --sparkline-h: 32px;
+
+  /* Sekcja okna: .modal--bank itd. nadpisuje --modal-accent */
+}
+.modal--bank { --modal-accent: var(--color-section-bank); }
+.modal--ju { --modal-accent: var(--color-section-ju); }
+.modal--state { --modal-accent: var(--color-section-state); }
+.modal--city { --modal-accent: var(--color-section-city); }
+.modal--build { --modal-accent: var(--color-section-build); }
+.modal--grey { --modal-accent: var(--color-section-grey); }
+
+/* Klasy typografii (te same nazwy co style tekstu w Figmie: text/body → .t-body) */
+.t-display { font-family: var(--font-family-sans); font-size: var(--text-display-size); line-height: var(--text-display-line); font-weight: var(--text-display-weight); letter-spacing: var(--text-display-track); }
+.t-heading-lg { font-family: var(--font-family-sans); font-size: var(--text-heading-lg-size); line-height: var(--text-heading-lg-line); font-weight: var(--text-heading-lg-weight); letter-spacing: var(--text-heading-lg-track); }
+.t-heading-md { font-family: var(--font-family-sans); font-size: var(--text-heading-md-size); line-height: var(--text-heading-md-line); font-weight: var(--text-heading-md-weight); letter-spacing: var(--text-heading-md-track); }
+.t-heading-sm { font-family: var(--font-family-sans); font-size: var(--text-heading-sm-size); line-height: var(--text-heading-sm-line); font-weight: var(--text-heading-sm-weight); letter-spacing: var(--text-heading-sm-track); text-transform: uppercase; }
+.t-body { font-family: var(--font-family-sans); font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--text-body-weight); letter-spacing: var(--text-body-track); }
+.t-body-strong { font-family: var(--font-family-sans); font-size: var(--text-body-strong-size); line-height: var(--text-body-strong-line); font-weight: var(--text-body-strong-weight); letter-spacing: var(--text-body-strong-track); }
+.t-body-sm { font-family: var(--font-family-sans); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); font-weight: var(--text-body-sm-weight); letter-spacing: var(--text-body-sm-track); }
+.t-caption { font-family: var(--font-family-sans); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--text-caption-weight); letter-spacing: var(--text-caption-track); }
+.t-label { font-family: var(--font-family-sans); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--text-label-weight); letter-spacing: var(--text-label-track); text-transform: uppercase; }
+.t-num-sm { font-family: var(--font-family-mono); font-size: var(--text-num-sm-size); line-height: var(--text-num-sm-line); font-weight: var(--text-num-sm-weight); letter-spacing: var(--text-num-sm-track); font-variant-numeric: tabular-nums; }
+.t-num-md { font-family: var(--font-family-mono); font-size: var(--text-num-md-size); line-height: var(--text-num-md-line); font-weight: var(--text-num-md-weight); letter-spacing: var(--text-num-md-track); font-variant-numeric: tabular-nums; }
+.t-num-strong { font-family: var(--font-family-mono); font-size: var(--text-num-strong-size); line-height: var(--text-num-strong-line); font-weight: var(--text-num-strong-weight); letter-spacing: var(--text-num-strong-track); font-variant-numeric: tabular-nums; }
+.t-num-lg { font-family: var(--font-family-mono); font-size: var(--text-num-lg-size); line-height: var(--text-num-lg-line); font-weight: var(--text-num-lg-weight); letter-spacing: var(--text-num-lg-track); font-variant-numeric: tabular-nums; }
+.t-num-xl { font-family: var(--font-family-mono); font-size: var(--text-num-xl-size); line-height: var(--text-num-xl-line); font-weight: var(--text-num-xl-weight); letter-spacing: var(--text-num-xl-track); font-variant-numeric: tabular-nums; }
+
+</style>
+<style>
+/* ===== Rama makiety (do gry nie idzie) ===== */
+html, body { margin: 0; background: #05070a; color: var(--color-text-primary); font-family: var(--font-family-sans); font-size: 13px; line-height: 1.45; }
+.frame-title { max-width: 1100px; margin: 24px auto 8px; padding: 0 16px; font-size: 18px; font-weight: 600; }
+.frame-sub { max-width: 1100px; margin: 0 auto 12px; padding: 0 16px; font-size: 13px; color: var(--color-text-muted); }
+.wrap { max-width: 1100px; margin: 0 auto 40px; padding: 0 16px; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+.n { font-family: var(--font-family-mono); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.up { color: var(--color-text-up); } .down { color: var(--color-text-down); }
+.win { border: 1px solid var(--ink-700); border-top: 3px solid var(--color-section-state); border-radius: 6px; background: var(--color-bg-surface); padding: 16px 20px 24px; }
+.win > h2 { margin: 0 0 12px; font-family: 'IBM Plex Sans Condensed', var(--font-family-sans); font-size: 20px; font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.card { padding: 12px 14px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); min-width: 0; }
+.card > header { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.card > header > span:first-child { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; background: var(--color-bg-surface); color: var(--color-text-secondary); }
+.card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.card header small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.card p { margin: 0; color: var(--color-text-secondary); }
+.ghost i { display: block; height: 10px; margin: 7px 0; border-radius: 2px; background: var(--ink-750); }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ===== Wspólne bloki 0.19.1 (Polityka): pigułki, mierniki, listy ===== */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--ink-600); border-radius: 6px; background: var(--color-bg-surface); color: var(--color-text-primary); font: 600 12px var(--font-family-sans); cursor: pointer; }
+.btn.pri { background: var(--color-bg-accent); border-color: var(--color-bg-accent); color: var(--color-text-on-accent); }
+.btn:disabled { color: var(--color-text-disabled); border-color: var(--ink-700); background: transparent; cursor: not-allowed; }
+.full { grid-column: 1 / -1; }
+.hd, .card > header.hd { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-bottom: 10px; }
+.hd > span:first-child { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; background: var(--color-bg-surface); color: var(--color-text-secondary); }
+.hd h3 { margin: 0; font-size: 14px; font-weight: 600; } .hd small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; }
+.sec h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); } .sec h4:first-child { margin-top: 0; }
+.muted { color: var(--color-text-muted); } .small { font-size: 12px; }
+/* pigułka: zawsze tekst (i zwykle ikona), kolor tylko wzmacnia */
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--ink-600); border-radius: 999px; font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+.pill.acc { border-color: var(--color-border-accent); color: var(--color-text-accent); }
+.pill.warn { border-color: var(--color-border-warn); color: var(--color-text-warn); }
+.pill.down { border-color: var(--color-border-down); color: var(--color-text-down); }
+.pill.up { border-color: var(--green-a35, var(--ink-500)); color: var(--color-text-up); }
+/* pasek wartości: --v (0–100%), opcjonalna kreska progu --mark */
+.meter { display: block; position: relative; height: 6px; border-radius: 3px; background: var(--ink-700); }
+.meter > i { position: absolute; inset: 0 auto 0 0; width: var(--v); border-radius: 3px; background: var(--color-text-secondary); }
+.meter > b { position: absolute; top: -3px; left: var(--mark); width: 2px; height: 12px; background: var(--color-text-primary); }
+.meter.warn > i { background: var(--color-text-warn); } .meter.down > i { background: var(--color-text-down); }
+/* pasek dwustronny (−100…100): wypełnienie od środka */
+.meter.mid > i { left: min(50%, var(--v)); width: calc(max(50%, var(--v)) - min(50%, var(--v))); border-radius: 0; }
+.meter.mid::after { content: ''; position: absolute; top: -3px; left: calc(50% - 1px); width: 2px; height: 12px; background: var(--ink-400); }
+.kv { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.kv dt { color: var(--color-text-secondary); } .kv dd { margin: 0; text-align: right; font-family: var(--font-family-mono); }
+.kv dd small { display: block; font-family: var(--font-family-sans); font-size: 11px; color: var(--color-text-muted); }
+.note { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; padding: 8px 10px; border-radius: 4px; background: var(--color-bg-sunken); font-size: 12px; color: var(--color-text-secondary); }
+.note > svg { margin-top: 1px; color: var(--color-text-muted); }
+.note.warn { background: var(--color-bg-warn-soft); border: 1px solid var(--color-border-warn); } .note.warn > svg { color: var(--color-text-warn); }
+.note.down { border: 1px solid var(--color-border-down); } .note.down > svg { color: var(--color-text-down); }
+.steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 6px 0 10px; }
+.steps i { height: 6px; border-radius: 2px; background: var(--ink-700); } .steps i.on { background: var(--color-text-secondary); } .steps i.now { background: var(--color-text-primary); }
+.steps i.next { outline: 1px dashed var(--color-text-secondary); outline-offset: 1px; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ink-700); color: var(--color-text-muted); font-size: 12px; }
+.acts > span:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
+.lst { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; }
+.lst > li { padding: 7px 0; border-bottom: 1px solid var(--ink-800); }
+.lst > li:last-child { border-bottom: 0; }
+.ev { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 8px; align-items: start; }
+.ev > svg { margin-top: 2px; color: var(--color-text-muted); } .ev small { grid-column: 2 / -1; color: var(--color-text-muted); font-size: 12px; }
+@media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+/* rama: ramka „800 px” pokazuje układ wąski (w grze robi to @media max-width: 860px) */
+.narrow .two, .narrow .mo, .narrow .ets, .narrow .pair { grid-template-columns: minmax(0, 1fr); }
+.pill { white-space: normal; }
+
+
+/* mapa kraju i karta miasta: wspólne dla 47–50 i 53 */
+.win.city { border-top-color: var(--color-section-city); }
+.mapbox { border: 1px solid var(--ink-700); border-radius: 6px; background: var(--ink-950); overflow: hidden; }
+.map { display: block; width: 100%; height: auto; }
+.map .out { fill: var(--ink-850); stroke: var(--ink-600); stroke-width: 1.5; }
+.lk { fill: none; stroke: var(--ink-300); stroke-width: 2; } .lk.k { stroke: var(--ink-400); stroke-width: 1.6; } .tie { fill: none; stroke: var(--ink-400); stroke-width: 7; stroke-dasharray: 1.5 7; stroke-linecap: butt; }
+.lk.is-bud { stroke: var(--color-text-info); stroke-dasharray: 9 6; stroke-width: 2.4; } .lk.is-plan { stroke: var(--ink-300); stroke-dasharray: 1 7; stroke-width: 2.6; }
+.lt rect { fill: var(--ink-900); stroke: var(--ink-500); stroke-width: 1; } .lt text { fill: var(--color-text-primary); stroke: none; font: 600 11px var(--font-family-mono); text-anchor: middle; }
+.cty { cursor: pointer; } .cty .pt { fill: var(--ink-200); stroke: var(--ink-950); stroke-width: 2; } .cty.t1 .pt { fill: var(--ink-100); } .cty.off .pt { fill: var(--ink-900); stroke: var(--ink-400); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.cty text { stroke: var(--ink-950); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; fill: var(--color-text-primary); } .cty .nm { font-family: var(--font-family-sans); font-weight: 600; } .cty .v { font: 11px var(--font-family-mono); fill: var(--color-text-secondary); } .cty.off .nm, .cty.off .v { fill: var(--ink-300); font-weight: 400; }
+.cty .ti svg { color: var(--ink-200); stroke-width: 2; } .cty .pi { color: var(--ink-950); stroke-width: 2.4; } .cty .ring { fill: none; stroke: var(--color-text-primary); stroke-width: 2; }
+.cty:focus { outline: none; } .cty:focus-visible .pt { stroke: var(--color-focus); stroke-width: 3; }
+.fl path { fill: none; stroke: var(--color-text-info); stroke-width: var(--w); opacity: .9; } .fl .lt rect { stroke: var(--color-text-info); } .mhp { fill: var(--color-text-info) !important; stroke: none !important; }
+.lay { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .lay button { display: inline-flex; gap: 6px; align-items: center; height: 30px; padding: 0 10px; border: 1px solid var(--ink-600); border-radius: 999px; background: var(--color-bg-surface); color: var(--color-text-secondary); font: 600 12px var(--font-family-sans); cursor: pointer; } .lay button[aria-pressed="true"] { border-color: var(--color-border-accent); background: var(--color-bg-accent-soft); color: var(--color-text-primary); }
+.lgd { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--color-text-secondary); } .lgd span { display: inline-flex; gap: 6px; align-items: center; } .lgd svg { color: var(--color-text-muted); } .lgd i { border-radius: 50%; background: var(--ink-200); } .lgd .s1 { width: 14px; height: 14px; background: var(--ink-100); } .lgd .s2 { width: 11px; height: 11px; } .lgd .s3 { width: 8px; height: 8px; } .lgd i.off { background: none; border: 1.5px dashed var(--ink-400); box-sizing: border-box; }
+.mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
+.side { display: grid; gap: 10px; } .side h3 { margin: 0; font-size: 17px; font-family: 'IBM Plex Sans Condensed', var(--font-family-sans); } .side .card { display: grid; gap: 8px; }
+.tagl { display: flex; flex-wrap: wrap; gap: 4px; }
+.kv dt svg { vertical-align: -2px; margin-right: 4px; color: var(--color-text-muted); }
+.clist { margin: 0; padding: 0; list-style: none; } .clist h4 { margin: 12px 0 4px; font-size: 12px; color: var(--color-text-muted); } .clist .ct { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--ink-800); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .clist .ct > svg { color: var(--color-text-muted); } .clist .ct b { font-weight: 600; } .clist .ct small { grid-column: 2 / -1; color: var(--color-text-muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 8px; } .clist .ct small span { display: inline-flex; gap: 3px; align-items: center; } .clist .ct.off b { color: var(--color-text-muted); font-weight: 400; }
+.narrow { max-width: 800px; } .narrow .mgrid { grid-template-columns: minmax(0, 1fr); } .mob { max-width: 400px; }
+.g2c { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; } .g3c { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; } .narrow .g2c, .narrow .g3c, .mob .g2c, .mob .g3c, .mob .mgrid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 860px) { .mgrid, .g2c, .g3c { grid-template-columns: minmax(0, 1fr); } }
+.lks.dim { opacity: .35; } .fl { pointer-events: none; }
+
+/* karta miasta: nagłówek i podzakładki (jak 48 i 52) */
+.ch { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; margin-bottom: 12px; } .ch h2 { margin: 0; font: 600 22px 'IBM Plex Sans Condensed', var(--font-family-sans); } .ch .muted { font-size: 12px; }
+.sub { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--ink-700); margin: 0 0 12px; } .sub span { padding: 7px 12px; font-size: 13px; color: var(--color-text-secondary); } .sub span[aria-selected="true"] { color: var(--color-text-primary); font-weight: 600; box-shadow: inset 0 -3px 0 var(--color-section-city); }
+.big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; } .big b { font-size: 16px; font-weight: 600; } .big .n { font: 600 18px var(--font-family-mono); } .big.warn b { color: var(--color-text-warn); }
+.obj { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; } .obj > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 6px 0; border-bottom: 1px solid var(--ink-800); font-size: 13px; } .obj > li:last-child { border-bottom: 0; } .obj small { grid-column: 1 / -1; color: var(--color-text-muted); font-size: 12px; } .obj .n { font-family: var(--font-family-mono); font-size: 12px; }
+.efx { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.card h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); }
+.mine { color: var(--amber-400); } .kv dd.mine { color: var(--amber-400); } .kv dd.warn { color: var(--color-text-warn); }
+.pill.mine { border-color: color-mix(in srgb, var(--amber-400) 50%, transparent); color: var(--amber-400); }
+.n { font-family: var(--font-family-mono); }
+/* pasek finansowania: miasto / państwo / konsorcjum / obligacje */
+.fin { display: flex; height: 8px; border-radius: 3px; overflow: hidden; gap: 2px; margin: 4px 0; } .fin i { display: block; }
+.fin .f-m { background: var(--color-section-city); } .fin .f-p { background: var(--color-text-info); } .fin .f-k { background: var(--ink-400); } .fin .f-o { background: var(--ink-600); }
+.finl { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--color-text-secondary); } .finl li { display: inline-flex; gap: 5px; align-items: center; } .finl i { width: 10px; height: 10px; border-radius: 2px; }
+.don { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .don input { width: 110px; height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--color-border-strong); border-radius: 4px; background: var(--color-bg-surface); color: var(--color-text-primary); font: 13px var(--font-family-mono); text-align: right; }
+@media (max-width: 560px) { .ch { grid-template-columns: auto minmax(0, 1fr); } .ch .tagl { grid-column: 1 / -1; } }
+
+/* ===== Blok do gry: katalog i karta projektu spółki (okno Inwestycje / Zarządzanie; projekt plany/design/64_projekty_spolki.md) ===== */
+.cc { max-width: 960px; }
+.cc > header { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; } .cc > header h3 { font-size: 17px; }
+.kick { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-bottom: 8px; font-size: 12px; color: var(--color-text-muted); } .kick span { display: inline-flex; gap: 4px; align-items: center; }
+.tk { font: 12px 'IBM Plex Sans Condensed', var(--font-family-sans); color: var(--color-text-muted); }
+.cc-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--ink-700); margin: 0 0 14px; } .cc-tabs span { padding: 8px 12px; font-size: 13px; color: var(--color-text-secondary); } .cc-tabs span[aria-selected="true"] { color: var(--color-text-primary); font-weight: 600; box-shadow: inset 0 -3px 0 var(--color-section-market); }
+.cash { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 8px 12px; margin-bottom: 12px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-sunken); font-size: 12px; color: var(--color-text-muted); } .cash b { margin-left: 6px; color: var(--color-text-primary); font-family: var(--font-family-mono); }
+.sec-h { display: flex; gap: 6px; align-items: center; margin: 14px 0 8px; font-size: 13px; } .sec-h .n { margin-left: auto; font: 600 12px var(--font-family-mono); color: var(--color-text-secondary); }
+.flt { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .flt button { display: inline-flex; gap: 6px; align-items: center; height: 28px; padding: 0 10px; border: 1px solid var(--ink-600); border-radius: 14px; background: var(--color-bg-surface); color: var(--color-text-secondary); font: 12px var(--font-family-sans); } .flt button[aria-pressed="true"] { border-color: var(--color-text-secondary); color: var(--color-text-primary); font-weight: 600; }
+.ct { margin: 0; padding: 0; list-style: none; } .ct > li { display: grid; grid-template-columns: 20px minmax(0, 1.4fr) 110px 54px minmax(0, 1fr) 70px minmax(0, 1.2fr) 96px; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--ink-800); font-size: 12px; } .ct > li:last-child { border-bottom: 0; }
+.ct > li.hdr { padding: 0 0 4px; color: var(--color-text-muted); font-size: 11px; } .ct svg { color: var(--color-text-muted); } .ct b { font-size: 13px; font-weight: 600; } .ct small { display: block; color: var(--color-text-muted); } .ct .n { text-align: right; } .ct .go { display: flex; justify-content: flex-end; }
+.inp { display: flex; flex-wrap: wrap; gap: 3px; } .inp .pill { font-size: 11px; padding: 0 6px; }
+.st { color: var(--color-text-muted); } .st.warn { color: var(--color-text-warn); display: inline-flex; gap: 4px; align-items: center; }
+.pc { display: grid; gap: 10px; }
+.pc > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; } .pc > header > span:first-child { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; background: var(--color-bg-surface); color: var(--color-text-secondary); } .pc h3 { margin: 0; font-size: 15px; font-weight: 600; } .pc header small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.stg { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; } .stg li { padding: 6px 8px 0; border-top: 4px solid var(--ink-700); font-size: 12px; color: var(--color-text-muted); } .stg li.on { border-top-color: var(--color-text-secondary); color: var(--color-text-secondary); } .stg li[aria-current] { border-top-color: var(--color-section-market); color: var(--color-text-primary); font-weight: 600; } .stg li small { display: block; font-weight: 400; color: var(--color-text-muted); }
+.pc .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 18px; } .narrow .pc .row3 { grid-template-columns: minmax(0, 1fr); } @media (max-width: 700px) { .pc .row3 { grid-template-columns: minmax(0, 1fr); } }
+.dl { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 12px; } .dl li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; } .dl svg { color: var(--color-text-muted); } .dl .meter { grid-column: 2 / -1; } .dl .n { font-family: var(--font-family-mono); }
+.topup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px solid var(--ink-700); } .topup input, .topup select { height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--color-border-strong); border-radius: 4px; background: var(--color-bg-surface); color: var(--color-text-primary); font: 13px var(--font-family-sans); } .topup input { width: 110px; font-family: var(--font-family-mono); text-align: right; }
+.gz { max-width: 560px; padding: 14px 16px; border: 1px solid var(--ink-700); border-radius: 6px; background: var(--color-bg-raised); } .gz small { color: var(--color-text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; } .gz h3 { margin: 4px 0 6px; font: 600 18px 'IBM Plex Sans Condensed', var(--font-family-sans); } .gz p { margin: 0 0 8px; font-size: 13px; color: var(--color-text-secondary); }
+@media (max-width: 860px) { .ct > li { grid-template-columns: 20px minmax(0, 1fr) auto; } .ct > li.hdr { display: none; } .ct .c-cost, .ct .c-time, .ct .c-gain, .ct .c-roi, .ct .inp { grid-column: 2 / -1; } .ct .go { grid-column: 3; grid-row: 1; } }
+.narrow .ct > li { grid-template-columns: 20px minmax(0, 1fr) auto; } .narrow .ct > li.hdr { display: none; } .narrow .ct .c-cost, .narrow .ct .c-time, .narrow .ct .c-gain, .narrow .ct .c-roi, .narrow .ct .inp { grid-column: 2 / -1; text-align: left; } .narrow .ct .go { grid-column: 3; grid-row: 1; }
+.c-cost, .c-time, .c-gain, .c-roi { min-width: 0; }
+</style></head><body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg" style="display:none" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <symbol id="ic-rynek" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></symbol>
+  <symbol id="ic-bank" viewBox="0 0 24 24"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z"/></symbol>
+  <symbol id="ic-panstwo" viewBox="0 0 24 24"><path d="M4 21h16M6 21V11M18 21V11M10 21v-6h4v6M3 11h18L12 4z"/></symbol>
+  <symbol id="ic-miasto" viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l5-3v16M10 21V10h9v11M13 13h3M13 16h3"/></symbol>
+  <symbol id="ic-budownictwo" viewBox="0 0 24 24"><path d="M3 21h18M6 21V9h12v12M4 9l8-6 8 6M10 13h4v8h-4z"/></symbol>
+  <symbol id="ic-firma" viewBox="0 0 24 24"><path d="M4 21V5a1 1 0 0 1 1-1h9v17M14 9h5a1 1 0 0 1 1 1v11M8 8h2M8 12h2M8 16h2M3 21h18"/></symbol>
+  <symbol id="ic-klienci" viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6"/></symbol>
+  <symbol id="ic-lombard" viewBox="0 0 24 24"><path d="M12 3v18M7 7h7.5a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8"/></symbol>
+  <symbol id="ic-szara-strefa" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
+  <symbol id="ic-poczta" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></symbol>
+  <symbol id="ic-akademia" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6"/></symbol>
+  <symbol id="ic-ranking" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></symbol>
+  <symbol id="ic-ustawienia" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="ic-kraj" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+  <symbol id="ic-pauza" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="ic-start" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="ic-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="ic-wiecej" viewBox="0 0 24 24"><path d="M6 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM21 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/></symbol>
+  <symbol id="ic-dzwonek" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="ic-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="ic-chevron-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="ic-karta" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h8M8 17h5"/></symbol>
+  <symbol id="ic-news" viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 13h7M7 16h4"/></symbol>
+  <symbol id="ic-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></symbol>
+  <symbol id="ic-info" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="ic-zamknij" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="ic-szukaj" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5"/></symbol>
+  <symbol id="ic-wykres" viewBox="0 0 24 24"><path d="M7 4v16M7 8h-2v8h2M17 4v16M17 6h-2v6h2M12 7v12M12 10h2v5h-2"/></symbol>
+  <symbol id="ic-gwiazdka" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+  <symbol id="ic-kosz" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="ic-sortuj" viewBox="0 0 24 24"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></symbol>
+  <symbol id="ic-zapisz" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></symbol>
+  <symbol id="ic-korona" viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5zM5 19h14"/></symbol>
+  <symbol id="ic-flaga" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="ic-klodka" viewBox="0 0 24 24"><path d="M6 11h12v10H6zM9 11V8a3 3 0 0 1 6 0v3"/></symbol>
+  <symbol id="ic-blokada" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8"/></symbol>
+  <symbol id="ic-akcjonariat" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9zM14 3.2V10h6.8A9 9 0 0 0 14 3.2z"/></symbol>
+  <symbol id="ic-glosowanie" viewBox="0 0 24 24"><path d="M4 11h16v10H4zM9 11V4h6v7M10 15h4"/></symbol>
+  <symbol id="ic-inwestycje" viewBox="0 0 24 24"><path d="M3 21h18M5 21v-6h3v6M10.5 21V9h3v12M16 21v-9h3v9M4 9l6-5 4 3 6-4"/></symbol>
+  <symbol id="ic-raport" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="ic-lider" viewBox="0 0 24 24"><path d="M12 3l3 6 6 .9-4.5 4.3 1 6.3L12 17.5 6.5 20.5l1-6.3L3 9.9 9 9z"/></symbol>
+  <symbol id="ic-grupa" viewBox="0 0 24 24"><path d="M3 21V9h7v12M14 21V4h7v17M3 21h18M6 13h1M6 17h1M17 8h1M17 12h1M17 16h1"/></symbol>
+  <symbol id="ic-badania" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></symbol>
+  <symbol id="ic-faza-akumulacja" viewBox="0 0 24 24"><path d="M12 21v-9M12 13c0-4.5 3-7 7.5-7 0 4.5-3 7-7.5 7zM12 15c0-3.5-2.5-5.5-6.5-5.5 0 3.5 2.5 5.5 6.5 5.5zM6 21h12"/></symbol>
+  <symbol id="ic-faza-hossa" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
+  <symbol id="ic-faza-euforia" viewBox="0 0 24 24"><path d="M14 4c4-1 6 1 6 1s2 2 1 6l-6 6-7-7zM9 10l-4 1-2 3 4 1M14 15l-1 4-3 2-1-4M15.5 8.5v.01M4 20c1-3 2-4 4-4"/></symbol>
+  <symbol id="ic-faza-dystrybucja" viewBox="0 0 24 24"><path d="M3 14c2-4 4-5 6-3s4 3 6 0 4-3 6 1M3 19h18"/></symbol>
+  <symbol id="ic-faza-bessa" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/></symbol>
+  <symbol id="ic-faza-kapitulacja" viewBox="0 0 24 24"><path d="M12 3v13M6 10l6 6 6-6M4 21h16"/></symbol>
+  <symbol id="ic-osiagniecie-kryzys" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 18 0zM12 12v7a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="ic-osiagniecie-wygrana" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></symbol>
+  <symbol id="ic-osiagniecie-krew" viewBox="0 0 24 24"><path d="M12 3c3 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6.5 6-11z"/></symbol>
+  <symbol id="ic-osiagniecie-banka" viewBox="0 0 24 24"><path d="M11 20a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 11a3 3 0 0 1 3-3M19 5l2-2M20 9h2M16 3V1"/></symbol>
+  <symbol id="ic-osiagniecie-jednorozec" viewBox="0 0 24 24"><path d="M4 20l4-8 3 2 5-9 1 6 3 1-4 8zM16 5l3-3"/></symbol>
+  <symbol id="ic-osiagniecie-statek" viewBox="0 0 24 24"><path d="M3 16l2 4h14l2-4zM6 16V9h12v7M12 9V3M12 3l5 3-5 2"/></symbol>
+  <symbol id="ic-osiagniecie-pulapka" viewBox="0 0 24 24"><path d="M4 8h16l-2 12H6zM9 8V5h6v3M10 13l4 4M14 13l-4 4"/></symbol>
+  <symbol id="ic-osiagniecie-zimna-krew" viewBox="0 0 24 24"><path d="M12 2v20M4 6l16 12M20 6L4 18M9 3l3 2 3-2M9 21l3-2 3 2"/></symbol>
+  <symbol id="ic-osiagniecie-hossa" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6M3 21h18"/></symbol>
+  <symbol id="ic-osiagniecie-cykl" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+  <symbol id="ic-osiagniecie-dlugo" viewBox="0 0 24 24"><path d="M3 20h18M5 17l4-5 3 3 4-6 3 2M5 7h3M5 4h6"/></symbol>
+  <symbol id="ic-teczka" viewBox="0 0 24 24"><path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18M11 13v2h2v-2"/></symbol>
+  <symbol id="ic-osoba" viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0"/></symbol>
+  <symbol id="ic-paczka" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol>
+  <symbol id="ic-zarzad" viewBox="0 0 24 24"><path d="M9 3h6l-1.5 3h-3zM10.5 6L8 16l4 5 4-5-2.5-10"/></symbol>
+  <symbol id="ic-odswiez" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.3M4 4v4h4M4 13a8 8 0 0 0 14.3 4.3M20 20v-4h-4"/></symbol>
+  <symbol id="ic-podzial" viewBox="0 0 24 24"><path d="M3 12h6l5-6h6M17 3l3 3-3 3M9 12l5 6h6M17 15l3 3-3 3"/></symbol>
+  <symbol id="ic-koszyk" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h11L21 7H6.2M9 20h.01M17 20h.01"/></symbol>
+  <symbol id="ic-rakieta" viewBox="0 0 24 24"><path d="M12 2c3 2 5 6 5 10l-2 4H9l-2-4c0-4 2-8 5-10zM12 9a1.5 1.5 0 1 0 0 .01M9 16l-2 4 3-1M15 16l2 4-3-1"/></symbol>
+  <symbol id="ic-ok" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+  <symbol id="ic-bot" viewBox="0 0 24 24"><path d="M5 9h14v10H5zM12 5v4M12 5h.01M9 13h.01M15 13h.01M9 16h6M2 13v3M22 13v3"/></symbol>
+  <symbol id="ic-cel" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01"/></symbol>
+  <symbol id="ic-etykieta" viewBox="0 0 24 24"><path d="M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01"/></symbol>
+  <symbol id="ic-zegar" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/></symbol>
+  <symbol id="ic-umowa" viewBox="0 0 24 24"><path d="M2 11l4-4 3 1 3-2 3 1 3 3 4-1M6 7l-3 7 6 6 2-2M21 11l-6 6M11 18l-3-3M14 15l-3-3M17 13l-3-3"/></symbol>
+  <symbol id="ic-segment" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM15 15h5v5h-5z"/></symbol>
+  <symbol id="ic-megafon" viewBox="0 0 24 24"><path d="M3 10v4h3l9 5V5L6 10zM18 9a4 4 0 0 1 0 6M7 14l1 6h3l-1-5"/></symbol>
+  <symbol id="ic-serce" viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/></symbol>
+  <symbol id="ic-waga" viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
+  <symbol id="ic-medal" viewBox="0 0 24 24"><path d="M8 3l2 6M16 3l-2 6M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 13v4"/></symbol>
+  <symbol id="ic-cofnij" viewBox="0 0 24 24"><path d="M9 14l-5-5 5-5M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="ic-wyjscie" viewBox="0 0 24 24"><path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/></symbol>
+  <symbol id="ic-ogien" viewBox="0 0 24 24"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 3 3 3s0-5 1-8z"/></symbol>
+  <symbol id="ic-pracownik" viewBox="0 0 24 24"><path d="M4 15a8 8 0 0 1 16 0zM3 15h18M12 7v4M9 18v3M15 18v3"/></symbol>
+  <symbol id="ic-samolot" viewBox="0 0 24 24"><path d="M21 15l-8-4V5a1 1 0 0 0-2 0v6l-8 4v2l8-2v4l-2 2h6l-2-2v-4l8 2z"/></symbol>
+  <symbol id="ic-mozg" viewBox="0 0 24 24"><path d="M12 5a3 3 0 0 0-5.5 1.5A3 3 0 0 0 4 11a3 3 0 0 0 1 5 3 3 0 0 0 5 3c1 0 2-1 2-2zM12 5a3 3 0 0 1 5.5 1.5A3 3 0 0 1 20 11a3 3 0 0 1-1 5 3 3 0 0 1-5 3c-1 0-2-1-2-2zM12 5v12"/></symbol>
+  <symbol id="ic-piesc" viewBox="0 0 24 24"><path d="M7 11V7a1.5 1.5 0 0 1 3 0v4M10 10V6a1.5 1.5 0 0 1 3 0v4M13 10V7a1.5 1.5 0 0 1 3 0v4M16 11V9a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-3l2-1"/></symbol>
+  <symbol id="ic-magnes" viewBox="0 0 24 24"><path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0zM5 8h4M15 8h4"/></symbol>
+  <symbol id="ic-pula" viewBox="0 0 24 24"><path d="M2 15c2 0 2 1.5 4 1.5S8 15 10 15s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5M2 19c2 0 2 1.5 4 1.5S8 19 10 19s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5M8 12V5a2 2 0 0 1 4 0M16 12V5a2 2 0 0 0-4 0M8 8h8"/></symbol>
+  <symbol id="ic-nozyczki" viewBox="0 0 24 24"><path d="M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.5 7.5L20 19M8.5 16.5L20 5"/></symbol>
+  <symbol id="ic-lancuch" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 1 0-5.7l3-3a4 4 0 0 1 5.7 5.7l-1.5 1.5M14 10a4 4 0 0 1 0 5.7l-3 3a4 4 0 0 1-5.7-5.7l1.5-1.5"/></symbol>
+  <symbol id="ic-szczyt" viewBox="0 0 24 24"><path d="M2 20L9 7l4 7 3-4 6 10zM7.5 10.5L9 12l1.5-1.5"/></symbol>
+  <symbol id="ic-dolek" viewBox="0 0 24 24"><path d="M2 6l7 10 3-3 3 3 7-10M8 20h8"/></symbol>
+  <symbol id="ic-atom" viewBox="0 0 24 24"><path d="M12 12h.01M12 21c2.2 0 4-4 4-9s-1.8-9-4-9-4 4-4 9 1.8 9 4 9zM4.2 16.5c1.1 1.9 5.5 1.4 9.8-1.1s7-6 5.8-7.9-5.5-1.4-9.8 1.1-7 6-5.8 7.9zM4.2 7.5c-1.1 1.9 1.5 5.4 5.8 7.9s8.7 3 9.8 1.1-1.5-5.4-5.8-7.9-8.7-3-9.8-1.1z"/></symbol>
+  <symbol id="ic-lis" viewBox="0 0 24 24"><path d="M4 4l4 5h8l4-5v8l-8 8-8-8zM9 13h.01M15 13h.01M11 16h2"/></symbol>
+  <symbol id="ic-strach" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 10h.01M15 10h.01M8 16c1-1 2-1 2.7 0s1.6 1 2.6 0 2-1 2.7 0"/></symbol>
+  <symbol id="ic-lew" viewBox="0 0 24 24"><path d="M12 18a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 3v2M12 21v-2M3 13h2M21 13h-2M5.6 6.6L7 8M18.4 6.6L17 8M5.6 19.4L7 18M18.4 19.4L17 18M10 12h.01M14 12h.01M11 15h2"/></symbol>
+  <symbol id="ic-diament" viewBox="0 0 24 24"><path d="M6 4h12l4 5-10 12L2 9zM2 9h20M9 4l3 17M15 4l-3 17"/></symbol>
+  <symbol id="ic-moneta" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z"/></symbol>
+  <symbol id="ic-wieloryb" viewBox="0 0 24 24"><path d="M3 12c0 4 4 7 9 7 5.5 0 9-3.5 9-8l-3 1c-1.5-3-4-4.5-7.5-4.5C6 7.5 3 9.5 3 12zM17 8l1-4M17 8l4-1M8 12h.01"/></symbol>
+  <symbol id="ic-kopalnia" viewBox="0 0 24 24"><path d="M5 20L15 8M7 5c5-1.5 10 .5 13 6M3 21h5"/></symbol>
+  <symbol id="ic-serwer" viewBox="0 0 24 24"><path d="M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01M12 7h4M12 17h4"/></symbol>
+  <symbol id="ic-magazyn" viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10"/></symbol>
+  <symbol id="ic-wiatrak" viewBox="0 0 24 24"><path d="M12 9l-1 12h2zM12 9V2M12 9l6 4M12 9l-6 4M8 21h8M12 9h.01"/></symbol>
+  <symbol id="ic-slonce" viewBox="0 0 24 24"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="ic-kryzys-bank" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5M5 9v7M9 9v7M15 9v7M19 9v7M3 20h18"/></symbol>
+  <symbol id="ic-kryzys-internet" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4M6 8l3 3 3-2 5 4M17 13h-3M17 13v-3"/></symbol>
+  <symbol id="ic-kryzys-ropa" viewBox="0 0 24 24"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11zM9 15a3 3 0 0 0 3 3"/></symbol>
+  <symbol id="ic-kryzys-czwartek" viewBox="0 0 24 24"><path d="M3 4v16h18M6 7l4 4 3-2 6 8M19 17h-4M19 17v-4"/></symbol>
+  <symbol id="ic-kryzys-pandemia" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></symbol>
+  <symbol id="ic-surowiec-gold" viewBox="0 0 24 24"><path d="M9 5h6l2 5H7zM4 14h6l2 6H2zM14 14h6l2 6H12z"/></symbol>
+  <symbol id="ic-surowiec-oil" viewBox="0 0 24 24"><path d="M7 3h10c1 3 1 15 0 18H7C6 18 6 6 7 3zM6.4 9h11.2M6.4 15h11.2"/></symbol>
+  <symbol id="ic-surowiec-gas" viewBox="0 0 24 24"><path d="M12 3c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 3-7 1 1 2 2 2 3 1-2 1-5 1-8zM12 21a2.5 2.5 0 0 1-2.5-2.5c0-1.5 1.5-2 2.5-4 1 2 2.5 2.5 2.5 4A2.5 2.5 0 0 1 12 21z"/></symbol>
+  <symbol id="ic-surowiec-coal" viewBox="0 0 24 24"><path d="M4 15l3-7 6-3 6 4 2 7-5 4H8zM7 8l4 5 2-8M11 13l-3 7M11 13l8-4"/></symbol>
+  <symbol id="ic-surowiec-metals" viewBox="0 0 24 24"><path d="M5 5h14v3h-5v8h5v3H5v-3h5V8H5z"/></symbol>
+  <symbol id="ic-surowiec-grain" viewBox="0 0 24 24"><path d="M12 21V8M12 8c-2-1-2-3 0-5 2 2 2 4 0 5zM12 13c-1-3-4-3-6-3 0 3 3 4 6 3zM12 13c1-3 4-3 6-3 0 3-3 4-6 3zM12 18c-1-3-4-3-6-3 0 3 3 4 6 3zM12 18c1-3 4-3 6-3 0 3-3 4-6 3z"/></symbol>
+  <symbol id="ic-surowiec-uranium" viewBox="0 0 24 24"><path d="M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9.8 8.3 7 3.5A10 10 0 0 0 2 12h5.5a4.5 4.5 0 0 1 2.3-3.7zM14.2 8.3 17 3.5a10 10 0 0 1 5 8.5h-5.5a4.5 4.5 0 0 0-2.3-3.7zM9.8 15.7 7 20.5a10 10 0 0 0 10 0l-2.8-4.8a4.5 4.5 0 0 1-4.4 0z"/></symbol>
+  <symbol id="ic-transport-sea" viewBox="0 0 24 24"><path d="M2 15h20l-2.5 6h-15zM5 15v-4h6v4M11 15V8h5v7M12 5h3M16 15v-3h4v3"/></symbol>
+  <symbol id="ic-transport-air" viewBox="0 0 24 24"><path d="M21 15l-8-4V5a1 1 0 0 0-2 0v6l-8 4v2l8-2v4l-2 2h6l-2-2v-4l8 2z"/></symbol>
+  <symbol id="ic-transport-land" viewBox="0 0 24 24"><path d="M2 7h12v9H2zM14 10h4l4 3v3h-8zM6.5 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></symbol>
+  <symbol id="ic-umiejetnosc-opcje" viewBox="0 0 24 24"><path d="M3 3v18h18M6 17h6l7-10M12 17v4M12 3v2M12 8v2M12 13v2"/></symbol>
+  <symbol id="ic-zweryfikowany" viewBox="0 0 24 24"><path d="M12 2.5l2.4 1.8 3-.2 1 2.8 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-1 2.8-3-.2L12 21.5l-2.4-1.8-3 .2-1-2.8-2.5-1.7.9-2.9-.9-2.9 2.5-1.7 1-2.8 3 .2zM8.5 12l2.4 2.4 4.6-4.8"/></symbol>
+  <symbol id="ic-znajomy" viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2.5 21a6.5 6.5 0 0 1 13 0M16 11l2 2 4-4"/></symbol>
+  <symbol id="ic-dodaj-znajomego" viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2.5 21a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol>
+  <symbol id="ic-komentarz" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></symbol>
+  <symbol id="ic-obserwuj" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
+  <symbol id="ic-karteczka" viewBox="0 0 24 24"><path d="M4 4h16v11l-5 5H4zM20 15h-5v5M8 9h8M8 13h4"/></symbol>
+  <symbol id="ic-szybko" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="ic-wazne" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4zM12 7v5M12 14.5v.5"/></symbol>
+  <symbol id="ic-wpis" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
+  <symbol id="ic-prad" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></symbol>
+  <symbol id="ic-emisje" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></symbol>
+  <symbol id="ic-blackout" viewBox="0 0 24 24"><path d="M13 2L9 8M4 14h5M11 14l-1 8 4-5M15 10h4l-2.6 3.5M3 3l18 18"/></symbol>
+  <symbol id="ic-lisc" viewBox="0 0 24 24"><path d="M5 19C4 11 9 5 20 4c0 10-5 16-13 15zM5 19l7-7"/></symbol>
+  <symbol id="ic-geolog" viewBox="0 0 24 24"><path d="M4 20L14 10M8 4c5-1 9 1 12 5-4-2-7-2-10-1zM14 10l-3-3"/></symbol>
+  <symbol id="ic-dzialka" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></symbol>
+  <symbol id="ic-blok" viewBox="0 0 24 24"><path d="M8 3h8c-.5 6 .5 11 2.5 18h-13C7.5 14 8.5 9 8 3zM7 9h10"/></symbol>
+  <symbol id="ic-poziom-zycia" viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.7A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11zM6 11h3l1.5-2 2 4 1.5-2h4"/></symbol>
+  <symbol id="ic-sektor-bankowosc" viewBox="0 0 24 24"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z"/></symbol>
+  <symbol id="ic-sektor-finanse" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></symbol>
+  <symbol id="ic-sektor-zywnosc" viewBox="0 0 24 24"><path d="M6 11a6 4 0 0 1 12 0v8H6zM6 11a3 3 0 0 1 0-6h12a3 3 0 0 1 0 6"/></symbol>
+  <symbol id="ic-sektor-dobra-konsumpcyjne" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="ic-sektor-turystyka" viewBox="0 0 24 24"><path d="M4 8h16v11H4zM9 8V5h6v3M9 12v3M15 12v3"/></symbol>
+  <symbol id="ic-sektor-media" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM8 3l4 4 4-4"/></symbol>
+  <symbol id="ic-sektor-gaming" viewBox="0 0 24 24"><path d="M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.2 2l-1.3-1.5h-5l-1.3 1.5A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4zM8 11v4M6 13h4M15.5 12.5v.01M17.5 14.5v.01"/></symbol>
+  <symbol id="ic-sektor-przemysl" viewBox="0 0 24 24"><path d="M3 21V10l5 3V10l5 3V10l5 3V5h3v16zM7 17h2M12 17h2M17 17h2"/></symbol>
+  <symbol id="ic-sektor-chemia" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/></symbol>
+  <symbol id="ic-sektor-energia" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="ic-sektor-budowlany" viewBox="0 0 24 24"><path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/></symbol>
+  <symbol id="ic-sektor-transport-i-logistyka" viewBox="0 0 24 24"><path d="M2 7h12v9H2zM14 10h4l3 3v3h-7M6 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
+  <symbol id="ic-sektor-medycyna" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
+  <symbol id="ic-sektor-badania" viewBox="0 0 24 24"><path d="M9 3l4 2-3 6-4-2zM11 11l2 4M5 21h14M8 21a7 7 0 0 1 10-9"/></symbol>
+  <symbol id="ic-sektor-technologia" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="ic-sektor-nieruchomosci" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/></symbol>
+  <symbol id="ic-sektor-obronnosc" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="ic-sektor-uslugi" viewBox="0 0 24 24"><path d="M15 4a5 5 0 0 0-4.6 6.9L4 17.3V20h2.7l6.4-6.4A5 5 0 0 0 20 9l-3 3-3-1-1-3 3-3a5 5 0 0 0-1-1z"/></symbol>
+</svg>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg" style="display:none" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 0.18: nowe ikony (24×24, kreska 1,8). Do przeniesienia do img/ikony/ i UI_ICON_PATHS przez czat kodu. -->
+  <symbol id="ic-huta" viewBox="0 0 24 24"><path d="M3 21h18M5 21V11h6v10M11 21v-6h8v6M7 11V5h2v6M14 12c0-1.5 1.5-1.5 1.5-3M17.5 12c0-1.5 1.5-1.5 1.5-3"/></symbol>
+  <symbol id="ic-fabryka" viewBox="0 0 24 24"><path d="M3 21V11l5 3v-3l5 3v-3l5 3V4h3v17zM7 17h2M12 17h2M17 17h1"/></symbol>
+  <symbol id="ic-szok" viewBox="0 0 24 24"><path d="M9 15l-2 2a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0M15 9l2-2a3 3 0 0 1 4 4l-3 3a3 3 0 0 1-4 0M8 3v3M3 8h3M16 21v-3M21 16h-3"/></symbol>
+  <symbol id="ic-szlak" viewBox="0 0 24 24"><path d="M5 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6.5 17.5C10 14 8 9 12 8s5-2 5.5-3"/></symbol>
+  <symbol id="ic-audyt" viewBox="0 0 24 24"><path d="M13 21H6V3h8l4 4v5M14 3v4h4M9 9h3M9 13h4M17 21l-1.6-1.6M15 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
+  <symbol id="ic-debiut" viewBox="0 0 24 24"><path d="M12 3v2M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3zM10 20a2 2 0 0 0 4 0M3 5l2 2M21 5l-2 2"/></symbol>
+  <symbol id="ic-surowiec-iron" viewBox="0 0 24 24"><path d="M4 17l4-8h8l4 8zM4 17h16v3H4zM9 9l1-4h4l1 4"/></symbol>
+  <symbol id="ic-surowiec-copper" viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 1 4 4v2h2l1 12H5L6 9h2V7a4 4 0 0 1 4-4zM9 14h6"/></symbol>
+  <symbol id="ic-surowiec-coffee" viewBox="0 0 24 24"><path d="M12 3c4 0 7 4 7 9s-3 9-7 9-7-4-7-9 3-9 7-9zM12 4c-2 3-2 6 0 8s2 5 0 8"/></symbol>
+  <symbol id="ic-magistrala" viewBox="0 0 24 24"><path d="M3 12h18M6 8v8M12 8v8M18 8v8M3 6h18M3 18h18"/></symbol>
+</svg>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 0.19.1: nowe ikony (24×24, kreska 1,8). Do przeniesienia do UI_ICON_PATHS przez czat kodu. -->
+  <!-- tarcza: w grze już jest (= ikona sektora Obronność) -->
+  <symbol id="ic-tarcza" viewBox="0 0 24 24"><use href="#ic-sektor-obronnosc"/></symbol>
+  <symbol id="ic-odznaka" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM12 8.5l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z"/></symbol>
+</svg>
+<h1 class="frame-title">Karta spółki → Zarządzanie → Inwestycje: katalog</h1>
+<p class="frame-sub">Panel inwestycji (dziś `renderInvestmentPanel`) przebudowany: koszt jako udział przychodu i kwota, premia słowem i liczbą, utrzymanie, zwrot w latach, wsad z grafu ze stanem dobra. Kolejność: zwrot.</p>
+<div class="wrap"><article class="card cc" id="c1" aria-label="Karta spółki Motopol, inwestycje"></article></div>
+
+<h1 class="frame-title">Karta projektu: w toku (z niedoborem stali) i po odbiorze</h1>
+<div class="wrap"><div class="g2c" id="c2"></div></div>
+
+<h1 class="frame-title">Gazeta: odbiór dużego projektu</h1>
+<div class="wrap" id="c3"></div>
+
+<h1 class="frame-title">Katalog, 400 px</h1>
+<div class="wrap narrow" style="max-width:400px"><article class="card cc" id="c4" aria-label="Katalog inwestycji, wąski ekran"></article></div>
+
+<script>
+/* ===== wspólne dane i mapa 0.19.2a (makiety 47–50 używają tych samych funkcji) ===== */
+const ic = (n, s = 16, c = '') => `<svg width="${s}" height="${s}" aria-hidden="true"${c ? ` class="${c}"` : ''}><use href="#ic-${n}"/></svg>`;
+const f1 = (v, d = 1) => v.toFixed(d).replace('.', ',');
+/* tagi: id → [nazwa, ikona, skutek liczbą] */
+const TAGS = { ore: ['Zagłębie surowcowe', 'kopalnia', ['Koszty wydobycia', '−3%']], ind: ['Zagłębie przemysłowe', 'fabryka', ['Koszty pracy: półprodukty', '−2%']], rail: ['Węzeł kolejowy', 'magistrala', ['Fracht lądowy', '−5%']], port: ['Port', 'transport-sea', ['Fracht morski', '−5%']], uni: ['Miasto akademickie', 'akademia', ['Wzrost: Badania, Technologia', '+1%']], spa: ['Kurort', 'slonce', ['Brudny przemysł', 'zakaz']], fin: ['Centrum finansowe', 'bank', ['Siedziby: Finanse, Bankowość', 'więcej']], agr: ['Agrocentrum', 'surowiec-grain', ['Koszty: Rolnictwo, Żywność', '−2%']], tec: ['Centrum technologiczne', 'serwer', ['Wzrost: Technologia, Gaming', '+1%']], en: ['Miasto energetyczne', 'prad', ['Cena prądu na miejscu', '−3%']] };
+/* partie: id → [nazwa, ikona z 37, kolor]; kolor zawsze z ikoną i słowem, bursztyn pominięty (R4: Twoje) */
+const PARTY = { market: ['Koalicja Rynkowa', 'rynek', '--blue-400'], tech: ['Partia Ekspertów', 'badania', '--teal-400'], state: ['Blok Państwowy', 'panstwo', '--violet-400'], people: ['Ludowcy', 'klienci', '--green-400'], social: ['Socjaldemokraci', 'serce', '--rose-400'], libert: ['Liga Wolnej Gospodarki', 'lombard', '--yellow-400'] };
+const TIER = ['', 'Stolica', 'wojewódzkie', 'powiatowe'];
+/* [id, nazwa, szczebel, szer., dł., dx, dy, podpis, tagi, otwarte, mieszkańcy (mln), zanieczyszczenie, poziom życia, partia, burmistrz, stan zamkniętego] */
+const CITY = [
+  ['waw', 'Warszawa', 1, 52.23, 21.01, 0, 0, 'r', ['fin', 'tec', 'uni'], 1, 4.55, 41, 68, 'market', 'Anna Rybka'],
+  ['krk', 'Kraków', 2, 50.06, 19.94, 0, 0, 'r', ['uni', 'spa'], 1, 2.04, 52, 63, 'social', 'Piotr Grabowski'],
+  ['gda', 'Gdańsk', 2, 54.35, 18.65, 0, 16, 'l', ['port'], 1, 1.86, 33, 66, 'market', 'Ewa Kowal'],
+  ['kat', 'Katowice', 2, 50.26, 19.02, 12, -8, 't', ['ind', 'rail'], 1, 2.12, 64, 54, 'state', 'Marek Szulc'],
+  ['poz', 'Poznań', 2, 52.41, 16.93, 0, 0, 'l', ['rail', 'agr'], 1, 1.74, 36, 65, 'tech', 'Magdalena Lis'],
+  ['wro', 'Wrocław', 2, 51.11, 17.04, 0, 0, 'r', ['tec', 'uni'], 0, 0, 0, 0, null, '', 'droga z Poznania 62%'],
+  ['lod', 'Łódź', 2, 51.76, 19.46, 0, 0, 'l', ['ind', 'uni'], 0, 0, 0, 0, null, '', 'droga w planie R5 kw.3'],
+  ['zak', 'Zakopane', 3, 49.30, 19.95, 0, -8, 'r', ['spa'], 1, .31, 22, 67, 'people', 'Joanna Wilk'],
+  ['tar', 'Tarnów', 3, 50.01, 20.99, 30, -16, 'r', ['ind'], 0, 0, 0, 0, null, '', 'bez połączenia'],
+  ['gdy', 'Gdynia', 3, 54.52, 18.53, -26, 0, 'l', ['port'], 1, .52, 35, 64, 'market', 'Tomasz Mazur'],
+  ['elb', 'Elbląg', 3, 54.16, 19.40, 22, 8, 'r', ['ind'], 0, 0, 0, 0, null, '', 'bez połączenia'],
+  ['ryb', 'Rybnik', 3, 50.10, 18.55, -14, 22, 'l', ['ore'], 1, .45, 71, 47, 'state', 'Robert Zając'],
+  ['gli', 'Gliwice', 3, 50.29, 18.67, -22, -14, 'l', ['uni', 'tec'], 0, 0, 0, 0, null, '', 'kolej w planie R5 kw.1'],
+  ['kon', 'Konin', 3, 52.22, 18.25, 0, 4, 'b', ['en'], 1, .38, 58, 52, 'people', 'Adam Nowicki'],
+  ['les', 'Leszno', 3, 51.84, 16.57, 0, 0, 'l', ['agr'], 0, 0, 0, 0, null, '', 'bez połączenia'],
+  ['leg', 'Legnica', 3, 51.21, 16.16, 0, 0, 'l', ['ore'], 1, .42, 55, 55, 'social', 'Beata Krok'],
+  ['wal', 'Wałbrzych', 3, 50.77, 16.28, 6, 4, 'l', ['ind'], 0, 0, 0, 0, null, '', 'bez połączenia'],
+  ['bel', 'Bełchatów', 3, 51.36, 19.36, 0, 0, 'l', ['en', 'ore'], 1, .40, 69, 49, 'state', 'Jan Siwek'],
+  ['ski', 'Skierniewice', 3, 51.96, 20.15, 8, 2, 'b', ['agr'], 0, 0, 0, 0, null, '', 'bez połączenia']
+].map(([id, name, tier, lat, lng, dx, dy, lab, tags, open, res, pol, life, party, mayor, why]) => ({ id, name, tier, x: (lng - 14) * .6157 * 112 + 10 + dx, y: (54.9 - lat) * 112 + 10 + dy, lab, tags, open: !!open, res, pol, life, party, mayor, why }));
+const C = Object.fromEntries(CITY.map(c => [c.id, c]));
+/* połączenia: [a, b, rodzaj (d droga, k kolej), stan (ok, bud, plan), opis] */
+const LINKS = [['waw', 'krk', 'd', 'ok'], ['waw', 'krk', 'k', 'ok'], ['waw', 'gda', 'd', 'ok'], ['waw', 'gda', 'k', 'ok'], ['waw', 'kat', 'd', 'ok'], ['waw', 'poz', 'd', 'ok'], ['waw', 'poz', 'k', 'ok'], ['krk', 'kat', 'd', 'ok'], ['krk', 'kat', 'k', 'ok'], ['poz', 'gda', 'd', 'ok'], ['krk', 'zak', 'd', 'ok'], ['gda', 'gdy', 'd', 'ok'], ['gda', 'gdy', 'k', 'ok'], ['kat', 'ryb', 'd', 'ok'], ['poz', 'kon', 'd', 'ok'], ['poz', 'leg', 'd', 'ok'], ['waw', 'bel', 'd', 'ok'], ['poz', 'wro', 'd', 'bud', '62%'], ['kat', 'gli', 'k', 'plan', 'R5 kw.1'], ['waw', 'lod', 'd', 'plan', 'R5 kw.3']];
+const OUT = 'M664,121 667,170 686,213 686,258 644,280 666,333 667,382 702,479 694,512 660,524 597,617 615,667 600,661 535,618 485,634 453,623 412,646 377,607 349,622 344,615 313,560 262,553 255,518 208,506 198,534 160,512 164,480 113,471 80,434 52,363 58,325 40,265 15,225 34,195 18,138 65,105 173,54 260,16 329,35 334,62 400,63 485,76 612,74 647,86Z';
+const wPol = v => v < 30 ? 'niskie' : v < 50 ? 'umiarkowane' : v < 65 ? 'wysokie' : 'bardzo wysokie';
+const wIdx = v => v >= 70 ? 'wysoki' : v >= 55 ? 'dobry' : v >= 40 ? 'przeciętny' : 'niski';
+const LAYERS = { tags: ['Specjalizacje', 'etykieta'], res: ['Ludność', 'klienci'], pol: ['Zanieczyszczenie', 'emisje'], life: ['Poziom życia', 'poziom-zycia'], party: ['Burmistrzowie', 'glosowanie'], mig: ['Migracja', 'osoba'] };
+/* dodatkowe warstwy makiet 54+: LX[id] = { text: c => …, shade: c => 0–100 } */
+const LX = {};
+const layerText = (c, l) => LX[l] ? LX[l].text(c) : l === 'res' ? `${f1(c.res, 2)} mln` : l === 'pol' ? `${c.pol} · ${wPol(c.pol)}` : l === 'life' ? `${c.life} · ${wIdx(c.life)}` : l === 'party' ? PARTY[c.party][0] : '';
+const shade = (c, l) => LX[l] ? LX[l].shade(c) : l === 'pol' ? [20, 45, 70, 100][c.pol < 30 ? 0 : c.pol < 50 ? 1 : c.pol < 65 ? 2 : 3] : l === 'life' ? [20, 45, 70, 100][c.life < 40 ? 0 : c.life < 55 ? 1 : c.life < 65 ? 2 : 3] : 0;
+let mapNo = 0;
+function mapSvg(o = {}) {
+  const mh = 'mh' + (++mapNo);
+  const { layer = 'tags', sel = null, flows = [], flip = {}, links = LINKS } = o, R = [0, 15, 10.5, 7];
+  const seg = (a, b, off = 0) => { const dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy), ox = -dy / n * off, oy = dx / n * off; return [a.x + ox, a.y + oy, b.x + ox, b.y + oy]; };
+  const lk = links.map(([a, b, k, st]) => { const both = links.some(x => x[0] === a && x[1] === b && x[2] !== k), [x1, y1, x2, y2] = seg(C[a], C[b], both ? (k === 'd' ? -3.5 : 3.5) : 0), d = `M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    return `<path class="lk ${k} is-${st}" d="${d}"/>${k === 'k' && st === 'ok' ? `<path class="tie" d="${d}"/>` : ''}`; }).join('');
+  const nodes = CITY.map(c => { const r = R[c.tier], isSel = c.id === sel, val = c.open ? layerText(c, layer) : c.why === 'bez połączenia' || layer === 'mig' ? '' : c.why, pc = c.open && layer === 'party' ? PARTY[flip[c.id] || c.party] : null, sh = c.open ? shade(c, layer) : 0;
+    const A = { r: [r + 6, 4, 'start'], l: [-r - 6, 4, 'end'], t: [0, -r - (layer === 'tags' && !c.open ? 20 : 22), 'middle'], b: [0, r + 15, 'middle'] }[c.lab], fs = [0, 15, 13, 12][c.tier];
+    const second = c.open && layer === 'tags' ? `<g class="ti" transform="translate(${A[2] === 'start' ? A[0] : A[2] === 'end' ? A[0] - c.tags.length * 17 : -c.tags.length * 8.5},${A[1] + 5})">${c.tags.map((t, i) => `<svg x="${i * 17}" width="14" height="14" viewBox="0 0 24 24"><use href="#ic-${TAGS[t][1]}"/></svg>`).join('')}</g>` : layer === 'mig' && c.open ? '' : `<text class="v" x="${A[0]}" y="${A[1] + 14}" text-anchor="${A[2]}">${pc ? pc[0] : val}</text>`;
+    const label = `${c.name}, ${TIER[c.tier]}${c.open ? (layer === 'tags' ? ', ' + c.tags.map(t => TAGS[t][0]).join(', ') : val ? ', ' + LAYERS[layer][0].toLowerCase() + ': ' + (pc ? pc[0] : val) : '') : ', zamknięte, ' + c.why}`;
+    return `<g class="cty t${c.tier}${c.open ? '' : ' off'}${isSel ? ' sel' : ''}" data-city="${c.id}" tabindex="0" role="button" aria-pressed="${isSel}" aria-label="${label}" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">${isSel ? `<circle class="ring" r="${r + 5}"/>` : ''}<circle class="pt" r="${r}"${pc ? ` style="fill:var(${pc[2]})"` : sh ? ` style="fill:color-mix(in srgb, var(--color-text-info) ${sh}%, var(--ink-750))"` : ''}/>${pc && c.tier < 3 ? `<svg class="pi" x="${-r * .62}" y="${-r * .62}" width="${r * 1.24}" height="${r * 1.24}" viewBox="0 0 24 24"><use href="#ic-${pc[1]}"/></svg>` : ''}<text class="nm" x="${A[0]}" y="${A[1]}" text-anchor="${A[2]}" font-size="${fs}">${c.name}</text>${second}</g>`; }).join('');
+  const fl = flows.map(([a, b, n], i) => { const p = C[a], q = C[b], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d, sx = p.x + ux * 16, sy = p.y + uy * 16, ex = q.x - ux * 20, ey = q.y - uy * 20, B = Math.max(44, 80 - d / 4), cx = (sx + ex) / 2 - uy * B, cy = (sy + ey) / 2 + ux * B, mx = (sx + ex) / 4 + cx / 2 - uy * 36, my = (sy + ey) / 4 + cy / 2 + ux * 18;
+    return `<g class="fl" style="--w:${5 - i}"><path d="M${sx} ${sy}Q${cx} ${cy} ${ex} ${ey}" marker-end="url(#${mh})"/><g class="lt" transform="translate(${mx},${my})"><rect x="-34" y="-10" width="68" height="20" rx="4"/><text y="4">${i + 1}. ${n}</text></g></g>`; }).join('');
+  return `<svg class="map" viewBox="-30 -10 800 700" role="group" aria-label="Mapa kraju: miasta i połączenia"><defs><marker id="${mh}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="mhp"/></marker></defs><path class="out" d="${OUT}"/><g class="lks${flows.length ? ' dim' : ''}">${lk}</g>${nodes}${fl}</svg>`;
+}
+const legend = layer => `<div class="lgd"><span><i class="s1"></i>Stolica</span><span><i class="s2"></i>wojewódzkie</span><span><i class="s3"></i>powiatowe</span><span><i class="s2 off"></i>zamknięte</span><span><svg width="26" height="10"><path class="lk d is-ok" d="M1 5H25"/></svg>droga</span><span><svg width="26" height="10"><path class="lk k is-ok" d="M1 5H25"/><path class="tie" d="M1 5H25"/></svg>kolej</span><span><svg width="26" height="10"><path class="lk d is-bud" d="M1 5H25"/></svg>w budowie</span><span><svg width="26" height="10"><path class="lk d is-plan" d="M1 5H25"/></svg>w planie</span></div>${layer === 'tags' ? `<div class="lgd">${Object.values(TAGS).map(([n, i]) => `<span>${ic(i, 14)}${n}</span>`).join('')}</div>` : ''}`;
+const layerBar = (cur, list = Object.keys(LAYERS)) => `<div class="lay" role="group" aria-label="Warstwa mapy">${list.map(l => `<button data-layer="${l}" aria-pressed="${l === cur}">${ic(LAYERS[l][1], 14)}${LAYERS[l][0]}</button>`).join('')}</div>`;
+
+const tabs = sel => `<div class="cc-tabs" role="tablist" aria-label="Zakładki karty spółki">${['Przegląd', 'Finanse', 'Zarządzanie', 'Zatrudnienie'].map(t => `<span role="tab" aria-selected="${t === sel}">${t}</span>`).join('')}</div>`;
+const gainW = v => v >= 6 ? 'duża' : v >= 3 ? 'średnia' : 'mała';
+/* dobro z grafu: [nazwa, stan ('ok' | 'nied')] */
+const inp = list => list.length ? `<span class="inp">${list.map(([n, s]) => `<span class="pill${s === 'nied' ? ' warn' : ''}">${s === 'nied' ? ic('alert', 10) + ' ' : ''}${n}${s === 'nied' ? ': niedobór' : ''}</span>`).join('')}</span>` : '<span class="inp muted">—</span>';
+/* [ikona, nazwa, grupa, % przychodu, PLN, kw., premia %, utrzymanie PLN/kw., zwrot lat, wsad, stan] */
+const ROWS = [
+  ['fabryka', 'Linia lakiernicza', 'Motoryzacja', 4.2, '101 000', 3, 5, '1 200', 2.6, [['stal', 'nied'], ['maszyny', 'ok']], 'bud'],
+  ['magazyn', 'Magazyn części', 'Motoryzacja', 2.5, '60 000', 2, 3, '600', 2.9, [['stal', 'nied'], ['cement', 'ok']], 'ok'],
+  ['akademia', 'Szkolenia mechaników', 'ogólne', 0.8, '19 200', 1, 1, '150', 3.1, [], 'ok'],
+  ['megafon', 'Kampania marketingowa', 'ogólne', 1.5, '36 000', 1, 2, '0', 3.6, [], 'ok'],
+  ['serwer', 'Systemy IT', 'ogólne', 0.6, '14 400', 1, 0.5, '200', 4.8, [], 'ok'],
+  ['badania', 'Centrum badawcze napędów', 'Motoryzacja', 9.0, '216 000', 6, 7, '3 400', 5.2, [['stal', 'nied'], ['tarcica', 'ok'], ['maszyny', 'ok']], 'dev'],
+  ['fabryka', 'Fabryka silników elektrycznych', 'Motoryzacja · Baterie', 22.0, '528 000', 8, 12, '7 900', 6.4, [['stal', 'nied'], ['cement', 'ok'], ['maszyny', 'ok']], 'cash']];
+const act = (s, n) => s === 'bud' ? '<span class="st">w toku</span>' : s === 'dev' ? '<span class="st">dział rozwoju 3</span>' : s === 'cash' ? '<span class="st warn">brak środków</span>' : `<button class="btn" aria-label="Zleć: ${n}">Zleć</button>`;
+const cat = rows => `<ul class="ct" aria-label="Katalog inwestycji"><li class="hdr" aria-hidden="true"><span></span><span>Inwestycja</span><span class="n">Koszt</span><span class="n">Czas</span><span>Premia</span><span class="n">Zwrot</span><span>Wsad</span><span></span></li>${rows.map(([i, n, g, pct, pln, t, gain, keep, roi, w, s]) => `<li>${ic(i)}<span><b>${n}</b><small>${g}</small></span><span class="n c-cost">${f1(pct)}% przychodu<small>${pln} PLN</small></span><span class="n c-time">${t} kw.</span><span class="c-gain">przychód +${f1(gain, gain % 1 ? 1 : 0)}% · ${gainW(gain)}<small>utrzymanie ${keep} PLN na kw.</small></span><span class="n c-roi">${f1(roi)} roku</span>${inp(w)}<span class="go">${act(s, n)}</span></li>`).join('')}</ul>`;
+
+document.getElementById('c1').innerHTML = `<header><h3>Motopol</h3><span class="tk">MTP</span><span class="pill mine">${ic('teczka', 12)}udział funduszu 54%</span></header><div class="kick"><span>${ic('fabryka', 14)}Motoryzacja</span><span>Giełda Złota</span><span>${ic('miasto', 14)}Katowice</span></div>${tabs('Zarządzanie')}
+  <div class="cash"><span>Gotówka spółki<b>1,92 mln PLN</b></span><span>Wolny kredyt<b>0,40 mln PLN</b></span><span>Przychód roczny<b>2,40 mln PLN</b></span><span>W toku<b>2 z 3</b></span></div>
+  <h4 class="sec-h">${ic('budownictwo', 14)}Katalog inwestycji<span class="n">7</span></h4>
+  <div class="flt" role="group" aria-label="Grupa inwestycji"><button aria-pressed="true">Wszystkie</button><button aria-pressed="false">Motoryzacja</button><button aria-pressed="false">Baterie</button><button aria-pressed="false">Ogólne</button></div>
+  ${cat(ROWS)}`;
+
+const stages = (cur, labels) => `<ol class="stg" aria-label="Etap projektu">${['Projekt', 'Budowa', 'Wyposażenie', 'Rozruch'].map((s, i) => `<li class="${i < cur ? 'on' : ''}"${i === cur ? ' aria-current="step"' : ''}>${s}<small>${labels[i] || ''}</small></li>`).join('')}</ol>`;
+document.getElementById('c2').innerHTML = `
+<article class="card pc" aria-labelledby="pc1"><header><span>${ic('fabryka', 20)}</span><div><h3 id="pc1">Linia lakiernicza</h3><small>Motopol · Katowice · od R5 kw.3</small></div><span class="pill warn">${ic('alert', 12)}opóźnienie +1 kw.</span></header>
+  ${stages(1, ['R5 kw.3', '55%', 'R6 kw.3', 'R6 kw.4'])}
+  <div class="row3"><dl class="kv"><dt>Koszt</dt><dd>101 000 PLN<small>4,2% przychodu</small></dd><dt>Teraz</dt><dd class="warn">107 000 PLN<small>wyposażenie +6%</small></dd></dl>
+    <dl class="kv"><dt>Odbiór</dt><dd>R6 kw.4<small>plan R6 kw.3</small></dd><dt>Premia</dt><dd>przychód +5%<small>średnia</small></dd></dl>
+    <dl class="kv"><dt>Utrzymanie</dt><dd>1 200 PLN<small>na kw.</small></dd><dt>Zwrot</dt><dd>2,8 roku</dd></dl></div>
+  <h4 style="margin:0">Wsad z grafu</h4><ul class="dl"><li>${ic('huta', 14)}<span>Stal <span class="st warn">niedobór</span></span><span class="n">60%</span><span class="meter warn" role="img" aria-label="Stal dostarczona 60%"><i style="--v:60%"></i></span></li><li>${ic('fabryka', 14)}<span>Maszyny</span><span class="n">100%</span><span class="meter" role="img" aria-label="Maszyny dostarczone 100%"><i style="--v:100%"></i></span></li></ul>
+  <div class="topup"><span class="small">Dopłata funduszu</span><input aria-label="Kwota dopłaty funduszu do projektu Linia lakiernicza" value="20 000" inputmode="numeric"><select aria-label="Forma dopłaty"><option>za nowe akcje (−5%)</option><option>za udział w zysku</option></select><button class="btn">Dopłać</button></div></article>
+<article class="card pc" aria-labelledby="pc2"><header><span>${ic('magazyn', 20)}</span><div><h3 id="pc2">Magazyn części</h3><small>Motopol · Poznań · działa od R4 kw.2</small></div><span class="pill up">działa</span></header>
+  ${stages(4, ['R3 kw.3', 'R3 kw.4', 'R4 kw.1', 'R4 kw.2'])}
+  <div class="row3"><dl class="kv"><dt>Koszt</dt><dd>58 000 PLN</dd><dt>Jakość</dt><dd>dobra</dd></dl>
+    <dl class="kv"><dt>Premia</dt><dd>przychód +3%</dd><dt>Utrzymanie</dt><dd>600 PLN<small>na kw.</small></dd></dl>
+    <dl class="kv"><dt>Ostatni kw.</dt><dd class="up">+4 900 PLN</dd><dt>Łącznie</dt><dd>+31 200 PLN</dd></dl></div>
+  <dl class="kv"><dt>Zwrot</dt><dd>2,9 roku<small>plan 2,9 roku</small></dd><dt>Udział funduszu w zysku</dt><dd class="mine">20%<small>wypłacone 6 200 PLN</small></dd></dl></article>`;
+
+document.getElementById('c3').innerHTML = `<article class="gz" aria-label="Wpis Gazety"><small>Gazeta · Gospodarka · R7 kw.1</small><h3>Motopol uruchamia fabrykę silników elektrycznych</h3><p>Zakład w Katowicach kosztował 0,53 mln PLN, czyli 22% rocznego przychodu spółki. Budowa trwała 9 kwartałów, o jeden dłużej niż plan przez braki stali.</p><div class="efx" style="margin:0"><span class="pill up">▲ przychód +12%</span><span class="pill">utrzymanie 7 900 PLN na kw.</span></div><div class="acts"><span></span><span><button class="btn">Karta spółki</button></span></div></article>`;
+
+document.getElementById('c4').innerHTML = `<div class="cash"><span>Gotówka<b>1,92 mln PLN</b></span><span>W toku<b>2 z 3</b></span></div>${cat(ROWS.slice(0, 4))}`;
+</script>
+</body></html>

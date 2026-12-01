@@ -16,10 +16,15 @@
 
 const MAYOR_POLICIES = {
     infrastructure: { label: 'Infrastruktura', description: 'Miasto finansuje inwestycje budowlane spółek (przetargi), rośnie infrastruktura.', taxModifier: 0 },
-    business:       { label: 'Biznes', description: 'Niższy podatek miejski dla spółek i program wsparcia lokalnych firm.', taxModifier: -0.01 },
-    municipal:      { label: 'Spółki miejskie', description: 'Więcej pieniędzy i częstsze debiuty giełdowe spółek miejskich.', taxModifier: 0.005 }
+    business:       { label: 'Biznes', description: 'Niższy podatek miejski dla spółek i program wsparcia lokalnych firm.', taxModifier: -0.0075 }, // 0.19.2a M13: 1% − 0,75 pp = 0,25%
+    municipal:      { label: 'Spółki miejskie', description: 'Więcej pieniędzy i częstsze debiuty giełdowe spółek miejskich.', taxModifier: 0.005 },
+    // 0.19.2a C4: polityki miejskie 4–8 (skutki w cities.js: zanieczyszczenie, atrakcyjność, policja, festyn; oddziały od 0.19.2b)
+    clean_air:      { label: 'Strefa czystego powietrza', description: 'Niższe zanieczyszczenie miasta, droższa produkcja w mieście.', taxModifier: 0 },
+    housing:        { label: 'Budownictwo mieszkaniowe', description: 'Więcej mieszkań, miasto przyciąga mieszkańców.', taxModifier: 0 },
+    investors:      { label: 'Przyciąganie inwestorów', description: 'Tańsze oddziały i siedziby spółek w mieście.', taxModifier: 0 },
+    security:       { label: 'Bezpieczeństwo', description: 'Policja miejska, mniej korupcji lokalnej.', taxModifier: 0 },
+    tourism:        { label: 'Turystyka i kultura', description: 'Festyn i impreza w mieście.', taxModifier: 0 }
 };
-const MAYOR_NAMES = ['Anna Rybka', 'Tomasz Mazur', 'Ewa Kowal', 'Piotr Grabowski', 'Magdalena Lis', 'Robert Zając', 'Joanna Wilk', 'Marek Szulc'];
 const CITY_ATTRACTIONS = [
     { name: 'Koncert gwiazdy', cost: 40000 },
     { name: 'Wesołe miasteczko', cost: 25000 },
@@ -38,14 +43,16 @@ const CITY_UNLOCK_DONATION = 1000; // odblokowanie obligacji komunalnych i festy
 // =================================================================================
 
 /** Uzupełnia obiekt miasta o pola etapu E1 (nowa gra i stare zapisy). */
-function ensureCityModel() {
-    if (!city.mayor) city.mayor = {};
-    const mayor = city.mayor;
+function ensureCityModel(c = city) {
+    if (!c.mayor) c.mayor = {};
+    const mayor = c.mayor;
     if (!MAYOR_POLICIES[mayor.policy]) mayor.policy = 'infrastructure';
-    if (!mayor.name || mayor.name === 'Prezydent Startowy') mayor.name = getRandomElement(MAYOR_NAMES);
+    if (!mayor.name || mayor.name === 'Prezydent Startowy') mayor.name = typeof drawCityPersonName === 'function' ? drawCityPersonName() : drawPersonName().name; // H29
     if (!Number.isFinite(mayor.support)) mayor.support = 55;
     if (!Number.isFinite(mayor.electionYear)) mayor.electionYear = 4;
+    if (!Array.isArray(mayor.policies) || mayor.policies[0] !== mayor.policy) mayor.policies = [mayor.policy, ...(mayor.policies || []).filter(p => p !== mayor.policy && MAYOR_POLICIES[p])].slice(0, 2); // 0.19.2a: polityka główna = pierwsza z 2
     mayor.taxModifier = MAYOR_POLICIES[mayor.policy].taxModifier;
+    if (c !== city) return;
     if (!Array.isArray(city.availableAttractions)) city.availableAttractions = CITY_ATTRACTIONS.map(item => ({ ...item }));
     if (city.election === undefined) city.election = null;
     if (!Number.isFinite(city.playerDonatedAmount)) city.playerDonatedAmount = 0;
@@ -54,6 +61,7 @@ function ensureCityModel() {
 /** Nowa gra: model miasta i pierwszy festyn po pół roku gry. */
 function initCityModel() {
     ensureCityModel();
+    if (typeof initCities === 'function') initCities(); // 0.19.2a C1: Stolica + 18 miast
     if (!festival) nextFestivalCountdown = BASE_DELAYS.quarterly * 2;
 }
 
@@ -68,17 +76,21 @@ let cityInvestment = {
 };
 
 /** Darowizna gracza na rozwój miasta — z portfela prywatnego (fundusz nie robi darowizn). */
-function donateToCity(amount) {
+function donateToCity(amount, cityId = null) {
     if (!(amount > 0)) { showToast('Wpisz poprawną kwotę.', 'error'); return false; }
-    if (playerWallet.cash < amount) { showToast('Za mało środków w portfelu prywatnym.', 'error'); return false; }
+    if (playerWallet.cash < amount) { showToast('Za mało środków na koncie prywatnym.', 'error'); return false; }
+    const target = (cityId && typeof getCityById === 'function' && getCityById(cityId)) || city; // 0.19.2a C8: darowizna na wybrane miasto
+    if (!target.open) return false;
 
     playerWallet.cash -= amount;
-    city.budget += amount;
-    city.playerDonatedAmount += amount;
+    target.budget += amount;
+    target.playerDonatedAmount = (Number(target.playerDonatedAmount) || 0) + amount;
     cityInvestment.donatedAmount += amount;
-    city.mayor.support = Math.min(100, city.mayor.support + amount / 1000);
+    target.mayor.support = Math.min(100, target.mayor.support + amount / 1000);
+    if (typeof decadeState === 'object' && decadeState?.cur) { const d = decadeState.cur.city = decadeState.cur.city || { gifts: {}, backed: 0, won: 0 }; d.gifts[target.id || 'waw'] = (d.gifts[target.id || 'waw'] || 0) + amount; } // H25
     recordPayment('player-wallet', 'external:miasto', amount, 'Darowizna na miasto');
-    logEvent(`🏙️ Przekazujesz ${amount.toFixed(2)} PLN na rozwój miasta. Twój wkład: ${city.playerDonatedAmount.toFixed(2)} PLN.`, 'city');
+    logEvent(`🏙️ Przekazujesz ${formatZl(amount, 2)} na rozwój miasta ${target.name}. Twój wkład: ${formatZl(target.playerDonatedAmount, 2)}.`, 'city');
+    if (target !== city) { if (typeof updateCityModalContent === 'function') updateCityModalContent(); if (typeof displayCash === 'function') displayCash(); return true; }
 
     if (!city.playerHasUnlocked && city.playerDonatedAmount >= CITY_UNLOCK_DONATION) {
         city.playerHasUnlocked = true;
@@ -105,56 +117,67 @@ function aiDonateToCity(ai, amount) {
 // GOSPODARKA MIASTA I POLITYKI (co rok gry)
 // =================================================================================
 
-function runCityEconomy() {
-    ensureCityModel();
-    const expenses = city.baseExpenses + city.infrastructureLevel * 10000;
-    const citizenTax = city.population * 25;
+/** Roczna gospodarka miasta (0.19.2a: każde otwarte miasto; dotacja państwa i dziennik tylko w Stolicy). */
+function runCityEconomy(c = city) {
+    ensureCityModel(c);
+    const capital = c === city, scale = (c.baseExpenses || CITY_BASE_EXPENSES) / CITY_BASE_EXPENSES;
+    const expenses = c.baseExpenses + c.infrastructureLevel * 10000 * scale;
+    const citizenTax = typeof takeFromTreasury === 'function' ? takeFromTreasury(c.population * 25) : c.population * 25; // 0.19.2b (drobne 2 z kontroli 0.19.2a): udział miasta w podatkach mieszkańców ze skarbu, najwyżej tyle, ile jest w skarbie
     let stateGrant = 0;
-    if (governmentTreasury > 10000000) {
+    if (capital && governmentTreasury > 10000000) {
         stateGrant = governmentTreasury * 0.01;
         governmentTreasury -= stateGrant;
-        logEvent(`🏛️ Rząd przekazał ${stateGrant.toFixed(0)} PLN dotacji dla miasta ${city.name}.`, 'state');
+        logEvent(`🏛️ Rząd przekazał ${formatZl(stateGrant, 0)} dotacji dla miasta ${city.name}.`, 'state');
     }
-    city.budget += citizenTax + stateGrant - expenses;
+    c.budget += citizenTax + stateGrant - expenses;
+    c.lastYear = { citizen: Math.round(citizenTax), grant: Math.round(stateGrant), corp: Math.round(Number(c.corpYear) || 0), exp: Math.round(expenses) }; c.corpYear = 0; // 0.19.2a C8: karta miasta
 
-    runMayorPolicy();
+    runMayorPolicy(c);
 
-    const growth = getRandomInRange(0.01, 0.02) + (city.infrastructureLevel - 1) * 0.01;
-    city.population += Math.floor(city.population * growth);
+    const growth = getRandomInRange(0.01, 0.02) + (c.infrastructureLevel - 1) * 0.01;
+    c.population += Math.floor(c.population * growth);
 
     // Poparcie: budżet na plusie i rozwój pomagają, dziura budżetowa szkodzi; powolny powrót do 50.
-    const mayor = city.mayor;
-    mayor.support += (city.budget > 0 ? 3 : -8) + (city.infrastructureLevel - 1) * 5 + (50 - mayor.support) * 0.1;
+    const mayor = c.mayor;
+    const satDev = typeof getCitySatisfaction === 'function' && typeof society === 'object' && society ? (getCitySatisfaction(c) - getOpenCitiesSatisfactionMean()) * 0.1 : (c.infrastructureLevel - 1) * 5; // 0.19.2a H23
+    mayor.support += (c.budget > 0 ? 3 : -8) + satDev + (50 - mayor.support) * 0.1;
     mayor.support = Math.max(5, Math.min(95, mayor.support));
 
-    logEvent(`🏙️ Roczne rozliczenie miasta ${city.name}: budżet ${city.budget.toFixed(0)} PLN, mieszkańców ${city.population.toLocaleString('pl-PL')}, poparcie burmistrza ${mayor.support.toFixed(0)}%.`, 'city');
+    if (capital) logEvent(`🏙️ Roczne rozliczenie miasta ${city.name}: budżet ${formatZl(city.budget, 0)}, mieszkańców ${formatInt(city.population)}, poparcie burmistrza ${formatNumberPl(mayor.support, 0)}%.`, 'city');
 }
 
-function runMayorPolicy() {
-    const policy = city.mayor.policy;
-    city.mayor.taxModifier = MAYOR_POLICIES[policy].taxModifier;
+let cityOtherTendersLeft = 0; // 0.19.2a: przetargi miast spoza Stolicy w bieżącym roku
+function runMayorPolicy(c = city) {
+    const policy = c.mayor.policy;
+    c.mayor.taxModifier = MAYOR_POLICIES[policy].taxModifier;
 
-    if (policy === 'infrastructure') {
-        city.infrastructureLevel += 0.05;
-        commissionCityTender();
-    } else if (policy === 'business') {
+    if (hasCityPolicy(c, 'infrastructure')) { // 0.19.2b W2: także jako druga polityka
+        c.infrastructureLevel += 0.05;
+        if (c === city) commissionCityTender();
+        else if (cityOtherTendersLeft > 0 && commissionCityTender(c)) cityOtherTendersLeft--;
+    }
+    if (hasCityPolicy(c, 'business')) {
         // Program wsparcia lokalnego biznesu: kilka spółek dostaje dotację i lepszy sentyment.
         const candidates = stocks.filter(s => !s.assetType && !s.isBankrupt && !s.isStateOwned);
         for (let i = 0; i < 3 && candidates.length; i++) {
             const stock = candidates.splice(Math.floor(Math.random() * candidates.length), 1)[0];
-            const grant = Math.min(20000, Math.max(0, city.budget * 0.02));
+            const grant = Math.min(20000, Math.max(0, c.budget * 0.02));
             if (grant > 0) {
-                city.budget -= grant;
+                c.budget -= grant;
                 adjustCompanyCash(stock, grant);
                 adjustBalanceSheet(stock, { assets: grant, retainedEarnings: grant });
                 recordPayment('external:miasto', stock, grant, 'Program wsparcia biznesu');
             }
             applyPriceEffect(stock.symbol, 0.02, 'positive', 'company');
-            logEvent(`🏙️ Program wsparcia biznesu: ${stock.name} otrzymuje ${grant.toFixed(0)} PLN dotacji od miasta.`, 'city');
+            if (c === city) logEvent(`🏙️ Program wsparcia biznesu: ${stock.name} otrzymuje ${formatZl(grant, 0)} dotacji od miasta.`, 'city');
         }
-    } else if (policy === 'municipal') {
-        municipalCompanies.forEach(company => { company.budget += 10000; });
-        if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
+    }
+    if (hasCityPolicy(c, 'security')) c.budget -= Math.max(0, c.budget) * 0.05; // 0.19.2a C4: policja miejska
+    if (hasCityPolicy(c, 'tourism') && c.budget > 0) { const cost = c.budget * 0.02; c.budget -= cost; c.festivalQ = macro.quarter; } // festyn w mieście
+    if (hasCityPolicy(c, 'municipal')) { // spółki miejskie swojego miasta (H7: Stolica, „EkoGdańsk” w Gdańsku); 0.19.2b W2: także jako druga polityka
+        const own = municipalCompanies.filter(company => (typeof getMunicipalCityId === 'function' ? getMunicipalCityId(company) : getCapitalId()) === (c.id || getCapitalId()));
+        own.slice(0, 3).forEach(company => { const add = Math.min(10000, Math.max(0, c.budget)); c.budget -= add; company.budget += add; }); // 0.19.2b: z budżetu miasta (drugą stroną jest miasto)
+        if (own.length && c === city && typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
     }
 }
 
@@ -162,7 +185,7 @@ function runMayorPolicy() {
  * Miasto zleca inwestycję budowlaną: dotacja dla spółki (najchętniej państwowej lub z sektora usług
  * publicznych), która ogłasza przetarg istniejącą ścieżką startCompanyInvestment.
  */
-function commissionCityTender() {
+function commissionCityTender(c = city) {
     const eligibleOptions = stock => getInvestmentCatalogForCompany(stock)
         .filter(item => CONSTRUCTION_KINDS.includes(item.kind) && (Number(stock.departments?.development?.level) || 0) >= item.minDevLevel);
     const candidates = stocks
@@ -176,21 +199,22 @@ function commissionCityTender() {
         const investment = getRandomElement(options);
         const spec = getConstructionSpec(investment.id);
         const grant = Math.round(spec.cost * 1.3);
-        if (city.budget < grant) return null;
+        if (c.budget < grant) return null;
 
-        city.budget -= grant;
+        c.budget -= grant;
         adjustCompanyCash(stock, grant);
         adjustBalanceSheet(stock, { assets: grant, retainedEarnings: grant });
         const result = startCompanyInvestment(stock, investment.id, 'owner');
         if (result.ok) {
+            const tender = activeTenders.filter(t => t.clientCompany === stock && t.status === 'open').pop(); if (tender) tender.cityId = c.id || getCapitalId(); // 0.19.2a C4: przychylność miasta
             recordPayment('external:miasto', stock, grant, `Dotacja miejska: ${spec.name}`);
-            logEvent(`🏙️ Burmistrz ${city.mayor.name} zleca przez ${stock.name} inwestycję „${spec.name}” (dotacja ${grant.toLocaleString('pl-PL')} PLN) — przetarg dla firm budowlanych.`, 'city');
+            if (c === city) logEvent(`🏙️ Burmistrz ${city.mayor.name} zleca przez ${stock.name} inwestycję „${spec.name}” (dotacja ${formatZl(grant, 0)}) — przetarg dla firm budowlanych.`, 'city');
             return stock.symbol;
         }
         // Nie udało się ogłosić przetargu — dotacja wraca do miasta.
         adjustCompanyCash(stock, -grant);
         adjustBalanceSheet(stock, { assets: -grant, retainedEarnings: -grant });
-        city.budget += grant;
+        c.budget += grant;
     }
     return null;
 }
@@ -201,16 +225,12 @@ function commissionCityTender() {
 
 function processCityYearly() {
     ensureCityModel();
+    cityOtherTendersLeft = CITY_OTHER_TENDERS_PER_YEAR;
     runCityEconomy();
+    if (typeof getOpenCities === 'function') for (const c of getOpenCities()) if (c !== city) runCityEconomy(c); // 0.19.2a C1
     if (typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic();
 
-    city.mayor.electionYear--;
-    if (city.mayor.electionYear === 1 && !city.election) startElectionCampaign();
-    if (city.mayor.electionYear <= 0) {
-        if (!city.election) startElectionCampaign();
-        triggerMayoralElection();
-        city.mayor.electionYear = 4;
-    }
+    // 0.19.2a C4: wybory burmistrza Stolicy zastępują wybory samorządowe we wszystkich miastach (processLocalElectionQuarterly)
     runStatePensionProgram(); // mandaty Państwowego Programu Emerytalnego (raz w roku gry)
 }
 
@@ -218,8 +238,7 @@ function startElectionCampaign() {
     const others = Object.keys(MAYOR_POLICIES).filter(policy => policy !== city.mayor.policy).sort(() => Math.random() - 0.5);
     const usedNames = new Set([city.mayor.name]);
     const challenger = policy => {
-        const name = getRandomElement(MAYOR_NAMES.filter(item => !usedNames.has(item)));
-        usedNames.add(name);
+        const name = drawCityPersonName(usedNames); // H29
         return { id: `cand_${policy}`, name, policy, base: getRandomInRange(35, 60), donations: 0, playerDonations: 0 };
     };
 
@@ -250,7 +269,7 @@ function donateToCampaign(candidateId, amount) {
         playerWallet.complianceRisk = (playerWallet.complianceRisk || 0) + 1;
         logEvent(`⚠️ Duża darowizna na kampanię polityczną zwraca uwagę działu compliance.`, 'warning');
     }
-    logEvent(`🗳️ Wspierasz kampanię: ${candidate.name} (${amount.toFixed(0)} PLN).`, 'city');
+    logEvent(`🗳️ Wspierasz kampanię: ${candidate.name} (${formatZl(amount, 0)}).`, 'city');
     return true;
 }
 
@@ -287,7 +306,7 @@ function triggerMayoralElection(forcedWinnerId = null) {
     city.lastElection = scores.map(item => ({ name: item.candidate.name, policy: item.candidate.policy, share: Math.max(1, item.score) / total }));
     city.election = null;
 
-    const results = city.lastElection.map(r => `${r.name} ${(r.share * 100).toFixed(0)}%`).join(', ');
+    const results = city.lastElection.map(r => `${r.name} ${formatNumberPl((r.share * 100), 0)}%`).join(', ');
     logEvent(`🗳️ Wybory na prezydenta miasta wygrywa ${winner.name} (${MAYOR_POLICIES[winner.policy].label})${changed ? '' : ' — reelekcja'}. Wyniki: ${results}.`, 'city');
 
     if (winner.playerDonations > 0) {
@@ -312,8 +331,9 @@ function changeReputationWithMayor(amount) {
 /** Co kwartał: start festynu, gdy minęło odliczanie (raz w roku). */
 function processCityQuarterly() {
     ensureCityModel();
+    if (typeof processCityLinksQuarterly === 'function' && typeof society === 'object' && society) { processCityLinksQuarterly(); processCityStateQuarterly(); processLocalElectionQuarterly(); processInternalMigration(); processCityEventsQuarterly(); if (typeof processCityFestsQuarterly === 'function') processCityFestsQuarterly(); if (typeof processCityEconomyQuarterly === 'function') processCityEconomyQuarterly(); } // 0.19.2a C2, C7, C4, C5, C6; 0.19.2b
     if (!festival && nextFestivalCountdown <= 0) updateCity();
-    if (ensurePpp().offers.length < 2) generatePppOffer(); // nowy projekt PPP co kwartał
+    if (ensurePpp().offers.filter(o => o.payer !== 'state').length < 2) generatePppOffer(); // nowy projekt PPP co kwartał
 }
 
 function updateCity() {
@@ -340,6 +360,7 @@ function applyFestivalSectorBoost(successScore) {
 /** Państwo sprzedaje część udziałów spółki państwowej z dyskontem; zapisy przez tydzień gry. */
 function triggerStatePrivatizationEvent() {
     if (privatizationOffer) return null;
+    if (getPoliticalMailState().n >= POLITICAL_MAIL_LIMIT) return null; // 0.19.1a: zapisy są tylko w mailu i trwają tydzień, bez maila oferta nie rusza
     const candidates = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType && (s.stateOwnershipPct || 0) > 0.4);
     if (!candidates.length) return null;
 
@@ -357,13 +378,13 @@ function triggerStatePrivatizationEvent() {
         fundShares: 0,
         remainingMs: BASE_DELAYS.weekly
     };
-    logEvent(`🏛️ PRYWATYZACJA: Skarb Państwa sprzedaje ${shares.toLocaleString('pl-PL')} akcji ${stock.name} po ${privatizationOffer.price.toFixed(2)} PLN (dyskonto do rynku). Zapisy przez tydzień.`, 'state');
-    addMail({
+    logPolitics(`PRYWATYZACJA: Skarb Państwa sprzedaje ${formatInt(shares)} akcji ${stock.name} po ${formatZl(privatizationOffer.price, 2)} (dyskonto do rynku). Zapisy przez tydzień.`, { mail: false });
+    politicalMail({
         sender: CORPORATION_SENDER,
         subject: `Oferta prywatyzacyjna: ${stock.name}`,
-        body: `Skarb Państwa sprzedaje akcje ${stock.name} po ${privatizationOffer.price.toFixed(2)} PLN. Fundusz może kupić do 30% oferty. Zapisy przez tydzień gry.`,
+        body: `Skarb Państwa sprzedaje akcje ${stock.name} po ${formatZl(privatizationOffer.price, 2)}. Fundusz może kupić do 30% oferty. Zapisy przez tydzień gry.`,
         importance: 3, symbol: stock.symbol, action: { type: 'privatization', symbol: stock.symbol }
-    });
+    }, true);
     return privatizationOffer;
 }
 
@@ -390,7 +411,7 @@ function subscribePrivatization(quantity) {
 
     offer.remaining -= quantity;
     offer.fundShares += quantity;
-    logEvent(`🏛️ Fundusz kupuje ${quantity} akcji ${stock.name} w prywatyzacji za ${cost.toFixed(2)} PLN.`, 'review');
+    logEvent(`🏛️ Fundusz kupuje ${quantity} akcji ${stock.name} w prywatyzacji za ${formatZl(cost, 2)}.`, 'review');
     if (typeof refreshFundViews === 'function') refreshFundViews();
     return true;
 }
@@ -402,6 +423,7 @@ function transferStateShares(stock, quantity) {
     if (stock.isStateOwned && stock.stateOwnershipPct < 0.5) {
         stock.isStateOwned = false;
         logEvent(`🏛️ ${stock.name} przestaje być spółką kontrolowaną przez państwo.`, 'state');
+        if (typeof updateStateModalContent === 'function') updateStateModalContent(); // 0.18.0 R6 (Z9)
     }
 }
 
@@ -433,7 +455,7 @@ function processPrivatizationWeekly(deltaMs = BASE_DELAYS.weekly) {
         offer.remaining -= quantity;
         sold += quantity;
     }
-    logEvent(`🏛️ Prywatyzacja ${stock.name} zakończona: sprzedano ${sold.toLocaleString('pl-PL')} z ${offer.shares.toLocaleString('pl-PL')} akcji.`, 'state');
+    logEvent(`🏛️ Prywatyzacja ${stock.name} zakończona: sprzedano ${formatInt(sold)} z ${formatInt(offer.shares)} akcji.`, 'state');
 }
 
 /** Urząd antymonopolowy: monopolista może dostać karę (szansa i wysokość zależą od poziomu urzędu). */
@@ -450,7 +472,7 @@ function applyAntitrustPenalties() {
         governmentTreasury += fine;
         recordPayment(stock, 'external:skarb-panstwa', fine, 'Kara antymonopolowa');
         applyPriceEffect(stock.symbol, -0.03, 'negative', 'company');
-        logEvent(`⚖️ Urząd antymonopolowy nakłada na ${stock.name} karę ${fine.toLocaleString('pl-PL')} PLN za nadużywanie pozycji monopolisty.`, 'state');
+        logEvent(`⚖️ Urząd antymonopolowy nakłada na ${stock.name} karę ${formatZl(fine, 0)} za nadużywanie pozycji monopolisty.`, 'state');
         penalized.push(stock.symbol);
     }
     return penalized;
@@ -504,7 +526,7 @@ function generatePppOffer() {
         risk
     };
     ppp.offers.push(offer);
-    logEvent(`🏙️ Miasto ogłasza projekt PPP: ${offer.icon} ${offer.name} — ${offer.total.toLocaleString('pl-PL')} PLN, ${(offer.rate * 100).toFixed(1)}% rocznie, ${offer.termWeeks} tyg.`, 'city');
+    logEvent(`🏙️ Miasto ogłasza projekt PPP: ${offer.icon} ${offer.name} — ${formatZl(offer.total, 0)}, ${formatNumberPl((offer.rate * 100), 1)}% rocznie, ${offer.termWeeks} tyg.`, 'city');
     return offer;
 }
 
@@ -522,18 +544,19 @@ function investInPpp(offerId, amount) {
     amount = Math.floor(Number(amount));
     if (!offer) { showToast('Oferta PPP nieaktualna.', 'error'); return null; }
     amount = Math.min(amount, offer.total - offer.raised);
-    if (!(amount >= 100)) { showToast('Minimalny udział: 100 PLN.', 'error'); return null; }
+    if (!(amount >= 100)) { showToast(`Minimalny udział: ${formatZl(100, 0)}.`, 'error'); return null; }
     if (amount > playerCash) { showToast('Za mało gotówki funduszu.', 'error'); return null; }
-    if (amount > getFundPppCapacity() + 1e-6) { showToast(`Limit PPP: ${(PPP_FUND_LIMIT * 100).toFixed(0)}% aktywów funduszu.`, 'error'); return null; }
+    if (amount > getFundPppCapacity() + 1e-6) { showToast(`Limit PPP: ${formatNumberPl((PPP_FUND_LIMIT * 100), 0)}% aktywów funduszu.`, 'error'); return null; }
 
     playerCash -= amount;
-    city.budget += amount;
+    if (offer.payer === 'state') { governmentTreasury += amount; if (typeof noteInfraPpp === 'function') noteInfraPpp(offer, amount); } // 0.17 S5: projekt państwa
+    else city.budget += amount;
     offer.raised += amount;
-    const stake = { id: `${offer.id}_${playerFund.ppp.length + 1}`, name: offer.name, icon: offer.icon, principal: amount, rate: offer.rate, weeksLeft: offer.termWeeks, termWeeks: offer.termWeeks, unpaid: 0, extensions: 0 };
+    const stake = { id: `${offer.id}_${playerFund.ppp.length + 1}`, name: offer.name, icon: offer.icon, principal: amount, rate: offer.rate, weeksLeft: offer.termWeeks, termWeeks: offer.termWeeks, unpaid: 0, extensions: 0, ...(offer.payer === 'state' ? { payer: 'state' } : {}) };
     playerFund.ppp.push(stake);
     recordPayment('player-fund', 'external:miasto', amount, `PPP: ${offer.name}`);
     if (typeof noteCorporateGoal === 'function') noteCorporateGoal('project');
-    logEvent(`🤝 Fundusz współfinansuje projekt miejski ${offer.icon} ${offer.name}: ${amount.toLocaleString('pl-PL')} PLN na ${offer.termWeeks} tyg.`, 'review');
+    logEvent(`🤝 Fundusz współfinansuje projekt miejski ${offer.icon} ${offer.name}: ${formatZl(amount, 0)} na ${offer.termWeeks} tyg.`, 'review');
     if (offer.raised >= offer.total) ppp.offers = ppp.offers.filter(item => item !== offer);
     if (typeof refreshFundViews === 'function') refreshFundViews();
     return stake;
@@ -544,17 +567,18 @@ const PPP_EARLY_BUYOUT_PREMIUM = 0.03;
 
 /** Zwraca true, gdy udział zniknął (wykup). */
 function processPppEvents(stake) {
+    if (stake.payer === 'state') return false; // 0.17 S5: projekt państwa — bez wykupu i restrukturyzacji miasta
     if (city.budget > stake.principal * 4 && stake.weeksLeft > 8 && Math.random() < 0.01) {
         const paid = stake.principal * (1 + PPP_EARLY_BUYOUT_PREMIUM);
         city.budget -= paid;
         playerCash += paid;
         playerFund.ppp = playerFund.ppp.filter(item => item !== stake);
-        addMail({ sender: CORPORATION_SENDER, subject: `🏙️ Wcześniejszy wykup PPP: ${stake.name}`, body: `Miasto ma nadwyżkę i wykupuje udział funduszu przed terminem: ${formatZl(paid, 0)} (nominał + ${(PPP_EARLY_BUYOUT_PREMIUM * 100).toFixed(0)}% premii).`, importance: 2 });
+        addMail({ sender: CORPORATION_SENDER, subject: `🏙️ Wcześniejszy wykup PPP: ${stake.name}`, body: `Miasto ma nadwyżkę i wykupuje udział funduszu przed terminem: ${formatZl(paid, 0)} (nominał + ${formatNumberPl((PPP_EARLY_BUYOUT_PREMIUM * 100), 0)}% premii).`, importance: 2 });
         return true;
     }
     if (!stake.restructure && city.budget < stake.principal && stake.weeksLeft <= 8 && Math.random() < 0.25) {
         stake.restructure = 'pending';
-        addMail({ sender: CORPORATION_SENDER, subject: `🏙️ Miasto prosi o restrukturyzację PPP: ${stake.name}`, body: `Budżet miasta nie wystarczy na spłatę ${formatZl(stake.principal, 0)}. Propozycja: przesunięcie spłaty o pół roku i oprocentowanie +1 pkt proc. Odmowa: miasto szuka pomocy w Skarbie Państwa — jeśli jej nie dostanie, grozi niewypłacalność (odzysk ${(PPP_RECOVERY * 100).toFixed(0)}%).`, importance: 3, action: { type: 'pppRestructure', stakeId: stake.id } });
+        addMail({ sender: CORPORATION_SENDER, subject: `🏙️ Miasto prosi o restrukturyzację PPP: ${stake.name}`, body: `Budżet miasta nie wystarczy na spłatę ${formatZl(stake.principal, 0)}. Propozycja: przesunięcie spłaty o pół roku i oprocentowanie +1 pkt proc. Odmowa: miasto szuka pomocy w Skarbie Państwa — jeśli jej nie dostanie, grozi niewypłacalność (odzysk ${formatNumberPl((PPP_RECOVERY * 100), 0)}%).`, importance: 3, action: { type: 'pppRestructure', stakeId: stake.id } });
     }
     return false;
 }
@@ -567,7 +591,7 @@ function respondPppRestructure(stakeId, accept) {
         stake.weeksLeft += 26;
         stake.rate += 0.01;
         stake.extensions = 0;
-        logEvent(`🤝 Fundusz zgadza się na restrukturyzację PPP ${stake.name}: spłata za ${stake.weeksLeft} tyg., ${(stake.rate * 100).toFixed(1)}% rocznie.`, 'review');
+        logEvent(`🤝 Fundusz zgadza się na restrukturyzację PPP ${stake.name}: spłata za ${stake.weeksLeft} tyg., ${formatNumberPl((stake.rate * 100), 1)}% rocznie.`, 'review');
     } else {
         stake.restructure = 'refused';
         const help = Math.min(Math.max(0, governmentTreasury), stake.principal);
@@ -583,6 +607,10 @@ function respondPppRestructure(stakeId, accept) {
     return true;
 }
 
+// 0.17 S5: PPP projektu państwa spłaca Skarb Państwa (governmentTreasury), pozostałe — miasto
+function pppPayerFunds(stake) { return stake.payer === 'state' ? governmentTreasury : city.budget; }
+function pppPayerSpend(stake, amount) { if (stake.payer === 'state') governmentTreasury -= amount; else city.budget -= amount; }
+
 /** Co tydzień: odsetki i spłaty PPP z budżetu miasta, wygasanie ofert. */
 function processPppWeekly() {
     const ppp = ensurePpp();
@@ -593,8 +621,8 @@ function processPppWeekly() {
     if (!playerFund) return;
     for (const stake of [...playerFund.ppp]) {
         const interest = stake.principal * stake.rate / FUND_WEEKS_PER_YEAR + (stake.unpaid || 0);
-        if (city.budget >= interest) {
-            city.budget -= interest;
+        if (pppPayerFunds(stake) >= interest) {
+            pppPayerSpend(stake, interest);
             playerCash += interest;
             if (stake.unpaid > 0) logEvent(`🏙️ Miasto nadrabia zaległe odsetki PPP ${stake.name}.`, 'review');
             stake.unpaid = 0;
@@ -606,11 +634,11 @@ function processPppWeekly() {
         stake.weeksLeft--;
         if (stake.weeksLeft > 0) continue;
 
-        if (city.budget >= stake.principal) {
-            city.budget -= stake.principal;
+        if (pppPayerFunds(stake) >= stake.principal) {
+            pppPayerSpend(stake, stake.principal);
             playerCash += stake.principal;
             playerFund.ppp = playerFund.ppp.filter(item => item !== stake);
-            logEvent(`🏙️ Miasto spłaca udział funduszu w PPP ${stake.icon} ${stake.name}: ${stake.principal.toLocaleString('pl-PL')} PLN.`, 'review');
+            logEvent(`🏙️ Miasto spłaca udział funduszu w PPP ${stake.icon} ${stake.name}: ${formatZl(stake.principal, 0)}.`, 'review');
         } else if (stake.extensions < 2) {
             stake.extensions++;
             stake.weeksLeft = 4;
@@ -619,7 +647,7 @@ function processPppWeekly() {
             const recovery = stake.principal * PPP_RECOVERY;
             playerCash += recovery;
             playerFund.ppp = playerFund.ppp.filter(item => item !== stake);
-            logEvent(`💥 Miasto nie spłaca PPP ${stake.name} — fundusz odzyskuje ${recovery.toFixed(0)} z ${stake.principal.toFixed(0)} PLN.`, 'review');
+            logEvent(`💥 Miasto nie spłaca PPP ${stake.name} — fundusz odzyskuje ${formatNumberPl(recovery, 0)} z ${formatZl(stake.principal, 0)}.`, 'review');
         }
     }
 }
@@ -646,13 +674,14 @@ function runStatePensionProgram() {
     const grants = [];
     for (const [index, fund] of winners.entries()) {
         const base = Math.min(governmentTreasury * 0.004, 20000) * (1 - index * 0.25);
+        if (!(base >= 100)) continue; // 0.17.1: przy długu państwa kwota wychodziła ujemna i zabierała gotówkę funduszom zarządców
         if (fund.kind === 'player') {
             const amount = Math.min(base, getFundAssets() * 0.15);
             if (amount < 100) continue;
             governmentTreasury -= amount;
             addOutsideSubscription('institution', 'Państwowy Program Emerytalny', amount);
             grants.push({ name: fund.name, amount });
-            logEvent(`🏛️ Państwowy Program Emerytalny powierza Twojemu funduszowi ${amount.toFixed(0)} PLN (miejsce ${index + 1} w rankingu).`, 'review');
+            logEvent(`🏛️ Państwowy Program Emerytalny powierza Twojemu funduszowi ${formatZl(amount, 0)} (miejsce ${index + 1} w rankingu).`, 'review');
         } else if (fund.kind === 'bot') {
             const manager = corporation.managers.find(item => item.id === fund.id);
             if (!manager) continue;
@@ -693,12 +722,11 @@ const MAX_TIMED_BONUS_QUARTERS = 20;       // 5 lat gry
 const MAX_ACTIVE_PROJECTS = 2;
 const MAX_MEMBER_SHARE = 0.6;              // jedna spółka finansuje najwyżej 60% — konsorcjum ma ≥ 2 uczestników
 
+// 0.17 S5 (decyzja 24): lotnisko i port morski to projekty infrastruktury S5 (infrastructure.js), nie megaprojekty miasta
 const MEGA_PROJECTS = [
     { id: 'stadium',    name: 'Stadion Narodowy',              icon: '🏟️', cost: 30e6, quarters: 6, sectors: ['Usługi', 'Turystyka', 'Media'],        bonus: { growth: 0.006, valuation: 0.03, health: 0.3 } },
-    { id: 'airport',    name: 'Port lotniczy',                 icon: '✈️', cost: 60e6, quarters: 8, sectors: ['Transport i logistyka', 'Turystyka'], bonus: { growth: 0.010, valuation: 0.05, health: 0.4 } },
     { id: 'nuclear',    name: 'Elektrownia jądrowa',           icon: '☢️', cost: 80e6, quarters: 10, sectors: ['Energia', 'Przemysł'],                 bonus: { growth: 0.010, valuation: 0.06, health: 0.6 } },
     { id: 'metro',      name: 'Metro',                         icon: '🚇', cost: 50e6, quarters: 8, sectors: ['Transport i logistyka', 'Nieruchomości'],          bonus: { growth: 0.008, valuation: 0.04, health: 0.3 } },
-    { id: 'seaport',    name: 'Port morski',                   icon: '⚓', cost: 45e6, quarters: 7, sectors: ['Transport i logistyka', 'Przemysł'],   bonus: { growth: 0.008, valuation: 0.04, health: 0.4 } },
     { id: 'research',   name: 'Centrum badawcze',              icon: '🔬', cost: 25e6, quarters: 5, sectors: ['Badania', 'Medycyna', 'Technologia'],  bonus: { growth: 0.006, valuation: 0.05, health: 0.3 } },
     { id: 'bridge',     name: 'Most nad rzeką',                icon: '🌉', cost: 20e6, quarters: 5, sectors: ['Transport i logistyka', 'Budowlany'],  bonus: { growth: 0.004, valuation: 0.02, health: 0.2 } },
     { id: 'hospital',   name: 'Szpital kliniczny',             icon: '🏥', cost: 35e6, quarters: 6, sectors: ['Medycyna', 'Usługi'],                  bonus: { growth: 0.006, valuation: 0.04, health: 0.4 } },
@@ -706,6 +734,9 @@ const MEGA_PROJECTS = [
     { id: 'expo',       name: 'Centrum wystawiennicze',        icon: '🏛️', cost: 22e6, quarters: 5, sectors: ['Usługi', 'Media', 'Dobra konsumpcyjne'], bonus: { growth: 0.005, valuation: 0.03, health: 0.2 } },
     { id: 'offshore',   name: 'Morska farma wiatrowa',         icon: '🌬️', cost: 55e6, quarters: 8, sectors: ['Energia', 'Chemia'],                   bonus: { growth: 0.009, valuation: 0.05, health: 0.4 } }
 ];
+
+const CITY_FESTS_REPLACE_TIMED = true; // 0.19.2c D5: projekty czasowe stały się imprezami miejskimi (city_projects.js) albo projektami miast (dworzec, wały)
+const MEGA_NATIONAL = ['nuclear', 'offshore']; // 0.19.2c D1: zostają krajowe; reszta MEGA_PROJECTS to definicje projektów miejskich (CITY_PROJECTS)
 
 const TIMED_PROJECT_TEMPLATES = [
     { id: 'games',    name: 'Igrzyska akademickie',     icon: '🏅', cost: 6e6, quarters: 3, sectors: ['Usługi', 'Turystyka', 'Media'], bonus: { growth: 0.003, valuation: 0.01, health: 0.1 } },
@@ -743,15 +774,16 @@ function getActiveSpecialBonuses(stock) {
     const quarter = getProjectQuarter();
     return (stock?.specialBonuses || []).filter(b => !b.until || b.until > quarter);
 }
+const SPECIAL_BONUS_CAP = { growth: 0.006, valuation: 0.05 }; // 0.19.2c D3 (H13): suma na spółkę najwyżej +0,6 pp wzrostu na kwartał i +5% wyceny
 
 /** Dodatek do kwartalnego wzrostu przychodów (computeQuarterResults). */
 function getSpecialProjectGrowth(stock) {
-    return getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.growth, 0);
+    return Math.min(SPECIAL_BONUS_CAP.growth, getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.growth, 0));
 }
 
 /** Mnożnik wyceny (getValuationMultiplier). */
 function getSpecialProjectValuation(stock) {
-    return 1 + getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.valuation, 0);
+    return 1 + Math.min(SPECIAL_BONUS_CAP.valuation, getActiveSpecialBonuses(stock).reduce((sum, b) => sum + b.valuation, 0));
 }
 
 /** Przejęcie: bonusy celu przechodzą na spółkę przejmującą. */
@@ -815,15 +847,15 @@ function findConsortiumCandidates(project, exclude = []) {
 }
 
 /** Nowy projekt w fazie zapisów (konsorcjum AI + miejsce dla spółki funduszu). */
-function createProject(def, { timed = false, deadline = null } = {}) {
+function createProject(def, { timed = false, deadline = null, cityId = null, orderer = null, ministry = null, fin = null } = {}) {
     const project = {
         id: `sp${specialProjects.nextId++}`, templateId: def.id, name: def.name, icon: def.icon, timed,
         cost: def.cost, quarters: def.quarters, sectors: def.sectors, bonus: def.bonus,
         status: 'signup', signupLeft: CONSORTIUM_SIGNUP_QUARTERS, progress: 0, deadline,
-        participants: [], builder: null
+        participants: [], builder: null, ...(cityId ? { cityId, orderer, ministry, fin } : {}) // 0.19.2c D1: projekt miejski (miasto i zamawiający)
     };
     // Boty dobierają uczestników (max 4 — jedno miejsce zostaje na zapisy).
-    let remaining = project.cost * (1 - BUILDER_SHARE);
+    let remaining = getConsortiumNeed(project);
     for (const stock of findConsortiumCandidates(project).slice(0, 4)) {
         if (remaining <= 0) break;
         const contribution = Math.min(remaining, stock.cash * 0.3, project.cost * MAX_MEMBER_SHARE);
@@ -832,12 +864,16 @@ function createProject(def, { timed = false, deadline = null } = {}) {
         remaining -= contribution;
     }
     specialProjects.active.push(project);
+    if (cityId) { logEvent(`Projekt miejski: ${def.name} (${formatProjectMoney(def.cost)}). Konsorcjum: ${project.participants.map(p => p.name).join(', ') || 'szuka uczestników'}.`, 'city'); return project; }
     logEvent(`🏗️ Miasto ogłasza ${timed ? 'projekt czasowy' : 'megaprojekt'} ${def.icon} ${def.name} (${formatProjectMoney(def.cost)}). Konsorcjum: ${project.participants.map(p => p.name).join(', ') || 'szuka uczestników'}.`, 'city');
     return project;
 }
 
+/** Część kosztu dla konsorcjum (bez wykonawcy); 0.19.2c D2: w projekcie miejskim po odjęciu wkładu miasta i państwa. */
+function getConsortiumNeed(project) { return Math.max(0, project.fin ? project.fin.cons - project.cost * BUILDER_SHARE : project.cost * (1 - BUILDER_SHARE)); }
+
 function formatProjectMoney(value) {
-    return `${(value / 1e6).toFixed(1).replace('.', ',')} mln PLN`;
+    return `${formatNumberPl(value / getBaseScale() / 1e6, 1)} mln ${getBaseCurrency()}`;
 }
 
 function getProjectFunding(project) {
@@ -864,11 +900,12 @@ function joinConsortium(projectId, symbol, amount) {
 /** Start budowy: wpłaty uczestników (gotówka → inwestycja w aktywach), wykonawca. */
 function startProjectBuild(project) {
     const builder = findBuilder(project);
-    const needed = project.cost * (1 - BUILDER_SHARE) - getProjectBondTotal(project);
+    const needed = getConsortiumNeed(project) - getProjectBondTotal(project);
     const funding = project.participants.filter(p => stocks.some(s => s.symbol === p.symbol && s.cash >= p.amount)).reduce((sum, p) => sum + p.amount, 0);
     if (!builder || funding < needed * 0.999) return false;
+    if (project.cityId && typeof payCityProjectShares === 'function' && !payCityProjectShares(project)) return false; // 0.19.2c D2: wkład miasta i państwa
     // Skalowanie wkładów do kosztu (nadwyżka nie jest pobierana).
-    const scale = needed / funding;
+    const scale = funding > 0 ? needed / funding : 0;
     for (const member of project.participants) {
         const stock = stocks.find(s => s.symbol === member.symbol);
         if (!stock || stock.cash < member.amount) { member.amount = 0; continue; }
@@ -880,7 +917,7 @@ function startProjectBuild(project) {
     adjustCompanyCash(builder, -builderShare);
     project.builder = { symbol: builder.symbol, name: builder.name, amount: builderShare };
     // Wykonawca: marża 8% od wpłat konsorcjum jako przychód (reszta to koszty materiałów i podwykonawców).
-    const margin = getProjectFunding(project) * 0.08;
+    const margin = (getProjectFunding(project) + (project.fin ? project.fin.city + project.fin.state : 0)) * 0.08; // 0.19.2c D2: także od wkładu miasta i państwa
     adjustCompanyCash(builder, margin);
     adjustBalanceSheet(builder, { assets: margin, retainedEarnings: margin });
     project.status = 'building';
@@ -894,7 +931,8 @@ function completeProject(project) {
     const total = getProjectFunding(project) + (project.builder?.amount || 0);
     const until = project.timed ? quarter + Math.min(MAX_TIMED_BONUS_QUARTERS, project.bonusQuarters || MAX_TIMED_BONUS_QUARTERS) : null;
     const members = [...project.participants, ...(project.builder ? [{ ...project.builder, builder: true }] : [])];
-    for (const member of members) {
+    if (project.cityId && typeof grantCityProjectBonuses === 'function') grantCityProjectBonuses(project); // 0.19.2c D3: bonus dla spółek z miasta zamiast dla konsorcjum
+    else for (const member of members) {
         const stock = stocks.find(s => s.symbol === member.symbol);
         if (!stock) continue;
         const share = member.amount / Math.max(1, total);
@@ -909,6 +947,56 @@ function completeProject(project) {
     specialProjects.active = specialProjects.active.filter(p => p !== project);
     specialProjects.completed.unshift(project);
     logEvent(`🎉 Ukończono ${project.icon} ${project.name}! Bonusy dla: ${members.map(m => m.name).join(', ')}${project.timed ? ` (do ${MAX_TIMED_BONUS_QUARTERS / 4} lat)` : ''}.`, 'city');
+    if (project.cityId && typeof completeCityObject === 'function') { completeCityObject(project); grantCityProjectFees(project); } // 0.19.2c D1, D2
+    createSuperprojectCompany(project);
+    if (typeof migrateLegacyInfraMegaProjects === 'function') migrateLegacyInfraMegaProjects(); // 0.17 S5: stare lotnisko / port w budowie → obiekt S5
+}
+
+// 0.16.6 S2: szpital, kampus i centrum wystawiennicze po ukończeniu stają się spółkami państwowymi na GPW (bez IPO).
+// Są liczone do spółek krajowych, ale powstają także przy pełnym limicie (3 spółki w całej grze).
+const SUPERPROJECT_COMPANIES = {
+    hospital:   { symbol: 'SZK', name: 'Szpital Kliniczny SA' },
+    techcampus: { symbol: 'KTE', name: 'Kampus Technologiczny SA' },
+    expo:       { symbol: 'CWE', name: 'Centrum Wystawiennicze SA' }
+};
+const SUPERPROJECT_SHARES = 100000;
+const SUPERPROJECT_STATE_SHARE = 0.8;
+
+function createSuperprojectCompany(project) {
+    const def = project.timed ? null : SUPERPROJECT_COMPANIES[project.templateId];
+    const have = def && stocks.find(s => s.symbol === def.symbol && !s.isBankrupt);
+    if (have && project.cityId) return growSuperprojectCompany(have, project); // 0.19.2c: kolejny obiekt tego typu powiększa spółkę zamiast tworzyć nową
+    if (!def || stocks.some(s => s.symbol === def.symbol)) return null;
+    const mega = MEGA_PROJECTS.find(p => p.id === project.templateId);
+    const stock = {
+        name: def.name, symbol: def.symbol, exchange: 'SILVER',
+        price: Math.max(1, mega.cost / SUPERPROJECT_SHARES), volatilityFactor: 0.5,
+        totalShares: SUPERPROJECT_SHARES, maxShares: SUPERPROJECT_SHARES, sharesHeld: 0, insiderShares: 0,
+        sector: mega.sectors.slice(), financialHealth: 2, lastReport: 'brak', isTradeLocked: false, dividendCooldownUntil: 0,
+        isStateOwned: true, stateOwnershipPct: SUPERPROJECT_STATE_SHARE, eventResistance: 0.7, stateOfferCooldownUntil: 0,
+        dividendPolicy: 'Balanced', dividendTimer: getRandomIntInRange(8 * 60 * 1000, 15 * 60 * 1000), lastQuarterValue: 0, estimatedDividend: 0, bankAccountId: null,
+        balanceSheet: { assets: 0, liabilities: 0, shareCapital: 0, retainedEarnings: 0 }, quarterlyEarnings: 0, cash: 0,
+        priceHistory: [], candlestickHistory: [], lineHistory: [], playerTransactions: [], priceAlerts: { buy: null, sell: null },
+        superproject: mega.id
+    };
+    initializeBalanceSheetForStock(stock);
+    initializeDescriptionParts(stock);
+    generateCEO(stock);
+    initializeDepartments(stock);
+    assignBankToCompany(stock);
+    stocks.push(stock);
+    initializeFundamentals(stock, true);
+    logEvent(`🏛️ ${mega.icon} ${def.name} (${def.symbol}) — spółka państwowa z ukończonego projektu — debiutuje na GPW (Skarb Państwa ${Math.round(SUPERPROJECT_STATE_SHARE * 100)}%).`, 'city');
+    return stock;
+}
+
+/** 0.19.2c: kolejny obiekt (szpital, kampus, centrum wystawiennicze) wnosi aktywa (kapitał od państwa = koszt obiektu) i przychód w tej samej proporcji. */
+function growSuperprojectCompany(stock, project) {
+    const assets = Math.max(1, Number(stock.balanceSheet?.assets) || 1), add = Math.max(0, Number(project.cost) || 0), k = add / assets;
+    adjustBalanceSheet(stock, { assets: add, shareCapital: add });
+    if (stock.fundamentals) stock.fundamentals.revenue *= 1 + Math.min(1, k);
+    stock.superObjects = (Number(stock.superObjects) || 1) + 1;
+    return stock;
 }
 
 // =================================================================================
@@ -945,12 +1033,13 @@ function processSpecialProjectsQuarterly() {
     // Oferty czasowe: wygasają po terminie.
     specialProjects.timedOffers = specialProjects.timedOffers.filter(offer => offer.deadline > quarter);
 
-    // Nowe megaprojekty i projekty czasowe.
-    if (specialProjects.active.length < MAX_ACTIVE_PROJECTS && Math.random() < 0.2) {
-        const free = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id));
+    // Nowe megaprojekty krajowe (0.19.2c D1: pozostałe 7 to projekty miejskie, city_projects.js) i projekty czasowe.
+    if (typeof processCityProjectsQuarterly === 'function' && typeof getOpenCities === 'function' && city?.id) { processCityProjectsQuarterly(); processBigEventQuarterly(); processHospitalsQuarterly(); processUniversitiesQuarterly(); processSciGroupsQuarterly(); } // 0.19.2c D1, D6, D7, D8
+    if (specialProjects.active.filter(p => !p.cityId).length < MAX_ACTIVE_PROJECTS && Math.random() < 0.2 * MEGA_NATIONAL.length / MEGA_PROJECTS.length) {
+        const free = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id));
         if (free.length) createProject(getRandomElement(free));
     }
-    if (specialProjects.timedOffers.length < 2 && Math.random() < 0.25) {
+    if (!CITY_FESTS_REPLACE_TIMED && specialProjects.timedOffers.length < 2 && Math.random() < 0.25) {
         const busy = [...specialProjects.timedOffers.map(o => o.templateId), ...specialProjects.active.filter(p => p.timed).map(p => p.templateId)];
         const template = getRandomElement(TIMED_PROJECT_TEMPLATES.filter(t => !busy.includes(t.id)));
         if (template) {
@@ -959,7 +1048,7 @@ function processSpecialProjectsQuarterly() {
             logEvent(`⏳ Miasto ogłasza projekt czasowy ${template.icon} ${template.name} — realizacja do ${deadline - quarter} kwartałów.`, 'city');
         }
     }
-    // Boty biorą projekty czasowe.
+    // Boty biorą projekty czasowe (0.19.2c D5: nowych ofert nie ma — zastąpiły je imprezy miejskie).
     for (const offer of [...specialProjects.timedOffers]) {
         if (specialProjects.active.length >= MAX_ACTIVE_PROJECTS + 1 || Math.random() > 0.35) continue;
         const template = TIMED_PROJECT_TEMPLATES.find(t => t.id === offer.templateId);
@@ -971,7 +1060,7 @@ function processSpecialProjectsQuarterly() {
 
 function topUpConsortium(project) {
     const funding = getProjectFunding(project);
-    let remaining = project.cost * (1 - BUILDER_SHARE) - funding;
+    let remaining = getConsortiumNeed(project) - funding;
     if (remaining <= 0 || project.participants.length >= MAX_CONSORTIUM_MEMBERS) return;
     for (const stock of findConsortiumCandidates(project, project.participants.map(p => p.symbol))) {
         if (remaining <= 0 || project.participants.length >= MAX_CONSORTIUM_MEMBERS) break;
@@ -984,6 +1073,7 @@ function topUpConsortium(project) {
 
 function expireProject(project, reason) {
     specialProjects.active = specialProjects.active.filter(p => p !== project);
+    if (project.cityId && typeof dropCityObject === 'function') dropCityObject(project); // 0.19.2c D1
     redeemProjectBonds(project, false);
     logEvent(`❌ Projekt ${project.icon} ${project.name} nie dojdzie do skutku (${reason}).`, 'city');
 }
@@ -1004,7 +1094,7 @@ function launchTimedProject(templateId, symbol, amount) {
 }
 
 // =================================================================================
-// WIDOK: zakładka „Projekty specjalne” w oknie Miasta
+// WIDOK: zakładka Państwo → Projekty specjalne
 // =================================================================================
 
 // =================================================================================
@@ -1053,7 +1143,7 @@ function buyProjectBond(projectId, amount) {
     if (!project) { showToast('Projekt nie jest już realizowany.', 'warning'); return false; }
     const room = project.cost * PROJECT_BOND_MAX_SHARE - getProjectBondTotal(project);
     const fundRoom = getFundAssets() * PROJECT_BOND_FUND_LIMIT - getFundProjectBondsValue();
-    if (!(amount >= 100)) { showToast('Minimalna kwota obligacji: 100 PLN.', 'warning'); return false; }
+    if (!(amount >= 100)) { showToast(`Minimalna kwota obligacji: ${formatZl(100, 0)}.`, 'warning'); return false; }
     if (amount > room) { showToast(`Emisja obligacji tego projektu: zostało ${formatZl(Math.max(0, room), 0)}.`, 'warning'); return false; }
     if (amount > fundRoom) { showToast(`Limit funduszu (10% aktywów): zostało ${formatZl(Math.max(0, fundRoom), 0)}.`, 'warning'); return false; }
     if (playerCash < amount) { showToast('Za mało gotówki funduszu.', 'error'); return false; }
@@ -1061,7 +1151,7 @@ function buyProjectBond(projectId, amount) {
     recordPayment('player-fund', 'external:konsorcjum', amount, `Obligacje projektowe: ${project.name}`);
     getProjectBonds().push({ projectId: project.id, name: project.name, icon: project.icon, principal: amount, quarter: getProjectQuarter(), interestPaid: 0 });
     if (typeof noteCorporateGoal === 'function') noteCorporateGoal('project');
-    logEvent(`📜 Fundusz kupuje obligacje projektowe ${project.icon} ${project.name} za ${formatZl(amount, 0)} (${(PROJECT_BOND_RATE * 100).toFixed(0)}% rocznie + ${(PROJECT_BOND_PREMIUM * 100).toFixed(0)}% premii przy ukończeniu).`, 'review');
+    logEvent(`📜 Fundusz kupuje obligacje projektowe ${project.icon} ${project.name} za ${formatZl(amount, 0)} (${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}% rocznie + ${formatNumberPl((PROJECT_BOND_PREMIUM * 100), 0)}% premii przy ukończeniu).`, 'review');
     return true;
 }
 
@@ -1099,7 +1189,7 @@ function renderProjectBondForm(project) {
     if (!playerFund) return '';
     const own = getProjectBonds().filter(b => b.projectId === project.id).reduce((sum, b) => sum + b.principal, 0);
     const room = Math.max(0, Math.min(project.cost * PROJECT_BOND_MAX_SHARE - getProjectBondTotal(project), getFundAssets() * PROJECT_BOND_FUND_LIMIT - getFundProjectBondsValue()));
-    return `<p class="text-xs text-muted">📜 Obligacje projektowe: ${(PROJECT_BOND_RATE * 100).toFixed(0)}% rocznie od konsorcjum, +${(PROJECT_BOND_PREMIUM * 100).toFixed(0)}% przy ukończeniu, upadek w budowie = odzysk 50%.${own ? ` Twoje: ${formatZl(own, 0)}.` : ''}</p>
+    return `<p class="text-xs text-muted">${typeof uiIcon === 'function' ? uiIcon('raport', 12) : ''} Obligacje projektowe: ${formatNumberPl((PROJECT_BOND_RATE * 100), 0)}% rocznie od konsorcjum, +${formatNumberPl((PROJECT_BOND_PREMIUM * 100), 0)}% przy ukończeniu, upadek w budowie = odzysk 50%.${own ? ` Twoje: ${formatZl(own, 0)}.` : ''}</p>
         ${room >= 100 ? `<div class="bank-card-form"><input type="text" inputmode="numeric" id="bond-amt-${project.id}" value="${Math.floor(room)}" aria-label="Kwota obligacji">
         <button class="btn-secondary" onclick="buyProjectBond('${project.id}', parseFloat(document.getElementById('bond-amt-${project.id}').value)); renderCitySpecialProjects();">Kup obligacje (fundusz)</button></div>` : ''}`;
 }
@@ -1233,7 +1323,7 @@ function contributeToMarketStabilityProject(amount) {
     }
 
     const newTotal = p.contributions.state + p.contributions.otherFunds + p.contributions.player;
-    if (newTotal >= currentTarget) {
+    if (newTotal >= currentTarget - 1) {
         advanceMarketStabilityLevel();
     }
 
@@ -1263,12 +1353,13 @@ function processMarketStabilityProjectQuarterly() {
         const totalNow = p.contributions.state + p.contributions.otherFunds + p.contributions.player;
         const remainingToTarget = currentTarget - totalNow;
         if (remainingToTarget > 0) {
-            const otherTranche = Math.min(remainingToTarget * 0.35, 400000 + Math.random() * 800000);
-            p.contributions.otherFunds += Math.round(otherTranche);
+            // 35% reszty w kwartale zbiegało do celu asymptotycznie (pasek 100%, a poziom nie wskakiwał): resztę poniżej 1000 zł dopłacają od razu
+            const otherTranche = remainingToTarget < 1000 ? remainingToTarget : Math.min(remainingToTarget * 0.35, 400000 + Math.random() * 800000);
+            p.contributions.otherFunds += Math.ceil(otherTranche);
         }
 
         const updatedTotal = p.contributions.state + p.contributions.otherFunds + p.contributions.player;
-        if (updatedTotal >= currentTarget) {
+        if (updatedTotal >= currentTarget - 1) {
             advanceMarketStabilityLevel();
         }
     }
@@ -1285,7 +1376,7 @@ function processMarketStabilityProjectQuarterly() {
                 if (typeof addMail === 'function') {
                     addMail({
                         sender: 'KNF',
-                        subject: `⚠️ [SMSR Lvl 1] Raport opóźniony: Ryzyko bańki w sektorze ${warn.name}`,
+                        subject: `[SMSR, poziom 1] Raport opóźniony: Ryzyko bańki w sektorze ${warn.name}`,
                         body: `Narodowe Centrum Stabilizacji Rynku (SMSR) z opóźnieniem analitycznym przekazuje raport: w sektorze ${warn.name} odnotowano napływ kapitału spekulacyjnego. Zgromadzone dane historyczne sugerują wysokie ryzyko przegrzania rynku.`,
                         importance: 2
                     });
@@ -1341,10 +1432,10 @@ function renderMarketStabilityProjectCard() {
 
     const perksHtml = levelDescriptions.map(item => {
         const isUnlocked = p.level >= item.lvl;
-        const icon = isUnlocked ? '✅' : '🔒';
+        const icon = uiIcon(isUnlocked ? 'ok' : 'klodka', 14);
         const cls = isUnlocked ? 'text-up' : 'text-muted';
         return `<div class="smsr-perk ${isUnlocked ? 'smsr-perk--active' : ''}" style="padding: 6px 10px; border: 1px solid ${isUnlocked ? 'rgba(16, 185, 129, 0.4)' : '#333'}; border-radius: 4px; background: ${isUnlocked ? 'rgba(16, 185, 129, 0.08)' : 'rgba(0,0,0,0.15)'};">
-            <strong>${icon} Lvl ${item.lvl}: ${item.name}</strong>
+            <strong>${icon} Poziom ${item.lvl}: ${item.name}</strong>
             <p class="text-xs ${cls}" style="margin: 3px 0 0 0;">${item.desc}</p>
         </div>`;
     }).join('');
@@ -1355,21 +1446,21 @@ function renderMarketStabilityProjectCard() {
         if (bubble && bubble.phase !== 'none') {
             const riskInfo = getBubbleRiskInfo(bubble);
             liveStatusHtml = `<div class="bank-section" style="background: rgba(255, 75, 75, 0.12); border-left: 3px solid var(--color-down); padding: 8px 12px; margin-top: 10px; border-radius: 4px;">
-                <strong style="color: var(--color-down);">🔥 RADAR SMSR (Czas Rzeczywisty):</strong>
+                <strong style="color: var(--color-down);">${uiIcon('ogien', 14)} Radar SMSR (czas rzeczywisty):</strong>
                 <p class="text-sm" style="margin: 4px 0 0 0;">
-                    Sektor: <strong>${escapeHtml(bubble.name)}</strong> | Typ: <strong>${getBubbleTypeName(bubble.type)}</strong> | Premia: <strong>+${(bubble.premium * 100).toFixed(1)}%</strong> | Faza: <strong>${bubble.phase}</strong><br>
+                    Sektor: <strong>${escapeHtml(bubble.name)}</strong> | Typ: <strong>${getBubbleTypeName(bubble.type)}</strong> | Premia: <strong>+${formatNumberPl((bubble.premium * 100), 1)}%</strong> | Faza: <strong>${bubble.phase}</strong><br>
                     Ryzyko pęknięcia w nast. kwartale: <span class="badge ${riskInfo.badgeCls}">${riskInfo.label}</span>
-                    ${bubble.spilloverSector ? ` · 🌐 Rozlanie na: <strong>${escapeHtml(bubble.spilloverSector.name)}</strong> (+${(bubble.premium * 50).toFixed(1)}%)` : ''}
+                    ${bubble.spilloverSector ? ` · Rozlanie na: <strong>${escapeHtml(bubble.spilloverSector.name)}</strong> (+${formatNumberPl((bubble.premium * 50), 1)}%)` : ''}
                 </p>
             </div>`;
         } else {
             liveStatusHtml = `<div class="bank-section" style="background: rgba(75, 200, 100, 0.1); border-left: 3px solid var(--color-up); padding: 6px 12px; margin-top: 10px; border-radius: 4px;">
-                <span class="text-sm" style="color: var(--color-up);">📡 Radar SMSR: Wszystkie sektory stabilne — brak anomalii spekulacyjnych.</span>
+                <span class="text-sm" style="color: var(--color-up);">Radar SMSR: wszystkie sektory stabilne — brak anomalii spekulacyjnych.</span>
             </div>`;
         }
     } else if (p.level === 1) {
         liveStatusHtml = `<div class="bank-section" style="background: rgba(255, 200, 50, 0.1); border-left: 3px solid #f59e0b; padding: 6px 12px; margin-top: 10px; border-radius: 4px;">
-            <span class="text-sm">⚠️ Tryb Lvl 1: Wczesne Ostrzeganie (raporty generowane z opóźnieniem 1 kwartału).</span>
+            <span class="text-sm">${uiIcon('alert', 14)} Tryb poziomu 1: wczesne Ostrzeganie (raporty generowane z opóźnieniem 1 kwartału).</span>
         </div>`;
     }
 
@@ -1386,7 +1477,7 @@ function renderMarketStabilityProjectCard() {
             <button class="btn-secondary text-xs" onclick="contributeToMarketStabilityProject(25000000); renderCitySpecialProjects();">+25 mln</button>
             <button class="btn-secondary text-xs" onclick="contributeToMarketStabilityProject(${neededFromPlayer}); renderCitySpecialProjects();">Dopłać resztę</button>
         </div>
-    ` : (p.level >= p.maxLevel ? `<p class="text-sm text-up" style="margin-top: 8px;">🎉 Megaprojekt w pełni ukończony! Wszystkie funkcje tarczy aktywne.</p>` : `<p class="text-xs text-muted" style="margin-top: 8px;">Oczekiwanie na kwartalne dotacje lub zasilenie konta funduszu.</p>`);
+    ` : (p.level >= p.maxLevel ? `<p class="text-sm text-up" style="margin-top: 8px;">Megaprojekt w pełni ukończony. Wszystkie funkcje tarczy aktywne.</p>` : `<p class="text-xs text-muted" style="margin-top: 8px;">Oczekiwanie na kwartalne dotacje lub zasilenie konta funduszu.</p>`);
 
     const shieldToggle = p.level >= 3 ? `
         <div style="margin-top: 10px; padding: 8px 12px; background: var(--bg-surface-elevated, #242428); border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
@@ -1400,7 +1491,7 @@ function renderMarketStabilityProjectCard() {
 
     return `<article class="bank-card project-card smsr-card" style="border: 2px solid #3b82f6; background: linear-gradient(180deg, rgba(59, 130, 246, 0.08) 0%, rgba(0,0,0,0.2) 100%); margin-bottom: 20px;">
         <header class="bank-card-head">
-            <span class="bank-card-icon" style="font-size: 2rem;">🛡️</span>
+            <span class="bank-card-icon">${uiIcon('tarcza', 18)}</span>
             <div>
                 <h3 style="margin: 0; color: #60a5fa;">Narodowe Centrum Stabilizacji Rynku (SMSR)</h3>
                 <span class="bank-card-type" style="color: #93c5fd;">Strategiczny megaprojekt państwowo-prywatny · Poziom ${p.level} / ${p.maxLevel}</span>
@@ -1430,9 +1521,9 @@ function renderMarketStabilityProjectCard() {
                 <div style="width: ${playerPct}%; background: #10b981;" title="Gracz: ${formatProjectMoney(p.contributions.player)}"></div>
             </div>
             <div style="display: flex; gap: 15px; font-size: 0.75rem; margin-top: 4px; color: #aaa;">
-                <span>🔵 Państwo: ${formatProjectMoney(p.contributions.state)} (max 50%)</span>
-                <span>🟣 Inne fundusze: ${formatProjectMoney(p.contributions.otherFunds)}</span>
-                <span>🟢 Twój fundusz: ${formatProjectMoney(p.contributions.player)}</span>
+                <span><i class="smsr-dot" style="background:#3b82f6"></i> Państwo: ${formatProjectMoney(p.contributions.state)} (max 50%)</span>
+                <span><i class="smsr-dot" style="background:#a855f7"></i> Inne fundusze: ${formatProjectMoney(p.contributions.otherFunds)}</span>
+                <span><i class="smsr-dot" style="background:#10b981"></i> Twój fundusz: ${formatProjectMoney(p.contributions.player)}</span>
             </div>
         </div>
 
@@ -1440,8 +1531,11 @@ function renderMarketStabilityProjectCard() {
     </article>`;
 }
 
+/** 0.19.2a C0a: ikona projektu bez emoji (SVG z mapy emoji, inaczej ikona budowy). */
+function projectIcon(icon, size = 18) { return (typeof iconText === 'function' && iconText(icon, size)) || uiIcon('budownictwo', size); }
+
 function renderCitySpecialProjects() {
-    const container = document.getElementById('city-content-special');
+    const container = document.getElementById('state-projects');
     if (!container || container.contains(document.activeElement)) return;
     ensureSpecialProjects();
     const quarter = getProjectQuarter();
@@ -1457,11 +1551,11 @@ function renderCitySpecialProjects() {
                 <input type="text" inputmode="numeric" id="join-amt-${project.id}" value="${Math.round(project.cost * 0.1)}" aria-label="Wkład">
                 <button onclick="joinConsortium('${project.id}', document.getElementById('join-co-${project.id}').value, parseFloat(document.getElementById('join-amt-${project.id}').value)); renderCitySpecialProjects();">Dołącz do konsorcjum</button></div>` : '';
         return `<article class="bank-card project-card">
-            <header class="bank-card-head"><span class="bank-card-icon">${project.icon}</span><div><h4>${escapeHtml(project.name)}</h4>
+            <header class="bank-card-head"><span class="bank-card-icon">${projectIcon(project.icon)}</span><div><h4>${escapeHtml(project.name)}</h4>
                 <span class="bank-card-type">${project.timed ? `czasowy · termin za ${Math.max(0, project.deadline - quarter)} kw.` : 'megaprojekt'} · ${project.status === 'signup' ? 'zapisy do konsorcjum' : 'w budowie'}</span></div></header>
             ${project.status === 'building' ? renderProjectStages(project) : ''}
             <p class="text-sm">Koszt ${formatProjectMoney(project.cost)} · zebrano ${formatProjectMoney(funding)} · wykonawca: ${escapeHtml(project.builder?.name || '—')}${project.builder ? ` (specjalność: ${escapeHtml((getBuilderSpecialties(stocks.find(s => s.symbol === project.builder.symbol) || {}) || []).join(', ') || '—')})` : ''}</p>
-            <p class="text-xs text-muted">Konsorcjum (${project.participants.length}/${MAX_CONSORTIUM_MEMBERS}; każdy uczestnik ≤ ${Math.round(MAX_MEMBER_SHARE * 100)}% kosztu): ${project.participants.map(p => `${p.player ? '⭐ ' : ''}${escapeHtml(p.name)} ${Math.round(p.amount / Math.max(1, project.cost) * 100)}%`).join(', ') || '—'}</p>
+            <p class="text-xs text-muted">Konsorcjum (${project.participants.length}/${MAX_CONSORTIUM_MEMBERS}; każdy uczestnik ≤ ${Math.round(MAX_MEMBER_SHARE * 100)}% kosztu): ${project.participants.map(p => `${p.player ? uiIcon('gwiazdka', 12) + ' ' : ''}${escapeHtml(p.name)} ${Math.round(p.amount / Math.max(1, project.cost) * 100)}%`).join(', ') || '—'}</p>
             ${join}
             ${renderProjectBondForm(project)}
         </article>`;
@@ -1469,17 +1563,17 @@ function renderCitySpecialProjects() {
 
     const offers = specialProjects.timedOffers.map(offer => {
         const t = TIMED_PROJECT_TEMPLATES.find(x => x.id === offer.templateId);
-        return `<article class="bank-card project-card"><header class="bank-card-head"><span class="bank-card-icon">${t.icon}</span><div><h4>${escapeHtml(t.name)}</h4>
+        return `<article class="bank-card project-card"><header class="bank-card-head"><span class="bank-card-icon">${projectIcon(t.icon)}</span><div><h4>${escapeHtml(t.name)}</h4>
             <span class="bank-card-type">czasowy · zgłoszenia jeszcze ${Math.max(0, offer.deadline - quarter)} kw. · bonus do ${offer.bonusQuarters} kw.</span></div></header>
-            <p class="text-sm">Koszt ${formatProjectMoney(t.cost)} · budowa ${t.quarters} kw. · bonus: przychody +${(t.bonus.growth * 100).toFixed(1)} pkt proc./kw., wycena +${(t.bonus.valuation * 100).toFixed(1)}%</p>
+            <p class="text-sm">Koszt ${formatProjectMoney(t.cost)} · budowa ${t.quarters} kw. · bonus: przychody +${formatNumberPl((t.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((t.bonus.valuation * 100), 1)}%</p>
             ${myCompanies.length ? `<div class="bank-card-form">${companySelect(`timed-co-${t.id}`)}<input type="text" inputmode="numeric" id="timed-amt-${t.id}" value="${Math.round(t.cost * 0.3)}" aria-label="Wkład">
             <button onclick="launchTimedProject('${t.id}', document.getElementById('timed-co-${t.id}').value, parseFloat(document.getElementById('timed-amt-${t.id}').value)); renderCitySpecialProjects();">Zgłoś konsorcjum</button></div>` : ''}
         </article>`;
     }).join('');
 
-    const available = MEGA_PROJECTS.filter(p => !isMegaProjectTaken(p.id)).map(p => `<li>${p.icon} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${(p.bonus.growth * 100).toFixed(1)} pkt proc./kw., wycena +${(p.bonus.valuation * 100).toFixed(0)}%</li>`).join('');
+    const available = MEGA_PROJECTS.filter(p => MEGA_NATIONAL.includes(p.id) && !isMegaProjectTaken(p.id)).map(p => `<li>${projectIcon(p.icon, 14)} <strong>${escapeHtml(p.name)}</strong> — ${formatProjectMoney(p.cost)}, ${p.quarters} kw.; sektory: ${p.sectors.join(', ')}; bonus: przychody +${formatNumberPl((p.bonus.growth * 100), 1)} pkt proc./kw., wycena +${formatNumberPl((p.bonus.valuation * 100), 0)}%</li>`).join('');
 
-    const completed = specialProjects.completed.map(project => `<li>${project.icon} <strong>${escapeHtml(project.name)}</strong>${project.timed ? ' (czasowy)' : ''} — ${project.participants.map(p => `${escapeHtml(p.name)}${p.heldBy ? ` → ${escapeHtml(p.heldBy)}` : ''} ${p.share ? `(${(p.share * 100).toFixed(0)}%)` : ''}`).join(', ')}${project.builder ? `; wykonawca ${escapeHtml(project.builder.name)}` : ''}</li>`).join('');
+    const completed = specialProjects.completed.map(project => `<li>${projectIcon(project.icon, 14)} <strong>${escapeHtml(project.name)}</strong>${project.timed ? ' (czasowy)' : ''} — ${project.participants.map(p => `${escapeHtml(p.name)}${p.heldBy ? ` → ${escapeHtml(p.heldBy)}` : ''} ${p.share ? `(${formatNumberPl((p.share * 100), 0)}%)` : ''}`).join(', ')}${project.builder ? `; wykonawca ${escapeHtml(project.builder.name)}` : ''}</li>`).join('');
 
     container.innerHTML = `
         ${renderMarketStabilityProjectCard()}
@@ -1526,8 +1620,10 @@ function createOversight() {
         pendingCorruption: 0,
         police: { level: 0, budget: 0 },
         knf: { level: 0, budget: 0 },
+        energy: { level: 0, budget: 0 }, // 0.17.2 E4: Urząd Energii i Ekologii, poziomy jak KNF, budżet z opłaty za emisje
         records: {},          // id → { strikes, suspicion, immuneUntil, blockedUntil, illegalGains }
         history: [],          // ostatnie wykrycia (do panelu)
+        hidden: { balance: 0 }, // 0.16.6 S1: rachunek w Waschmabanku (countries.js)
         convicted: false
     };
 }
@@ -1538,6 +1634,7 @@ function ensureOversight() {
     oversight.police = { ...fresh.police, ...(oversight.police || {}) };
     oversight.knf = { ...fresh.knf, ...(oversight.knf || {}) };
     if (!Array.isArray(oversight.history)) oversight.history = [];
+    oversight.hidden = { ...fresh.hidden, ...(oversight.hidden || {}) };
     return oversight;
 }
 
@@ -1571,17 +1668,18 @@ function fundInstitution(institution, amount) {
     return false;
 }
 
+const OVERSIGHT_OFFICE_NAMES = { police: 'Policja', knf: 'KNF', energy: 'UEiE' };
 /** Dotacja gracza z konta prywatnego (nie zmniejsza podejrzeń — to nie jest „odpust”). */
 function donateToInstitution(kind, amount) {
     const institution = oversight[kind];
     amount = Math.floor(Number(amount));
-    if (!institution || !(amount >= 100)) { showToast('Dotacja: minimum 100 PLN.', 'warning'); return false; }
+    if (!institution || !(amount >= 100)) { showToast(`Dotacja: minimum ${formatZl(100, 0)}.`, 'warning'); return false; }
     if (playerWallet.cash < amount) { showToast('Za mało pieniędzy w portfelu prywatnym.', 'error'); return false; }
     playerWallet.cash -= amount;
     oversight.decentScore = (Number(oversight.decentScore) || 0) + amount;
-    recordPayment('player-wallet', 'external:skarb-panstwa', amount, `Dotacja: ${kind === 'police' ? 'Policja' : 'KNF'}`);
+    recordPayment('player-wallet', 'external:skarb-panstwa', amount, `Dotacja: ${OVERSIGHT_OFFICE_NAMES[kind]}`);
     const upgraded = fundInstitution(institution, amount);
-    showToast(upgraded ? `${kind === 'police' ? 'Policja' : 'KNF'} awansuje na poziom ${institution.level}!` : 'Dziękujemy za wsparcie.', 'success');
+    showToast(upgraded ? `${OVERSIGHT_OFFICE_NAMES[kind]} awansuje na poziom ${institution.level}!` : 'Dziękujemy za wsparcie.', 'success');
     return true;
 }
 
@@ -1680,7 +1778,7 @@ function greyUnderTable(symbol, quantity) {
     if (holding.shares <= 0) delete playerPortfolio[symbol];
     playerCash += value;
     getRecord('player').illegalGains += quantity * stock.price * premium;
-    logEvent(`🤝 Fundusz przekazuje ${quantity.toLocaleString('pl-PL')} akcji ${stock.name} „poza rynkiem” (kupujący: ${buyer.name}).`, 'review');
+    logEvent(`🤝 Fundusz przekazuje ${formatInt(quantity)} akcji ${stock.name} „poza rynkiem” (kupujący: ${buyer.name}).`, 'review');
     if (typeof refreshFundViews === 'function') refreshFundViews();
     return true;
 }
@@ -1704,7 +1802,7 @@ function greyTender(symbol) {
 // =================================================================================
 
 function getKnfAttention() {
-    const assets = typeof getFundAssets === 'function' ? getFundAssets() : 0;
+    const assets = typeof getFundAssets === 'function' ? getFundAssets() - (typeof getHiddenBalance === 'function' ? getHiddenBalance() : 0) : 0;
     return clampValue(Math.log10(Math.max(1, assets)) / 7, 0.1, 1); // 10 mln PLN → pełna uwaga
 }
 
@@ -1720,7 +1818,7 @@ function punishEntity(id, institutionName) {
     const quarter = getOversightQuarter();
     const ai = id === 'player' ? null : aiCompetitors.find(a => a.id === id);
     const name = ai ? ai.name : 'Twój fundusz';
-    const assets = ai ? ai.cash : getFundAssets();
+    const assets = ai ? ai.cash : getFundAssets() - (typeof getHiddenBalance === 'function' ? getHiddenBalance() : 0); // KNF nie widzi rachunku w Waschmabanku
     const fine = Math.round(Math.max(500, assets * STRIKE_FINES[Math.min(record.strikes, STRIKE_FINES.length) - 1]) * (!ai && isDecentFund() ? 0.75 : 1));
     let seized = 0;
 
@@ -1769,9 +1867,11 @@ function processOversightQuarterly() {
     // Państwo finansuje instytucje (więcej przy rządzie „państwowym”).
     const share = STATE_INSTITUTION_FUNDING * (typeof getRulingParty === 'function' && (macro.election?.ruling === 'state' || macro.election?.coalition?.partner === 'state') ? 1.3 : 1);
     for (const institution of [oversight.police, oversight.knf]) {
-        const amount = Math.max(0, governmentTreasury) * share / 2;
+        // 0.19.1a A2: policję finansuje MOiB (poziom 2 = dawna kwota, 3 = dawne ×1,3 przy Bloku); KNF jak dotąd
+        const police = institution === oversight.police, amount = Math.max(0, governmentTreasury) * (police ? STATE_INSTITUTION_FUNDING * getPoliceFundingMult() : share) / 2;
         governmentTreasury -= amount;
         fundInstitution(institution, amount);
+        if (police) getMinistry('defense').policeSpent = amount;
     }
 
     // Boty-ryzykanci i skorumpowani prezesi.
@@ -1851,7 +1951,7 @@ function renderOversightPanel() {
     const card = (kind, name, icon, text) => {
         const institution = oversight[kind];
         const next = INSTITUTION_LEVEL_COSTS[institution.level];
-        return `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${icon}</span><div><h4>${name}</h4><span class="bank-card-type">poziom ${institution.level}/5 · skuteczność ${(getInstitutionEffectiveness(institution) * 100).toFixed(0)}%</span></div></header>
+        return `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">${icon}</span><div><h4>${name}</h4><span class="bank-card-type">poziom ${institution.level}/5 · skuteczność ${formatNumberPl((getInstitutionEffectiveness(institution) * 100), 0)}%</span></div></header>
             <p class="text-sm">${text}</p>
             <div class="inv-stages"><div class="inv-stage" style="flex:1"><span class="inv-stage-fill" style="width:${next ? Math.min(100, institution.budget / next * 100).toFixed(0) : 100}%"></span><span class="inv-stage-label">${next ? `do poziomu ${institution.level + 1}: ${formatZl(institution.budget, 0)} / ${formatZl(next, 0)}` : 'poziom maksymalny'}</span></div></div>
             <div class="bank-card-form"><input type="text" inputmode="numeric" id="donate-${kind}" value="500" aria-label="Kwota dotacji">
@@ -1859,34 +1959,22 @@ function renderOversightPanel() {
     };
     return `
         <div class="bank-ticker">
-            <div class="bank-ticker-item"><span>Korupcja</span><strong class="${oversight.corruption >= 50 ? 'text-down' : oversight.corruption >= 30 ? 'text-warn' : ''}">${oversight.corruption.toFixed(0)}/100</strong></div>
-            <div class="bank-ticker-item"><span>Uwaga KNF wobec funduszu</span><strong>${(getKnfAttention() * 100).toFixed(0)}%</strong></div>
+            <div class="bank-ticker-item"><span>Korupcja</span><strong class="${oversight.corruption >= 50 ? 'text-down' : oversight.corruption >= 30 ? 'text-warn' : ''}">${formatNumberPl(oversight.corruption, 0)}/100</strong></div>
+            <div class="bank-ticker-item"><span>Uwaga KNF wobec funduszu</span><strong>${formatNumberPl((getKnfAttention() * 100), 0)}%</strong></div>
             <div class="bank-ticker-item"><span>Podejrzenia wobec funduszu</span><strong class="${suspicion.cls}">${suspicion.label}</strong></div>
             <div class="bank-ticker-item"><span>Przewinienia</span><strong>${record.strikes}/${CONVICTION_STRIKES}</strong></div>
             <div class="bank-ticker-item" title="Dotacje dla policji i KNF: kary niższe o 25%, kontrole KNF częściej kończą się czysto. Nie zmniejszają podejrzeń."><span>Przyzwoity fundusz</span><strong class="${isDecentFund() ? 'text-up' : ''}">${isDecentFund() ? '✅ tak' : `${formatZl(oversight.decentScore || 0, 0)} / ${formatZl(getDecentFundThreshold(), 0)}`}</strong></div>
-            <div class="bank-ticker-item"><span>Wpływy mafii</span><strong>${typeof getMafiaStage === 'function' ? `${getMafiaStage().icon} ${getMafiaStage().name}` : '—'}</strong></div>
         </div>
         <div class="oversight-gauge"><span style="width:${oversight.corruption}%"></span></div>
         <div class="bank-grid mt-3">
-            ${card('police', 'Policja', '🚓', 'Ściga korupcję i mafię: co kwartał zbija wpływy mafii, zatrzymuje jej ludzi w zarządach spółek, rekwiruje akcje zdobyte z pomocą „przyjaciół” i ściga fundusze, które z nimi współpracują. Przy wysokiej korupcji sama staje się skorumpowana i działa gorzej.' + (oversight.police.level >= 5 ? ' 🌟 <strong>Program dla policjantów (poz. 5)</strong>: funkcjonariusze kupują JU funduszy defensywnych z dopłatą 20%, zwiększają obrót mniejszościowy, a na rynku inwestuje Komendant Jakub.' : ''))}
-            ${card('knf', 'Komisja Nadzoru Finansowego', '🏦', 'Kontroluje fundusze — im większy fundusz, tym częściej. Czysta kontrola podnosi zaufanie klientów.')}
-            ${renderMafiaStateCard()}
+            ${card('police', 'Policja', uiIcon('odznaka', 20), 'Ściga korupcję i mafię. Co jakiś czas prowadzi śledztwa, rekwiruje nielegalne aktywa i walczy z szarą strefą. Oby sama nie stała się skorumpowana.' + (oversight.police.level >= 5 ? ' <strong>Program dla policjantów (poz. 5)</strong>: funkcjonariusze kupują udziały funduszy defensywnych z dopłatą 20%, zwiększają obrót mniejszościowy, a na rynku inwestuje Komendant Jakub.' : ''))}
+            ${card('knf', 'Komisja Nadzoru Finansowego', uiIcon('bank', 20), 'Kontroluje fundusze: im większy, tym częściej. Czysta kontrola podnosi zaufanie klientów.')}
+            ${card('energy', 'Urząd Energii i Ekologii', uiIcon('lisc', 20), 'Mierzy emisje, ustala limity i wydaje zgody na bloki jądrowe.')}
         </div>
+        ${typeof renderEnergyOfficeLevels === 'function' ? renderEnergyOfficeLevels() : ''}
         ${oversight.corruption >= BRIBE_CORRUPTION_THRESHOLD ? `<p class="text-sm mt-3">💼 Przy tej korupcji komendant „bywa wyrozumiały”: <button class="btn-danger" onclick="bribePolice(); updateStateModalContent();">Łapówka (${formatZl(Math.max(2000, getFundAssets() * 0.01), 0)} z funduszu)</button> — spokój na ${BRIBE_IMMUNITY_QUARTERS} kw.</p>` : ''}
         <h4>Wojny PR</h4>
-        ${typeof renderPrWars === 'function' ? renderPrWars() : ''}
-        <h4>Ostatnie wykrycia</h4>
-        <ul class="list-plain text-sm">${oversight.history.map(h => `<li>⚖️ ${escapeHtml(h.institution)}: ${escapeHtml(h.name)} — przewinienie nr ${h.strike}, kara ${formatZl(h.fine, 0)}</li>`).join('') || '<li class="text-muted">Brak.</li>'}</ul>`;
-}
-
-/** 0.13.1 (B13): mafia widoczna w zakładce Nadzór (szczegóły i usługi w „Szarej strefie”). */
-function renderMafiaStateCard() {
-    if (typeof mafia !== 'object' || typeof getMafiaStage !== 'function') return '';
-    const stage = getMafiaStage();
-    const infiltrated = stocks.filter(s => s.mafiaBoard && !s.isBankrupt).length;
-    return `<article class="bank-card"><header class="bank-card-head"><span class="bank-card-icon">🕶️</span><div><h4>Mafia</h4><span class="bank-card-type">${stage.icon} ${escapeHtml(stage.name)} · wpływy ${Math.round(mafia.influence || 0)}/${MAFIA_MAX_INFLUENCE}</span></div></header>
-        <p class="text-sm">Działa w tle od początku gry: przy wyższych wpływach przejmuje spółki-przykrywki i wprowadza ludzi do zarządów (${infiltrated} ${infiltrated === 1 ? 'spółka' : 'spółek'} z ich człowiekiem). Gracza dotyka dopiero po kontakcie z „przyjaciółmi” w Szarej strefie.</p>
-        <button class="btn-secondary" onclick="openGreyZone()">🕶️ Szara strefa</button></article>`;
+        ${typeof renderPrWars === 'function' ? renderPrWars() : ''}`;
 }
 
 function openGreyZone() {
@@ -1916,11 +2004,11 @@ function renderGreyZone() {
         <p class="bank-lead">Usługi „ze szarej strefy” płaci fundusz. Każda zwiększa korupcję i podejrzenia wobec funduszu. Wykrycie: kara z funduszu, spadek zaufania klientów, wpis compliance w CV (ocena zarządu), a przy powtórkach rekwizycja i blokada handlu. ${CONVICTION_STRIKES}. wykrycie = wyrok.</p>
         <div class="bank-ticker"><div class="bank-ticker-item"><span>Podejrzenia</span><strong class="${suspicion.cls}">${suspicion.label}</strong></div>
             <div class="bank-ticker-item"><span>Przewinienia</span><strong>${record.strikes}/${CONVICTION_STRIKES}</strong></div>
-            <div class="bank-ticker-item"><span>Korupcja w kraju</span><strong>${oversight.corruption.toFixed(0)}/100</strong></div></div>
+            <div class="bank-ticker-item"><span>Korupcja w kraju</span><strong>${formatNumberPl(oversight.corruption, 0)}/100</strong></div></div>
         <div class="grey-grid">
             ${service('leak', '', 'greyLeak()')}
             ${service('debt', select('grey-debt', myCompanies.map(s => [s.symbol, `${s.name} (dług ${formatZl(s.balanceSheet?.liabilities || 0, 0)})`]), 'Spółka'), "greyDebtWriteOff(document.getElementById('grey-debt')?.value)")}
-            ${service('underTable', select('grey-under', holdings.map(([symbol, h]) => [symbol, `${symbol} (${h.shares.toLocaleString('pl-PL')} akcji)`]), 'Pakiet') + '<input type="text" inputmode="numeric" id="grey-under-qty" value="100" aria-label="Liczba akcji">', "greyUnderTable(document.getElementById('grey-under')?.value, parseInt(document.getElementById('grey-under-qty').value, 10))")}
+            ${service('underTable', select('grey-under', holdings.map(([symbol, h]) => [symbol, `${symbol} (${formatInt(h.shares)} akcji)`]), 'Pakiet') + '<input type="text" inputmode="numeric" id="grey-under-qty" value="100" aria-label="Liczba akcji">', "greyUnderTable(document.getElementById('grey-under')?.value, parseInt(document.getElementById('grey-under-qty').value, 10))")}
             ${service('tender', select('grey-tender', myBuilders.map(s => [s.symbol, s.name]), 'Spółka budowlana'), "greyTender(document.getElementById('grey-tender')?.value)")}
         </div>
         ${typeof renderMafiaSection === 'function' ? renderMafiaSection() : ''}`;
@@ -2167,7 +2255,7 @@ function mafiaEntryTicket(symbol) {
     mafia.acquired[symbol] = (mafia.acquired[symbol] || 0) + quantity;
     mafiaTrace(20 + (typeof isGuardProtected === 'function' && isGuardProtected(stock) ? 15 : 0), 3, 15, cost * 0.05); // Gwardia patrzy na ręce
     mafia.demand = { type: 'favor', amount: Math.round(cost * 0.15), quarter: macro.quarter + 1, deadline: macro.quarter + 2 };
-    logEvent(`🎟️ Fundusz dostaje „spod lady” ${quantity.toLocaleString('pl-PL')} akcji ${stock.name}. Pan Gato zapamięta przysługę.`, 'review');
+    logEvent(`🎟️ Fundusz dostaje „spod lady” ${formatInt(quantity)} akcji ${stock.name}. Pan Gato zapamięta przysługę.`, 'review');
     if (typeof refreshFundViews === 'function') refreshFundViews();
     return true;
 }
@@ -2194,7 +2282,7 @@ function answerMafiaDemand(accept) {
         const target = bruno.portfolio[demand.symbol] || (bruno.portfolio[demand.symbol] = { shares: 0, avgPrice: 0 });
         target.avgPrice = (target.avgPrice * target.shares + value) / (target.shares + shares);
         target.shares += shares;
-        logEvent(`🤝 Fundusz „sprzedaje” Panu Gato ${shares.toLocaleString('pl-PL')} akcji ${demand.symbol} po zaniżonej cenie.`, 'review');
+        logEvent(`🤝 Fundusz „sprzedaje” Panu Gato ${formatInt(shares)} akcji ${demand.symbol} po zaniżonej cenie.`, 'review');
     } else {
         const paid = Math.min(playerCash, demand.amount);
         playerCash -= paid;
@@ -2249,7 +2337,7 @@ function processMafiaQuarterly() {
     if (mafia.demand) {
         const deadline = mafia.demand.deadline ?? mafia.demand.quarter + 1;
         if (quarter > deadline) answerMafiaDemand(false);
-        else if (quarter === deadline && typeof showBreakingNews === 'function') showBreakingNews('Pan Gato czeka na odpowiedź — termin mija w tym kwartale (Szara strefa).', false);
+        else if (quarter === deadline && typeof pushNotification === 'function') pushNotification('Pan Gato czeka na odpowiedź, termin mija w tym kwartale (Szara strefa).', () => document.getElementById('mail-overlay') && openMailbox()); // 0.19.1c Z4: zwykłe powiadomienie
     }
 
     // Boty współpracujące z mafią; wrogie boty zlecają sabotaż spółek gracza.
@@ -2486,15 +2574,15 @@ function renderMafiaSection() {
             <button onclick="answerMafiaDemand(true); renderGreyZone();">Zgadzam się</button>
             <button class="btn-danger" onclick="answerMafiaDemand(false); renderGreyZone();">Odmawiam</button></div>` : ''}
         <div class="grey-grid">
-            <article class="grey-card"><h4>💼 „Pożyczka”</h4><p class="text-sm text-muted">Do ${(MAFIA_LOAN_LIMIT * 100).toFixed(0)}% aktywów funduszu, ~1% tygodniowo, termin 2 kwartały. Spóźnienie = windykacja.</p>
+            <article class="grey-card"><h4>💼 „Pożyczka”</h4><p class="text-sm text-muted">Do ${formatNumberPl((MAFIA_LOAN_LIMIT * 100), 0)}% aktywów funduszu, ~1% tygodniowo, termin 2 kwartały. Spóźnienie = windykacja.</p>
                 <div class="bank-card-form">${mafia.loan ? `<button onclick="repayMafiaLoan(); renderGreyZone(); displayCash();">Spłać</button>` : `<input type="text" inputmode="numeric" id="mafia-loan" value="${Math.floor(getFundAssets() * 0.1)}" aria-label="Kwota"><button class="btn-danger" onclick="mafiaLoan(parseFloat(document.getElementById('mafia-loan').value)); renderGreyZone(); displayCash();">Pożycz</button>`}</div></article>
             <article class="grey-card"><h4>🔥 Sabotaż</h4><p class="text-sm text-muted">Bardzo negatywne zdarzenie w wybranej spółce (−5…−10%, kondycja). Nie działa na spółki z niezależnym prezesem.</p>
                 <div class="bank-card-form"><select id="mafia-sabotage" aria-label="Spółka">${option(companies)}</select><button class="btn-danger" onclick="mafiaSabotage(document.getElementById('mafia-sabotage').value); renderGreyZone(); displayCash();">Zleć</button></div></article>
             <article class="grey-card"><h4>🤫 Cynk</h4><p class="text-sm text-muted">Przekręt na spółce ze śmieciówki: w przyszłym kwartale kurs +40…80% albo −30…45%. Czasem to policyjna prowokacja.</p>
                 <div class="bank-card-form"><button class="btn-danger" onclick="mafiaTip(); renderGreyZone(); displayCash();">Kup cynk</button></div></article>
-            <article class="grey-card"><h4>🛡️ Ochrona</h4><p class="text-sm text-muted">${(MAFIA_PROTECTION_FEE * 100).toFixed(0)}% aktywów funduszu na kwartał. Chroni przed żądaniami haraczu i atakami wrogich botów.</p>
+            <article class="grey-card"><h4>🛡️ Ochrona</h4><p class="text-sm text-muted">${formatNumberPl((MAFIA_PROTECTION_FEE * 100), 0)}% aktywów funduszu na kwartał. Chroni przed żądaniami haraczu i atakami wrogich botów.</p>
                 <div class="bank-card-form"><button class="${mafia.protection ? 'btn-secondary' : 'btn-danger'}" onclick="toggleMafiaProtection(); renderGreyZone();">${mafia.protection ? 'Zrezygnuj' : 'Wykup ochronę'}</button></div></article>
-            <article class="grey-card"><h4>🪓 „Rozbicie” związku</h4><p class="text-sm text-muted">Związek zakładowy w wybranej spółce „sam się rozwiązuje”. Ryzyko wykrycia ${(UNION_BUST_DETECTION * 100).toFixed(0)}%: strajk generalny w całym sektorze, afera, wpis compliance i spadek zaufania klientów.</p>
+            <article class="grey-card"><h4>🪓 „Rozbicie” związku</h4><p class="text-sm text-muted">Związek zakładowy w wybranej spółce „sam się rozwiązuje”. Ryzyko wykrycia ${formatNumberPl((UNION_BUST_DETECTION * 100), 0)}%: strajk generalny w całym sektorze, afera, wpis compliance i spadek zaufania klientów.</p>
                 <div class="bank-card-form">${unionized.length ? `<select id="mafia-union" aria-label="Spółka">${option(unionized)}</select><button class="btn-danger" onclick="mafiaBustUnion(document.getElementById('mafia-union').value); renderGreyZone(); displayCash();">Zleć</button>` : '<span class="text-xs text-muted">brak związków zakładowych</span>'}</div></article>
             <article class="grey-card"><h4>🎟️ Wejściówka</h4><p class="text-sm text-muted">Do 2% akcji spółki z najwyższych giełd −15%. Sprzedasz je dopiero, gdy stanowisko da dostęp do tej giełdy. Przysługa 15%, akcje podlegają rekwizycji.</p>
                 <div class="bank-card-form">${elite.length ? `<select id="mafia-ticket" aria-label="Spółka">${option(elite)}</select><button class="btn-danger" onclick="mafiaEntryTicket(document.getElementById('mafia-ticket').value); renderGreyZone(); displayCash();">Załatw</button>` : '<span class="text-xs text-muted">brak spółek</span>'}</div></article>
@@ -2539,9 +2627,12 @@ function updateGreyZoneBadge() {
 const PARABANK_SCENARIOS = [
     { id: 'gold',   name: 'Bursztynowy Kruszec Finanse', bankName: 'Bursztynowy Kruszec',   margin: 0.14, loanCut: 0.02, target: 6, desc: 'lokaty „zabezpieczone złotem”' },
     { id: 'piggy',  name: 'Złota Skarbonka S.A.',        bankName: 'Złota Skarbonka',        margin: 0.12, loanCut: 0.03, target: 5, desc: 'najwyższe lokaty w kraju' },
-    { id: 'quick',  name: 'Szybka Kasa Plus S.A.',       bankName: 'Szybka Kasa Plus',       margin: 0.10, loanCut: 0.05, target: 5, desc: 'kredyty bez BIK w 15 minut' }
+    { id: 'quick',  name: 'Szybka Kasa Plus S.A.',       bankName: 'Szybka Kasa Plus',       margin: 0.10, loanCut: 0.05, target: 5, desc: 'kredyty bez BIK w 15 minut' },
+    // 0.16.4 G19: PanDa Bank (Chiny) — ta sama mechanika; akcje to spółka zagraniczna (foreignId), a scenariusz startuje z dołączeniem Chin, nie losowo
+    { id: 'panda',  name: 'PanDa Bank',                  bankName: 'PanDa Bank',             margin: 0.15, loanCut: 0.02, target: 6, desc: 'lokaty o najwyższym oprocentowaniu w Azji', foreignId: 'PND' }
 ];
 const PARABANK_SPAWN_CHANCE = 0.08;
+const PANDA_SURVIVE_CHANCE = 0.3;   // 0.16.4: PanDa Bank (parabank zagraniczny) przeżywa ocenę upadku z tą szansą i działa dalej bez ryzyka upadku
 const PARABANK_LOAN_LIMIT = 0.3;
 const PARABANK_LOAN_QUARTERLY_RATE = 0.3;      // ≈ 2,3% tygodniowo
 const PR_WAR_CHANCE = 0.12;
@@ -2564,15 +2655,20 @@ function ensureScandals() {
 let breakingNewsTimer = null;
 
 /** Pasek pilnych wiadomości (u góry ekranu, ~5 s) + mail z gazety. */
-function showBreakingNews(text, mail = true) {
-    const bar = document.getElementById('breaking-news');
-    if (bar) {
-        bar.innerHTML = `<strong>🔴 PILNE</strong> ${escapeHtml(text)}`;
+/** Akcje spółki w funduszu albo na koncie prywatnym (także zagraniczne). */
+const isHeldByPlayer = symbol => (playerPortfolio[symbol]?.shares || 0) > 0 || (playerWallet?.portfolio?.[symbol]?.shares || 0) > 0 || (typeof foreignIssuers === 'object' && (foreignIssuers[symbol]?.holders?.player || 0) > 0);
+/** 0.19.1c Z4: pasek „Pilne” tylko, gdy gracz ma akcje którejś ze spółek; inaczej zwykłe powiadomienie i mail. Zwraca, czy pokazano pasek. */
+function showBreakingNews(text, symbols, mail = true) {
+    const urgent = symbols.some(isHeldByPlayer), bar = document.getElementById('breaking-news');
+    if (urgent && bar) {
+        bar.innerHTML = `${uiIcon('alert', 16)} <strong>PILNE</strong> ${escapeHtml(stripEmoji(text))}`;
         bar.hidden = false;
         clearTimeout(breakingNewsTimer);
         breakingNewsTimer = setTimeout(() => { bar.hidden = true; }, 5000);
     }
-    if (mail && typeof addMail === 'function') addMail({ sender: 'OBSER', subject: `🔴 PILNE: ${text.slice(0, 100)}`, body: text, importance: 3 });
+    if (!urgent && typeof pushNotification === 'function') pushNotification(text, () => document.getElementById('mail-overlay') && openMailbox());
+    if ((mail || !urgent) && typeof addMail === 'function') addMail({ sender: 'OBSER', subject: `${urgent ? 'PILNE: ' : ''}${text.slice(0, 100)}`, body: text, importance: urgent ? 3 : 2 });
+    return urgent;
 }
 
 // =================================================================================
@@ -2583,9 +2679,18 @@ function getParabankFor(bankId) {
     return scandals.parabanks.find(p => p.bankId === bankId) || null;
 }
 
-function spawnParabank() {
-    const scenario = PARABANK_SCENARIOS.find(s => !scandals.usedScenarios.includes(s.id));
-    if (!scenario) return null;
+/** Akcje parabanku: spółka z `stocks` albo (PanDa Bank) obca spółka z `foreignIssuers`. */
+function getParabankStock(parabank) {
+    return parabank.foreignId ? (foreignIssuers[parabank.foreignId] || null) : (stocks.find(s => s.symbol === parabank.symbol) || null);
+}
+
+/** PanDa Bank: start razem z dołączeniem Chin (raz). */
+function spawnPandaParabank() { return spawnParabank(PARABANK_SCENARIOS.find(s => s.id === 'panda')); }
+
+function spawnParabank(forced) {
+    const scenario = forced || PARABANK_SCENARIOS.find(s => !s.foreignId && !scandals.usedScenarios.includes(s.id));
+    if (!scenario || scandals.usedScenarios.includes(scenario.id)) return null;
+    if (scenario.foreignId && !foreignIssuers[scenario.foreignId]) return null;
     scandals.usedScenarios.push(scenario.id);
     const bank = {
         id: `para_${scenario.id}`, name: scenario.bankName, type: BANK_TYPES.INTERNET, isActive: true, isParabank: true,
@@ -2594,23 +2699,36 @@ function spawnParabank() {
     };
     commercialBanks.push(bank);
     if (typeof updateInterestRates === 'function') updateInterestRates();
-    const stock = createListedCompany({ name: scenario.name, symbol: uniqueSymbol(scenario.bankName.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase()), sector: ['Finanse'], price: getRandomInRange(20, 40), totalShares: 50000, exchange: 'BRONZE' });
-    stock.isParabankStock = true;
-    stocks.push(stock);
+    let stock;
+    if (scenario.foreignId) stock = foreignIssuers[scenario.foreignId];
+    else {
+        stock = createListedCompany({ name: scenario.name, symbol: uniqueSymbol(scenario.bankName.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase()), sector: ['Finanse'], price: getRandomInRange(20, 40), totalShares: 50000, exchange: 'BRONZE' });
+        stock.isParabankStock = true;
+        stocks.push(stock);
+    }
+    const symbol = scenario.foreignId || stock.symbol;
     // B1: termin upadku losowy i ukryty (3–8 kw.) — bez „pewnego” zarobku na akcjach.
-    const parabank = { id: `pb${scandals.nextId++}`, scenario: scenario.id, bankId: bank.id, symbol: stock.symbol, phase: 'open', quarters: 0, raised: 0, peakPrice: stock.price, knfWarned: false, collapseAt: getRandomIntInRange(3, 8) };
+    const parabank = { id: `pb${scandals.nextId++}`, scenario: scenario.id, bankId: bank.id, symbol, foreignId: scenario.foreignId || undefined, phase: 'open', quarters: 0, raised: 0, peakPrice: stock.price, knfWarned: false, collapseAt: getRandomIntInRange(3, 8) };
     scandals.parabanks.push(parabank);
-    logEvent(`🏦 Nowy gracz na rynku: ${scenario.bankName} — ${scenario.desc}. Akcje ${stock.name} debiutują na Rynku Brązowym.`, 'market');
-    addMail({ sender: 'PULS', subject: `🎁 ${scenario.bankName}: oferta, jakiej nie było`, body: `${scenario.bankName} kusi: ${scenario.desc}. Lokata dla funduszy nawet ${(getFundDepositRate(bank, 16) * 100).toFixed(1)}% rocznie. Akcje banku dla inwestorów instytucjonalnych z rabatem 10%.`, importance: 2, symbol: stock.symbol });
+    logEvent(`🏦 Nowy gracz na rynku: ${scenario.bankName} — ${scenario.desc}. ${scenario.foreignId ? `Akcje ${stock.name} notowane są na giełdzie w Szanghaju.` : `Akcje ${stock.name} debiutują na Rynku Brązowym.`}`, 'market');
+    addMail({ sender: 'PULS', subject: `🎁 ${scenario.bankName}: oferta, jakiej nie było`, body: `${scenario.bankName} kusi: ${scenario.desc}. Lokata dla funduszy nawet ${formatNumberPl((getFundDepositRate(bank, 16) * 100), 1)}% rocznie. Akcje banku dla inwestorów instytucjonalnych z rabatem 10%.`, importance: 2, symbol });
     return parabank;
 }
 
 /** Akcje parabanku dla funduszu z rabatem 10% (faza otwarcia). */
 function buyParabankShares(parabankId, quantity) {
     const parabank = scandals.parabanks.find(p => p.id === parabankId);
-    const stock = parabank && stocks.find(s => s.symbol === parabank.symbol);
+    const stock = parabank && getParabankStock(parabank);
     quantity = Math.floor(Number(quantity));
     if (!stock || parabank.phase !== 'open') { showToast('Oferta nieaktualna.', 'warning'); return false; }
+    if (parabank.foreignId) { // akcje zagraniczne: zwykły zakup (bilet, prowizja, próg wezwania), potem rabat 10% zwrotem
+        const r = buyForeignShares(parabank.foreignId, quantity);
+        if (!r.ok) { showToast(r.reason, 'warning'); return false; }
+        const rebate = quantity * toPln(stock.price, stock.currency) * 0.1;
+        playerCash += rebate; parabank.raised += quantity * toPln(stock.price, stock.currency) - rebate;
+        showToast(`Kupiono ${quantity} akcji ${stock.name}; rabat instytucjonalny ${formatZl(rebate, 0)}.`, 'success');
+        return true;
+    }
     quantity = Math.min(quantity, getAvailableShares(stock));
     const cost = quantity * stock.price * 0.9;
     if (!(quantity > 0) || playerCash < cost) { showToast('Za mało gotówki albo akcji w ofercie.', 'error'); return false; }
@@ -2653,7 +2771,7 @@ function processParabanksQuarterly() {
     for (const parabank of scandals.parabanks) {
         const scenario = PARABANK_SCENARIOS.find(s => s.id === parabank.scenario);
         const bank = commercialBanks.find(b => b.id === parabank.bankId);
-        const stock = stocks.find(s => s.symbol === parabank.symbol);
+        const stock = getParabankStock(parabank);
         parabank.quarters++;
         if (parabank.loan) parabank.loan.owed *= 1 + PARABANK_LOAN_QUARTERLY_RATE;
 
@@ -2675,7 +2793,16 @@ function processParabanksQuarterly() {
                 parabank.collapseAt = Math.max(parabank.quarters + 1, (parabank.collapseAt || scenario.target) - getRandomIntInRange(1, 2)); // ostrzeżenie przyspiesza śledztwo
                 addMail({ sender: 'OBSER', subject: `⚠️ KNF: ${scenario.bankName} na liście ostrzeżeń publicznych`, body: `Komisja Nadzoru Finansowego ostrzega: ${scenario.bankName} nie ma licencji bankowej, a lokaty nie są objęte gwarancją. Uważaj.`, importance: 3, symbol: parabank.symbol });
             }
-            if (parabank.panic || parabank.quarters >= (parabank.collapseAt || scenario.target)) collapseParabank(parabank, 'investigation');
+            if (!parabank.survived && (parabank.panic || parabank.quarters >= (parabank.collapseAt || scenario.target))) {
+                if (parabank.foreignId && !parabank.survivalRolled) { // jedna ocena: przetrwanie = brak dalszego ryzyka upadku (prostsza wersja)
+                    parabank.survivalRolled = true;
+                    if (Math.random() < PANDA_SURVIVE_CHANCE) {
+                        parabank.survived = true; parabank.panic = false;
+                        logEvent(`🏦 ${scenario.bankName} przetrwał kontrole i dalej przyjmuje lokaty.`, 'market');
+                    }
+                }
+                if (!parabank.survived) collapseParabank(parabank, 'investigation');
+            }
         } else if (parabank.phase === 'investigation') {
             collapseParabank(parabank, 'police');
         } else if (parabank.phase === 'police') {
@@ -2689,13 +2816,13 @@ function processParabanksQuarterly() {
 function collapseParabank(parabank, phase) {
     const scenario = PARABANK_SCENARIOS.find(s => s.id === parabank.scenario);
     const bank = commercialBanks.find(b => b.id === parabank.bankId);
-    const stock = stocks.find(s => s.symbol === parabank.symbol);
+    const stock = getParabankStock(parabank), linked = [parabank.foreignId || parabank.symbol, ...stocks.filter(s => s.isBankStock && s.symbol === bank?.symbol).map(s => s.symbol)]; // parabank i bank (0.19.1c h5: lokata nie wystarcza)
     parabank.phase = phase;
 
     if (phase === 'investigation') {
         if (bank) bank.frozen = true;
-        if (stock) { stock.price = 0.01; stock.isTradeLocked = true; stock.tradeHalted = true; }
-        showBreakingNews(`Dziennikarskie śledztwo w sprawie ${scenario.bankName}! Notowania zawieszone, wypłaty wstrzymane.`);
+        if (stock) { stock.price = 0.01; stock.isTradeLocked = true; stock.tradeHalted = true; if (parabank.foreignId) stock.history.push(stock.price); }
+        showBreakingNews(`Dziennikarskie śledztwo w sprawie ${scenario.bankName}! Notowania zawieszone, wypłaty wstrzymane.`, linked);
         settleParabankDeposits(parabank, 0.2);
         // Kredyt z parabanku: syndyk żąda natychmiastowej spłaty.
         if (parabank.loan) {
@@ -2705,7 +2832,7 @@ function collapseParabank(parabank, phase) {
             addMail({ sender: CORPORATION_SENDER, subject: `🧾 Syndyk ${scenario.bankName}: natychmiastowa spłata kredytu`, body: `Syndyk ściąga kredyt funduszu (${formatZl(paid, 0)}).`, importance: 3 });
         }
     } else if (phase === 'police') {
-        showBreakingNews(`Policja prowadzi śledztwo w sprawie ${scenario.bankName}. Zarząd zatrzymany?`, false);
+        showBreakingNews(`Policja prowadzi śledztwo w sprawie ${scenario.bankName}. Zarząd zatrzymany?`, linked, false);
         logEvent(`🚓 Policja prowadzi śledztwo w sprawie ${scenario.bankName}.`, 'state');
         if (stock) {
             stock.price = Math.max(0.01, parabank.peakPrice * getRandomInRange(0.05, 0.15)); // wycena likwidacyjna
@@ -2713,8 +2840,8 @@ function collapseParabank(parabank, phase) {
             stock.tradeHalted = false;
         }
     } else if (phase === 'fled') {
-        showBreakingNews(`Prezes ${scenario.bankName} uciekł za granicę z pieniędzmi klientów.`);
-        if (stock) delistStockAtPrice(stock, stock.price);
+        showBreakingNews(`Prezes ${scenario.bankName} uciekł za granicę z pieniędzmi klientów.`, linked);
+        if (stock) { if (parabank.foreignId) delistForeignIssuer(stock, stock.price); else delistStockAtPrice(stock, stock.price); }
         if (bank) { bank.isActive = false; bank.cash = 0; }
         parabank.phase = 'gone';
     }
@@ -2734,7 +2861,7 @@ function settleParabankDeposits(parabank, recoveryBase) {
     if (lost <= 0 || !playerFund) return;
     const share = lost / Math.max(1, getFundAssets() + lost);
     playerFund.trust = Math.max(0, playerFund.trust - Math.min(15, 3 + share * 60));
-    if (share > 0.05) playerProfile?.cv.push({ type: 'compliance', text: `Lokata w parabanku: strata ${formatZl(lost, 0)} (${(share * 100).toFixed(1)}% aktywów).` });
+    if (share > 0.05) playerProfile?.cv.push({ type: 'compliance', text: `Lokata w parabanku: strata ${formatZl(lost, 0)} (${formatNumberPl((share * 100), 1)}% aktywów).` });
     addMail({ sender: CORPORATION_SENDER, subject: '💥 Lokata funduszu w parabanku przepadła', body: `Odzyskano ${formatZl(recovered, 0)}, strata ${formatZl(lost, 0)}. Klienci pytają, kto podjął tę decyzję.${share > 0.05 ? ' Zarząd korporacji wszczyna postępowanie wyjaśniające (wpis compliance).' : ''}`, importance: 3 });
 }
 
@@ -2776,7 +2903,7 @@ function supportPrCampaign(symbol) {
         if (!war.suggested) war.suggested = {};
         if (war.suggested[symbol] === quarter) { showToast('Zarząd już rozważał Twoją sugestię w tym kwartale.', 'default'); return false; }
         war.suggested[symbol] = quarter;
-        if (Math.random() >= stake * 2) { showToast(`Zarząd ${stock.name} nie przyjmuje sugestii (szansa ${(stake * 200).toFixed(0)}%).`, 'warning'); return false; }
+        if (Math.random() >= stake * 2) { showToast(`Zarząd ${stock.name} nie przyjmuje sugestii (szansa ${formatNumberPl((stake * 200), 0)}%).`, 'warning'); return false; }
     }
     adjustCompanyCash(stock, -cost);
     adjustBalanceSheet(stock, { assets: -cost, retainedEarnings: -cost });
@@ -2851,7 +2978,7 @@ function processScandalsQuarterly() {
 function renderParabankExtras(bank) {
     const parabank = getParabankFor(bank.id);
     if (!parabank) return '';
-    const stock = stocks.find(s => s.symbol === parabank.symbol);
+    const stock = getParabankStock(parabank);
     if (parabank.phase !== 'open') return '<p class="text-down text-sm"><strong>⛔ Wypłaty wstrzymane — trwa śledztwo.</strong></p>';
     return `${parabank.knfWarned ? '<p class="text-down text-sm"><strong>⚠️ KNF: lista ostrzeżeń publicznych — lokaty bez gwarancji.</strong></p>' : '<p class="text-warn text-sm">🎁 Oferta specjalna — najwyższe oprocentowanie na rynku!</p>'}
         <div class="bank-card-form">${stock ? `<input type="text" inputmode="numeric" id="pb-shares-${parabank.id}" value="100" aria-label="Akcje"><button class="btn-secondary" onclick="buyParabankShares('${parabank.id}', parseInt(document.getElementById('pb-shares-${parabank.id}').value, 10)); renderCommercialBanksList();">Akcje −10%</button>` : ''}</div>
@@ -2874,7 +3001,7 @@ function renderPrWars() {
 /** B1: sprzedaż dużego pakietu akcji parabanku w fazie otwarcia może wywołać panikę i wcześniejsze śledztwo. */
 function onParabankSharesSold(stock, quantity) {
     const parabank = scandals?.parabanks?.find(p => p.symbol === stock.symbol && p.phase === 'open');
-    if (!parabank || quantity / Math.max(1, stock.totalShares) < 0.02 || Math.random() > 0.5) return false;
+    if (!parabank || quantity / Math.max(1, stock.totalShares || stock.shares) < 0.02 || Math.random() > 0.5) return false;
     parabank.panic = true;
     logEvent(`📉 Duży pakiet ${stock.name} trafia na rynek — klienci banku zaczynają się niepokoić.`, 'market');
     return true;

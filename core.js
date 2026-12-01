@@ -29,6 +29,7 @@ let isGamePaused = true;
 let currentlyDisplayedChartSymbol = null;
 let playerAccessLevel = 0; // Poziom dostępu do giełd
 let currentSortState = 'none'; // 'none', 'price_asc', 'price_desc'
+let countrySortState = 'none'; // 0.16.9: kolejność bloków krajów na liście akcji: 'none', 'asc', 'desc'
 let lastWeekStockPrices = {};
 
 
@@ -91,19 +92,21 @@ function getRandomElement(arr) {
 
 // Funkcja pauzy (używana przez UI)
 function togglePauseGame() {
+    if (typeof oldSaveBlocked !== 'undefined' && oldSaveBlocked) return; // 0.19.1c Z10: zapis ze starej wersji, gra nie startuje
+    if (typeof isIntroActive === 'function' && isIntroActive()) return; // 0.16.10: zegar stoi do końca scenki startowej
     isGamePaused = !isGamePaused;
-    const pauseButton = document.getElementById('pause-game-btn');
-    if (pauseButton) {
-        if (isGamePaused) {
-            pauseButton.textContent = 'Wznów';
-            pauseButton.classList.add('is-paused');
-            console.log('--- GRA ZAPAUZOWANA ---');
-        } else {
-            pauseButton.textContent = 'Pauza';
-            pauseButton.classList.remove('is-paused');
-            console.log('--- GRA WZNOWIONA ---');
-        }
-    }
+    if (!isGamePaused) sessionEverRun = true;
+    updateSessionControls();
+}
+
+/** Makieta 18 (R5): stan sesji słowem i przycisk „Rozpocznij grę” (przed pierwszym tygodniem), potem „Wznów” albo „Wstrzymaj”. */
+let sessionEverRun = false;
+function updateSessionControls() {
+    const cal = typeof getGameCalendar === 'function' ? getGameCalendar() : { absQuarter: 1, week: 1 };
+    const atStart = !sessionEverRun && cal.absQuarter === 0 && cal.week === 1;
+    const btn = document.getElementById('pause-game-btn'), state = document.getElementById('session-state');
+    if (btn) { btn.textContent = isGamePaused ? (atStart ? 'Rozpocznij grę' : 'Wznów') : 'Wstrzymaj'; btn.classList.toggle('is-paused', isGamePaused); }
+    if (state) { state.classList.toggle('is-on', !isGamePaused); state.lastElementChild.textContent = isGamePaused ? 'Sesja wstrzymana' : 'Sesja trwa'; }
 }
 
 function togglePriceSort() {
@@ -117,6 +120,11 @@ function togglePriceSort() {
     }
     console.log(`Nowy stan sortowania: ${currentSortState}`); // Log diagnostyczny
     displayStocks(getCurrentInputValues()); // Odśwież tabelę z nowym sortowaniem
+}
+
+function toggleCountrySort() {
+    countrySortState = countrySortState === 'none' ? 'asc' : countrySortState === 'asc' ? 'desc' : 'none';
+    displayStocks(getCurrentInputValues());
 }
 
 function initializeGameTimeRelatedVariables() {
@@ -568,7 +576,7 @@ function createTender(
 
     logEvent(
         `Ogłoszono przetarg: ${spec.name}, zamawiający: ${clientCompany.name}, ` +
-        `budżet: ${amount.toLocaleString('pl-PL')} PLN. ` +
+        `budżet: ${formatZl(amount, 0)}. ` +
         `Przyjmowanie ofert: ${Math.ceil(duration / 1000)} s symulacji.`,
         'construction'
     );
@@ -593,7 +601,7 @@ function bidOnTender(tenderId, bidderCompany, bidPrice, bidTime) {
     const client = tender.clientCompany;
     const bidderKey = getEntityKey(bidderCompany);
 
-    if (!client || client.isBankrupt || bidderKey === getEntityKey(client)) return false;
+    if (!client || client.isBankrupt || bidderKey === getEntityKey(client) || isTenderBanned(bidderCompany, tender)) return false;
 
     const price = Number(bidPrice);
     const time = Number(bidTime);
@@ -634,7 +642,7 @@ function bidOnTender(tenderId, bidderCompany, bidPrice, bidTime) {
     logEvent(
         `${existingIndex >= 0 ? 'Aktualizacja oferty' : 'Nowa oferta'}: ` +
         `${bidderCompany.name} — ${tender.buildingType.name}, ` +
-        `${price.toLocaleString('pl-PL')} PLN, ${bid.time} dni budowy.`,
+        `${formatZl(price, 0)}, ${bid.time} dni budowy.`,
         'construction'
     );
 
@@ -649,6 +657,8 @@ function getBuilderCapacityScore(builder, tender = null) {
     return Math.max(0, Math.min(100, 100 * (max - active - otherBids * 0.5) / max));
 }
 
+/** 0.19.1a A12: zakaz przetargów państwa po zmowie. */
+const isTenderBanned = (bidder, tender) => Boolean(tender.infra && Number(bidder?.tenderBanUntil) > macro.quarter);
 /** Oceny cząstkowe oferty (0–100) wg kryteriów przetargu; null dla oferty nieprawidłowej. */
 function getBidCriteriaScores(bid, tender) {
     if (!bid?.bidder || !tender?.buildingType) return null;
@@ -676,7 +686,8 @@ function getBidCriteriaScores(bid, tender) {
     // Malejące korzyści z doświadczenia: 10 pkt ≈ 22, 40 pkt ≈ 63, 80 pkt ≈ 86.
     const experienceScore = clamp(100 * (1 - Math.exp(-experience / 40)));
 
-    return {
+    if (isTenderBanned(bid.bidder, tender)) return null;
+    const scores = {
         price: clamp(100 * (1 - price / budget)),
         quality: 0.6 * timeScore + 0.4 * experienceScore,
         capacity: getBuilderCapacityScore(bid.bidder, tender),
@@ -684,6 +695,9 @@ function getBidCriteriaScores(bid, tender) {
         exchangeLevel: (exchangeLevels[bid.bidder.exchange] || 1) * 20,
         isStateOwned: clientPublic && bidderPublic ? 100 : 0
     };
+    const boost = typeof getSuggestedBidFactor === 'function' ? getSuggestedBidFactor(bid, tender) : 1; // 0.19.1a A6: sugestia inwestycji
+    if (boost !== 1) for (const key of Object.keys(scores)) scores[key] = clamp(scores[key] * boost);
+    return scores;
 }
 
 function calculateBidScore(bid, tender) {
@@ -698,7 +712,7 @@ function calculateBidScore(bid, tender) {
         totalWeight = 1;
     }
 
-    const score = Object.keys(weights).reduce((sum, key) => sum + scores[key] * weights[key], 0) / totalWeight;
+    const score = Object.keys(weights).reduce((sum, key) => sum + scores[key] * weights[key], 0) / totalWeight * (typeof getCityFavorBidFactor === 'function' ? getCityFavorBidFactor(bid, tender) : 1); // 0.19.2a C4: przychylność miasta
     return Math.max(0, Math.min(100, score));
 }
 
@@ -812,7 +826,7 @@ function awardTender(tenderId) {
     const clientKey = getEntityKey(client);
     const rankedAll = (Array.isArray(tender.bids) ? tender.bids : [])
         .filter(bid =>
-            bid?.bidder &&
+            bid?.bidder && !isTenderBanned(bid.bidder, tender) &&
             getEntityKey(bid.bidder) !== clientKey &&
             Number(bid.price) > 0 &&
             Number(bid.price) <= budget &&
@@ -868,7 +882,7 @@ function awardTender(tenderId) {
 
         logEvent(
             `${bid.bidder.name} wygrywa przetarg na ${tender.buildingType.name} za ` +
-            `${price.toLocaleString('pl-PL')} PLN.`,
+            `${formatZl(price, 0)}.`,
             'construction'
         );
 
@@ -889,7 +903,8 @@ function autoAwardExpiredTenders() {
             !tender.projectId &&
             tender.remainingGameMs <= 0
         ) {
-            awardTender(tender.id);
+            if (tender.infra && typeof awardInfraTender === 'function') awardInfraTender(tender); // 0.17 S5: projekty państwa
+            else awardTender(tender.id);
         }
     }
 }
@@ -955,7 +970,7 @@ function generateAIBids() {
     if (builders.length === 0) return;
 
     for (const tender of activeTenders) {
-        if (tender.status !== 'open' || tender.clientCompany?.isPlayer) continue;
+        if (tender.status !== 'open' || tender.clientCompany?.isPlayer || tender.infra?.highway) continue; // 0.17 S5: odcinki autostrady — oferty pakietowe przy rozstrzygnięciu
         if (!Array.isArray(tender.evaluatedBy)) tender.evaluatedBy = [];
 
         for (const builder of builders) {
@@ -1000,8 +1015,9 @@ function getContractValue(project) {
 
 function getMilestonePaymentTarget(project, milestone) {
     const rules = CONSTRUCTION_RULES;
-    const workShare = 1 - rules.advanceRate - rules.retentionRate;
-    return getContractValue(project) * (rules.advanceRate + workShare * milestone);
+    const advance = Number(project.advanceRate ?? rules.advanceRate); // 0.17 S5: zaliczka państwa 30% przy infrastrukturze
+    const workShare = 1 - advance - rules.retentionRate;
+    return getContractValue(project) * (advance + workShare * milestone);
 }
 
 /** Wypłata z depozytu (escrow) zamawiającego do wykonawcy. Wykonawca księguje ją jako zaliczkę (zobowiązanie). */
@@ -1023,7 +1039,7 @@ function releaseEscrowToBuilder(project, amount, purpose) {
 }
 
 function payDueMilestones(project) {
-    const milestones = CONSTRUCTION_RULES.milestones;
+    const milestones = Array.isArray(project.milestones) ? project.milestones : CONSTRUCTION_RULES.milestones; // 0.17 S5: odbiory co 10% przy infrastrukturze
 
     while (
         project.milestonesPaid < milestones.length &&
@@ -1134,6 +1150,8 @@ function startConstructionProject(tender, winningBid) {
         deadlineMs: durationDays * dayMs,
         plannedDurationMs: durationDays * dayMs,
         dayMs,
+        advanceRate: Number(tender.advanceRate) > 0 ? Number(tender.advanceRate) : CONSTRUCTION_RULES.advanceRate,
+        ...(Array.isArray(tender.milestones) ? { milestones: tender.milestones.slice() } : {}),
         technologyBonuses: { ...technologyBonuses },
         speedMultiplier: getBuilderSpeedMultiplier(builder),
         performanceFactor,
@@ -1182,12 +1200,12 @@ function startConstructionProject(tender, winningBid) {
     tender.startDate = project.startTime;
 
     // Zaliczka dla wykonawcy.
-    releaseEscrowToBuilder(project, price * CONSTRUCTION_RULES.advanceRate, 'Zaliczka przy podpisaniu umowy');
+    releaseEscrowToBuilder(project, price * project.advanceRate, 'Zaliczka przy podpisaniu umowy');
 
     logEvent(
         `${builder.name} rozpoczyna budowę ${building.name} (termin: ${durationDays} dni budowy). ` +
-        `Zaliczka ${(price * CONSTRUCTION_RULES.advanceRate).toFixed(0)} PLN, ` +
-        `planowane koszty ${estimatedCost.toFixed(0)} PLN.`,
+        `Zaliczka ${formatZl((price * CONSTRUCTION_RULES.advanceRate), 0)}, ` +
+        `planowane koszty ${formatZl(estimatedCost, 0)}.`,
         'construction'
     );
 
@@ -1240,7 +1258,7 @@ function hireSubcontractorForProject(project, specId = null) {
     if (typeof noteSubcontractorHire === 'function') noteSubcontractorHire(project, spec);
 
     project.events.push({ type: 'subcontractor', description: `Zatrudniono podwykonawcę ${spec.name}`, gameTimeMs: project.elapsedGameMs });
-    logEvent(`${project.builder.name} zatrudnia podwykonawcę ${spec.name} przy ${project.tender.buildingType.name} (${fee.toFixed(0)} PLN).`, 'construction');
+    logEvent(`${project.builder.name} zatrudnia podwykonawcę ${spec.name} przy ${project.tender.buildingType.name} (${formatZl(fee, 0)}).`, 'construction');
 
     return true;
 }
@@ -1291,8 +1309,8 @@ function runWeeklyProjectEvents(project) {
             project.excusedDelayMs += extraWork;
 
             recordPayment(client, `escrow:${project.id}`, extra, 'Dopłata za zmianę zamówienia', project.id);
-            project.events.push({ type: 'change_order', cause: 'client', description: `Zmiana zamówienia (+${extra} PLN)`, gameTimeMs: project.elapsedGameMs });
-            logEvent(`${client.name} zmienia zakres ${project.tender.buildingType.name}: +${extra.toLocaleString('pl-PL')} PLN, termin wydłużony.`, 'construction');
+            project.events.push({ type: 'change_order', cause: 'client', description: `Zmiana zamówienia (+${formatZl(extra, 0)})`, gameTimeMs: project.elapsedGameMs });
+            logEvent(`${client.name} zmienia zakres ${project.tender.buildingType.name}: +${formatZl(extra, 0)}, termin wydłużony.`, 'construction');
             return;
         }
     }
@@ -1528,12 +1546,15 @@ function completeConstructionProject(project) {
 
     // Bilans zamawiającego bez zmian: depozyt zamienia się w budynek wg ceny nabycia.
     const purchasePrice = revenue;
-    addBuildingToClient(client, project, {
-        status: 'completed',
-        purchasePrice,
-        marketValue: Number(project.tender.buildingType.estimatedMarketValue) || purchasePrice
-    });
-    if (typeof onReitBuildingCompleted === 'function') onReitBuildingCompleted(client, project, purchasePrice); // 0.15.5 B5: obiekt zwiększa portfel REIT-u
+    if (project.tender.infra && typeof onInfraProjectCompleted === 'function') onInfraProjectCompleted(project); // 0.17 S5: przepustowość zamiast budynku
+    else {
+        addBuildingToClient(client, project, {
+            status: 'completed',
+            purchasePrice,
+            marketValue: Number(project.tender.buildingType.estimatedMarketValue) || purchasePrice
+        });
+        if (typeof onReitBuildingCompleted === 'function') onReitBuildingCompleted(client, project, purchasePrice); // 0.15.5 B5: obiekt zwiększa portfel REIT-u
+    }
 
     if (Number(project.tender.buildingType.healthBonus) > 0) {
         client.financialHealth = Math.min(5, (Number(client.financialHealth) || 0) + Number(project.tender.buildingType.healthBonus) * 0.5);
@@ -1562,9 +1583,9 @@ function completeConstructionProject(project) {
 
     logEvent(
         `Odebrano ${project.tender.buildingType.name} dla ${client.name}. ${builder.name}: ` +
-        `przychód ${revenue.toFixed(0)} PLN, koszty ${project.costsPaid.toFixed(0)} PLN` +
-        (penalty > 0 ? `, kara ${penalty.toFixed(0)} PLN` : '') +
-        (bonus > 0 ? `, premia ${bonus.toFixed(0)} PLN` : '') + '.',
+        `przychód ${formatZl(revenue, 0)}, koszty ${formatZl(project.costsPaid, 0)}` +
+        (penalty > 0 ? `, kara ${formatZl(penalty, 0)}` : '') +
+        (bonus > 0 ? `, premia ${formatZl(bonus, 0)}` : '') + '.',
         'construction'
     );
 
@@ -1658,7 +1679,7 @@ function cancelConstructionProject(project, reason = 'Anulowanie', faultParty = 
         postPeriodEntry(client, `contract_client_${project.id}`, { otherIncome: penaltyCollected - uncollected });
     }
 
-    if (unfinishedValue > 0) {
+    if (unfinishedValue > 0 && !project.tender.infra) {
         addBuildingToClient(client, project, { status: 'unfinished', purchasePrice: unfinishedValue, marketValue: unfinishedValue * 0.6 });
     }
 
@@ -1676,14 +1697,15 @@ function cancelConstructionProject(project, reason = 'Anulowanie', faultParty = 
     project.tender.status = 'cancelled';
     project.tender.cancelReason = project.cancelReason;
     project.tender.completionDate = project.completionDate;
+    if (project.tender.infra && typeof onInfraProjectCancelled === 'function') onInfraProjectCancelled(project); // 0.17 S5
 
     constructionProjects = constructionProjects.filter(item => item.id !== project.id);
     if (builder.constructionStats) builder.constructionStats.currentProjects = getActiveProjectsForBuilder(builder).length;
 
     logEvent(
         `Anulowano budowę ${project.tender.buildingType.name}. ${project.cancelReason} ` +
-        `Zwrot dla ${client.name}: ${(escrowRefund + refundCollected).toFixed(0)} PLN. ` +
-        `Wykonawca zatrzymuje ${revenue.toFixed(0)} PLN przy kosztach ${project.costsPaid.toFixed(0)} PLN.`,
+        `Zwrot dla ${client.name}: ${formatZl((escrowRefund + refundCollected), 0)}. ` +
+        `Wykonawca zatrzymuje ${formatZl(revenue, 0)} przy kosztach ${formatZl(project.costsPaid, 0)}.`,
         'construction'
     );
 
@@ -1820,8 +1842,8 @@ function getGdpDriver() {
 // (profile, cykle, mediany, filtry, skaner, Akademia). Podsektor może nadpisać pola profilu sektora.
 const SECTOR_GROUPS = [
     { id: 'finance',  name: 'Finanse',            icon: '💰', sectors: ['Bankowość', 'Finanse'] },
-    { id: 'consumer', name: 'Konsumpcja',         icon: '🛒', sectors: ['Żywność', 'Dobra konsumpcyjne', 'Turystyka', 'Media', 'Gaming'] },
-    { id: 'industry', name: 'Przemysł i surowce', icon: '🏭', sectors: ['Przemysł', 'Chemia', 'Energia', 'Budowlany', 'Transport i logistyka'] },
+    { id: 'consumer', name: 'Konsumpcja',         icon: '🛒', sectors: ['Żywność', 'Rybołówstwo', 'Alkohole', 'Dobra konsumpcyjne', 'Turystyka', 'Media', 'Gaming'] },
+    { id: 'industry', name: 'Przemysł i surowce', icon: '🏭', sectors: ['Przemysł', 'Motoryzacja', 'Chemia', 'Energia', 'Budowlany', 'Transport i logistyka'] },
     { id: 'health',   name: 'Zdrowie i nauka',    icon: '🏥', sectors: ['Medycyna', 'Badania'] },
     { id: 'tech',     name: 'Technologia',        icon: '💻', sectors: ['Technologia'] },
     { id: 'realty',   name: 'Nieruchomości',      icon: '🏢', sectors: ['Nieruchomości'] },
@@ -1839,25 +1861,36 @@ const SECTORS = {
             'Fintech': { profile: { beta: 1.5, pe: 25 }, delta: { growth: 0.05 }, specialist: true, mechanic: 'knf', weight: 4 } // T2: licencja KNF (waga ×4 w losowaniu — decyzja użytkownika)
         } },
     'Żywność':               { icon: '🍞', profile: { beta: 0.5, rateSens: 0.4, pe: 15, margin: 0.12, growth: 0.03, ps: 1.0, da: 0.03 },
-        subsectors: { 'Rolnictwo': { peopleSubsidy: true } } },                                             // dotacje Ludowców (0.13)
+        subsectors: { 'Rolnictwo': { peopleSubsidy: true }, 'Słodycze': {}, 'Herbata': { profile: { beta: 0.5 } }, 'Przetwórstwo spożywcze': {} } }, // 0.18.1 P1: Przetwórstwo spożywcze                              // dotacje Ludowców (0.13); Słodycze: 0.16.3 G11
+    'Rybołówstwo':           { icon: '🐟', profile: { beta: 0.6, rateSens: 0.4, pe: 14, margin: 0.12, growth: 0.02, ps: 1.0, da: 0.05 } }, // 0.16.3 G11: stabilne, popyt mało elastyczny (0,3), koszt pracy 25%
+    'Alkohole':              { icon: '🍺', profile: { beta: 0.5, rateSens: 0.4, pe: 17, margin: 0.20, growth: 0.02, ps: 2.0, da: 0.04 }, // 0.16.2 G6a: defensywne, popyt mało elastyczny (0,4)
+        subsectors: { 'Piwowarstwo i napoje': {} } },
     'Dobra konsumpcyjne':    { icon: '🛍️', profile: { beta: 1.0, rateSens: 0.6, pe: 16, margin: 0.14, growth: 0.04, ps: 1.3, da: 0.03 } },
     'Turystyka':             { icon: '✈️', profile: { beta: 1.5, rateSens: 0.8, pe: 15, margin: 0.15, growth: 0.04, ps: 1.5, da: 0.06 } },
     'Media':                 { icon: '📺', profile: { beta: 1.1, rateSens: 0.6, pe: 14, margin: 0.18, growth: 0.02, ps: 1.8, da: 0.04 },
         niches: { 'TV': { event: 'season' }, 'Rozrywka': { event: 'season' } } },                               // T3: hit albo klapa sezonu
     'Gaming':                { icon: '🎮', profile: { beta: 1.4, rateSens: 1.0, pe: 20, margin: 0.25, growth: 0.07, ps: 3.0, da: 0.06 } },
     'Przemysł':              { icon: '⚙️', profile: { beta: 1.3, rateSens: 0.8, pe: 13, margin: 0.14, growth: 0.03, ps: 1.0, da: 0.05 },
-        subsectors: { 'Robotyka': { delta: { growth: 0.02, margin: 0.02 } } } },
-    'Chemia':                { icon: '⚗️', profile: { beta: 1.2, rateSens: 0.7, pe: 13, margin: 0.16, growth: 0.03, ps: 1.1, da: 0.05 } },
+        subsectors: { 'Robotyka': { delta: { growth: 0.02, margin: 0.02 } }, 'Przemysł ciężki': { profile: { beta: 1.4, da: 0.08 } }, 'Wydobycie': { listedOnly: true }, 'Handel surowcami': { listedOnly: true },
+            'Hutnictwo': { profile: { beta: 1.4, da: 0.07 } }, 'Maszyny': {}, 'Stocznie': { profile: { beta: 1.3, da: 0.06 } }, // 0.18.1 P1: ogniwa łańcucha metali
+            'Leśnictwo': { profile: { beta: 0.9 } }, 'Papiernie': {}, 'Przemysł lotniczy': { profile: { beta: 1.4 } } } }, // 0.18.2 G1–G3 // Przemysł ciężki: 0.16.4 G18; Wydobycie, Handel surowcami: 0.17 S2 (tylko przypisane spółki)
+    'Motoryzacja':           { icon: '🚗', profile: { beta: 1.4, rateSens: 1.0, pe: 12, margin: 0.12, growth: 0.03, ps: 0.8, da: 0.05 } }, // 0.16.2 G6a: cykliczna, koszt pracy 22% przychodów
+    'Chemia':                { icon: '⚗️', profile: { beta: 1.2, rateSens: 0.7, pe: 13, margin: 0.16, growth: 0.03, ps: 1.1, da: 0.05 },
+        subsectors: { 'Chemia polimerowa': {}, 'Nawozy': {}, 'Farmacja': { profile: { beta: 0.9 } }, 'Baterie': { profile: { beta: 1.4 } } } }, // 0.18.2 G2: Baterie // 0.18.1 P1: ogniwa łańcucha ropy (profil emisji z podsektora, energy.js)
     'Energia':               { icon: '⚡', profile: { beta: 0.8, rateSens: 0.9, pe: 12, margin: 0.25, growth: 0.02, ps: 1.5, da: 0.08 },
         subsectors: {
             'Energetyka jądrowa': { profile: { beta: 0.4, da: 0.14, pe: 14 }, mechanic: 'nuclear' },        // T2: budowa bloku
-            'OZE': { mult: { rateSens: 1.5 }, partySubsidy: true }                                           // dotacje według partii
+            'OZE': { mult: { rateSens: 1.5 }, partySubsidy: true },                                          // dotacje według partii
+            'Rafinerie': { listedOnly: true }, 'Gaz': { listedOnly: true },                                  // 0.17 S2: tylko przypisane spółki
+            'Energetyka węglowa': { listedOnly: true }, 'Energetyka gazowa': { listedOnly: true }            // 0.17.2 E1: tylko przypisane spółki
         } },
     'Budowlany':             { icon: '🏗️', profile: { beta: 1.5, rateSens: 1.3, pe: 11, margin: 0.10, growth: 0.03, ps: 0.7, da: 0.03 } },
     'Transport i logistyka': { icon: '🚚', profile: { beta: 1.2, rateSens: 0.7, pe: 13, margin: 0.14, growth: 0.03, ps: 1.0, da: 0.07 }, // dawny „Transport”
         subsectors: {
             'Logistyka': { profile: { pe: 14, margin: 0.12, growth: 0.04, da: 0.06 } },                      // dawna „Logistyka”
-            'Lotnictwo': { profile: { beta: 1.8 }, energySens: 0.5 }                                         // drogie paliwo: odwrotnie do cyklu Energii
+            'Lotnictwo': { profile: { beta: 1.8 }, energySens: 0.5, freight: 'air' },                        // drogie paliwo: odwrotnie do cyklu Energii
+            'Morski': { profile: { beta: 1.5 }, freight: 'sea' },                                            // 0.17 S4: armatorzy (indeks frachtu morskiego)
+            'Lądowy': { profile: { beta: 1.0 }, freight: 'land' }                                            // 0.17 S4: kolej i ciężarówki
         } },
     'Medycyna':              { icon: '💊', profile: { beta: 0.6, rateSens: 0.6, pe: 20, margin: 0.22, growth: 0.05, ps: 3.0, da: 0.05 },
         subsectors: {
@@ -1868,6 +1901,7 @@ const SECTORS = {
     'Badania':               { icon: '🔬', profile: { beta: 0.9, rateSens: 0.8, pe: 25, margin: 0.20, growth: 0.07, ps: 4.0, da: 0.05 } },
     'Technologia':           { icon: '💻', profile: { beta: 1.3, rateSens: 1.2, pe: 22, margin: 0.28, growth: 0.08, ps: 3.5, da: 0.05 },
         subsectors: {
+            'Telekomunikacja': { listedOnly: true },                                                        // 0.17.3: tylko przypisane spółki
             'Półprzewodniki': { profile: { beta: 1.8 }, cycleDepth: 1.5, specialist: true },
             'Sztuczna inteligencja': { profile: { pe: 35 }, delta: { growth: 0.06 }, vol: 1.3, specialist: true }
         },
@@ -1899,6 +1933,9 @@ const SECTOR_NAME_WORDS = {
     'Technologia': ['Tech', 'Soft', 'Digital', 'Data'],
     'Nieruchomości': ['Estate', 'Properties', 'Development', 'Dom'],
     'Obronność': ['Defense', 'Guard', 'Shield', 'Arms'],
+    'Motoryzacja': ['Motors', 'Auto', 'Drive', 'Wheels'],
+    'Alkohole': ['Brew', 'Spirits', 'Cellar', 'Hops'],
+    'Rybołówstwo': ['Fish', 'Catch', 'Trawl', 'Marine'],
     'Usługi': ['Service', 'Serwis', 'Partner', 'Pro']
 };
 
@@ -1988,7 +2025,7 @@ const SUBSECTOR_RANDOM_CHANCE = 0.3; // nowe spółki i startupy: szansa na pods
 function assignRandomSubsector(stock, chance = SUBSECTOR_RANDOM_CHANCE) {
     const main = getMainSegment(stock);
     if (!main || main.subsector || !isValidSegmentList(stock.segments)) return null;
-    const options = Object.entries(SECTORS[main.sector]?.subsectors || {}).filter(([name]) => !name.startsWith('Bank '));
+    const options = Object.entries(SECTORS[main.sector]?.subsectors || {}).filter(([name, def]) => !name.startsWith('Bank ') && !def.listedOnly); // 0.17 S2: podsektory surowcowe tylko z przydziału
     if (!options.length || !(Math.random() < chance)) return null;
     const total = options.reduce((sum, [, def]) => sum + (def.weight || 1), 0);
     let roll = Math.random() * total;
@@ -2002,9 +2039,12 @@ const SUBSECTOR_START_ASSIGNMENTS = {
     BLP: ['Medycyna', 'Sprzęt medyczny'],          // Błyskawiczna Proteza
     VTG: ['Medycyna', 'Biotechnologia'],           // VitaGen
     PUR: ['Energia', 'Energetyka jądrowa'],        // Państwowy Uran
-    TRN: ['Energia', 'Energetyka jądrowa'],        // Tauron (państwowy) — decyzja 12: państwowy program jądrowy
+    TRN: ['Energia', 'Energetyka węglowa'],        // Taurus Energia (państwowy), 0.17.2 E1: opis i dane zgodne, węgiel
+    ESA: ['Energia', 'Energetyka węglowa'],        // Elektrownia SA
+    PING: ['Energia', 'Energetyka gazowa'],        // PING
+    WIW: ['Energia', 'OZE'],                       // WielkiWoltaż
     BEW: ['Energia', 'OZE'],                       // Bałtycka Energia
-    ENG: ['Energia', 'OZE'],                       // Energa
+    ENG: ['Energia', 'OZE'],                       // Energix Pomorze
     CTX: ['Technologia', 'Sztuczna inteligencja'], // Cortex Neural
     WiS: ['Technologia', 'Półprzewodniki'],        // Wolf & Stein Tech.
     NRB: ['Przemysł', 'Robotyka'],                 // Nova Robotics
@@ -2012,7 +2052,19 @@ const SUBSECTOR_START_ASSIGNMENTS = {
     WZM: ['Żywność', 'Rolnictwo'],                 // Miejskie Ziemniaki
     GROM: ['Obronność', 'Drony'],                  // Grom Systems
     WIP: ['Finanse', 'Fintech'],                   // WinPost — płatności (segmenty: Fintech 60%, Technologia 40%)
-    CRO: ['Finanse', 'Fintech']                    // Cyber-Ochrona — cyberbezpieczeństwo płatności (Fintech 50%, Usługi 50%)
+    CRO: ['Finanse', 'Fintech'],                   // Cyber-Ochrona — cyberbezpieczeństwo płatności (Fintech 50%, Usługi 50%)
+    PES: ['Energia', 'Rafinerie'],                 // 0.17 S2: PetroState
+    NAG: ['Energia', 'Gaz'],                       // NatGaz
+    ZST: ['Przemysł', 'Wydobycie'],                // Złoty Stok
+    SLS: ['Żywność', 'Rolnictwo'],                 // Słodki Spichlerz
+    GRT: ['Transport i logistyka', 'Morski'],      // 0.17 S4: GrubyTransport
+    CFL: ['Transport i logistyka', 'Lotnictwo'],   // CargoFLY
+    PKC: ['Transport i logistyka', 'Lądowy'],      // PolKolej Cargo
+    TIR: ['Transport i logistyka', 'Lądowy'],      // Tir-Pol Spedycja
+    KWM: ['Przemysł', 'Wydobycie'],                // 0.17.3: Kopalnie Węgla
+    STM: ['Przemysł', 'Stocznie'],                 // Stocznia Morska (0.18.1 P1: dawniej Przemysł ciężki)
+    BTX: ['Przemysł', 'Przemysł ciężki'],          // Betonex
+    ORT: ['Technologia', 'Telekomunikacja']        // Orzeł Telekom
 };
 // Spółki przekształcone przy przydziale (decyzja użytkownika: jedna istniejąca spółka staje się fintechem).
 const SUBSECTOR_START_SEGMENTS = {
@@ -2038,6 +2090,28 @@ function applyStartSubsectors() {
         if (seg && !seg.subsector) { seg.subsector = entry[1]; assigned++; }
     }
     if (typeof macro === 'object' && macro) macro.subsectorsAssigned = true;
+    return assigned;
+}
+
+// 0.18.1 P1: ogniwa łańcuchów (Hutnictwo, Maszyny, Stocznie, Chemia polimerowa, Nawozy, Farmacja, Przetwórstwo spożywcze). Raz na świat, także dla zapisu
+// sprzed 0.18.1 (flaga `macro.subsectors018`); nadpisuje podsektor tylko z listy `from` (STM: Przemysł ciężki → Stocznie).
+const SUBSECTOR_ASSIGNMENTS_018 = {
+    ANN: ['Przemysł', 'Maszyny'], STM: ['Przemysł', 'Stocznie', ['Przemysł ciężki']], HUT: ['Przemysł', 'Hutnictwo'], MTP: ['Motoryzacja', null],
+    SIK: ['Chemia', 'Nawozy'], KUP: ['Chemia', 'Farmacja'], MEF: ['Chemia', 'Farmacja'], ECL: ['Chemia', 'Chemia polimerowa'],
+    SUM: ['Żywność', 'Przetwórstwo spożywcze'], FIX: ['Żywność', 'Przetwórstwo spożywcze'], KFX: ['Żywność', 'Przetwórstwo spożywcze'],
+    DRZ: ['Przemysł', 'Leśnictwo'], OGP: ['Chemia', 'Baterie'] // 0.18.2 G1–G2: nowe spółki (ogniwa bez producenta w PL)
+};
+function applySubsectors018() {
+    if (typeof macro === 'object' && macro?.subsectors018) return 0;
+    let assigned = 0;
+    for (const stock of stocks) {
+        const entry = SUBSECTOR_ASSIGNMENTS_018[stock.symbol];
+        if (!entry || !entry[1] || stock.isBankrupt || stock.assetType) continue;
+        ensureStockSegments(stock);
+        const seg = stock.segments.find(s => s.sector === entry[0]);
+        if (seg && (!seg.subsector || (entry[2] || []).includes(seg.subsector))) { seg.subsector = entry[1]; assigned++; }
+    }
+    if (typeof macro === 'object' && macro) macro.subsectors018 = true;
     return assigned;
 }
 
@@ -2490,7 +2564,7 @@ function advanceMarketRegimeQuarterly(market = 'home') {
         }
         const isRetro = !regime.shownPhase;
         const gigChange = (gigVal - (regime.startGig || gigVal)) / (regime.startGig || 1);
-        const gigPctStr = (gigChange >= 0 ? '+' : '') + (gigChange * 100).toFixed(0) + '%';
+        const gigPctStr = formatPct(gigChange, 0);
 
         let desc = '';
         if (isRetro) {
@@ -2555,13 +2629,13 @@ function sendMarketPhaseRetrospective(endedPhase, regime) {
     const gigVal = getGigIndexValue();
     const startGig = regime.startGig || gigVal;
     const gigChange = (gigVal - startGig) / (startGig || 1);
-    const gigPct = (gigChange >= 0 ? '+' : '') + (gigChange * 100).toFixed(1) + '%';
+    const gigPct = formatPct(gigChange, 1);
 
     const periods = (typeof playerFund !== 'undefined' && playerFund?.periods) ? playerFund.periods : [];
     const fundChangeVal = periods.length ? (periods[periods.length - 1].fundReturn || 0) : 0;
-    const fundPct = (fundChangeVal >= 0 ? '+' : '') + (fundChangeVal * 100).toFixed(1) + '%';
-    const fundDd = (((typeof playerFund !== 'undefined' && playerFund?.current?.maxDrawdown) || 0) * 100).toFixed(1) + '%';
-    const gigDd = Math.abs((((regime.gigTrough || gigVal) - (regime.gigPeak || gigVal)) / (regime.gigPeak || 1)) * 100).toFixed(1) + '%';
+    const fundPct = formatPct(fundChangeVal, 1);
+    const fundDd = formatNumberPl(((typeof playerFund !== 'undefined' && playerFund?.current?.maxDrawdown) || 0) * 100, 1) + '%';
+    const gigDd = formatNumberPl(Math.abs((((regime.gigTrough || gigVal) - (regime.gigPeak || gigVal)) / (regime.gigPeak || 1)) * 100), 1) + '%';
 
     let bestSector = 'Technologia';
     let worstSector = 'Finanse';
@@ -2791,12 +2865,8 @@ function pickSpilloverSector(sourceCandidateId) {
     return pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : null;
 }
 
-/** Co kwartał: postęp bańki sektorowej lub losowanie nowej. */
-function advanceSectorBubblesQuarterly() {
-    const regime = getMarketRegime('home');
-    const phaseKey = regime?.phase || 'bull';
-
-    // 0. Sprawdzenie Tarczy Antybańkowej (Megaprojekt SMSR Poziom 3)
+/** Tarcza Antybańkowa SMSR 3: tłumi aktywną bańkę; zwraca true, gdy tarcza działa (kwartał kończy się). */
+function applySectorBubbleShield() {
     if (typeof isMarketStabilityProjectUnlocked === 'function' && isMarketStabilityProjectUnlocked(3)) {
         const smsr = typeof getMarketStabilityProject === 'function' ? getMarketStabilityProject() : null;
         if (smsr && smsr.shieldActive) {
@@ -2808,93 +2878,262 @@ function advanceSectorBubblesQuarterly() {
                 sectorBubbleCooldown = 4;
                 updateAllSectorPremiums();
             }
-            return;
+            return true;
         }
     }
+    return false;
+}
+
+/** Brak aktywnej bańki: odliczanie przerwy albo losowanie nowej bańki. */
+function tryStartSectorBubble(phaseKey) {
+    if (sectorBubbleCooldown > 0) {
+        sectorBubbleCooldown--;
+        return;
+    }
+
+    // Szansa 5%/kw., x2 w Hossie i Euforii, x0 w Bessie i Kapitulacji
+    let phaseMult = 1.0;
+    if (phaseKey === 'bull' || phaseKey === 'euphoria') phaseMult = 2.0;
+    else if (phaseKey === 'bear' || phaseKey === 'capitulation') phaseMult = 0.0;
+
+    const startChance = 0.05 * phaseMult;
+    if (startChance > 0 && Math.random() < startChance) {
+        // Losujemy kandydata z wagami
+        const weightedList = SECTOR_BUBBLE_CANDIDATES.map(c => ({
+            candidate: c,
+            weight: getSectorBubbleCandidateWeight(c)
+        }));
+        const totalWeight = weightedList.reduce((sum, item) => sum + item.weight, 0);
+        let roll = Math.random() * totalWeight;
+        let picked = weightedList[0].candidate;
+        for (const item of weightedList) {
+            roll -= item.weight;
+            if (roll <= 0) {
+                picked = item.candidate;
+                break;
+            }
+        }
+
+        // Losowanie typu bańki:
+        // 35% krótki rajd ('rally'), 25% rozwleczona potężna bańka ('extended'), 40% klasyczna ('classic')
+        const typeRoll = Math.random();
+        let bType = 'classic';
+        let startPrem = 0.08 + Math.random() * 0.04;
+        if (typeRoll < 0.35) {
+            bType = 'rally';
+            startPrem = 0.14 + Math.random() * 0.05; // szybki, ekscytujący start
+        } else if (typeRoll < 0.60) {
+            bType = 'extended';
+            startPrem = 0.08 + Math.random() * 0.04; // powolny, systematyczny start
+        }
+
+        activeSectorBubble = {
+            candidateId: picked.id,
+            name: picked.name,
+            sector: picked.sector,
+            subsector: picked.subsector,
+            type: bType, // 'rally' | 'extended' | 'classic'
+            phase: 'inflating', // 'inflating' | 'popping' | 'recovering'
+            premium: startPrem,
+            quarters: 1,
+            popDuration: 0,
+            popTarget: 0,
+            popStartPremium: 0,
+            recoveryQuarters: 0,
+            spilloverSector: null,
+            spilloverApplied: false
+        };
+        updateAllSectorPremiums();
+
+        if (typeof pushNews === 'function' && canPushMoodNews()) {
+            pushNews(`🫧 Nowa bańka spekulacyjna w branży ${picked.name}!`);
+        }
+        // Powiadomienia SMSR:
+        if (typeof isMarketStabilityProjectUnlocked === 'function') {
+            if (isMarketStabilityProjectUnlocked(2)) {
+                if (typeof logEvent === 'function') {
+                    logEvent(`🔥 [SMSR Poziom 2 - Radar Live]: Wykryto narodziny bańki spekulacyjnej w sektorze ${picked.name} (typ: ${getBubbleTypeName(bType)}, premia startowa: +${formatNumberPl((startPrem * 100), 0)}%).`, 'market');
+                }
+            } else if (isMarketStabilityProjectUnlocked(1)) {
+                const smsr = typeof getMarketStabilityProject === 'function' ? getMarketStabilityProject() : null;
+                if (smsr) {
+                    const curQ = typeof macro === 'object' && Number.isFinite(macro.quarter) ? macro.quarter : 0;
+                    smsr.delayedWarnings.push({
+                        targetQuarter: curQ + 1, // opóźnienie o 1 kwartał
+                        name: picked.name,
+                        sector: picked.sector
+                    });
+                }
+            }
+        }
+    }
+    return;
+}
+
+/** Faza narastania bańki: premia rośnie, możliwe pęknięcie i ostrzeżenia SMSR. */
+function advanceInflatingBubble(bubble) {
+    const prevPremium = bubble.premium;
+    const minBubbleLimit = 0.22; // Minimalny limit bańki: dopóki < 22%, nie pęka samoczynnie
+
+    let popChance = 0;
+    if (bubble.premium >= minBubbleLimit) {
+        if (bubble.type === 'rally') {
+            // Krótki rajd: rośnie szybko, wysoka szansa pęknięcia
+            popChance = 0.30 + 0.15 * Math.max(0, bubble.quarters - 2);
+        } else if (bubble.type === 'extended') {
+            // Rozwleczona bańka: trwa dłużej, ale po 4-5 kwartałach ryzyko gwałtownie wzrasta
+            popChance = 0.03 + 0.05 * bubble.premium + 0.025 * Math.max(0, bubble.quarters - 3);
+        } else {
+            // Klasyczna bańka:
+            popChance = 0.06 + 0.12 * bubble.premium + 0.04 * Math.max(0, bubble.quarters - 2);
+        }
+
+        // Czynniki makro podwajające szansę pęknięcia
+        let doubleTriggers = false;
+        if (typeof centralBank === 'object' && Number(centralBank?.lastRateChange) >= 0.005) {
+            doubleTriggers = true;
+        }
+        if (typeof isMarketCrashing === 'function' && isMarketCrashing()) {
+            doubleTriggers = true;
+        }
+        if (typeof stocks !== 'undefined' && Array.isArray(stocks)) {
+            const sectorSurprises = stocks
+                .filter(s => isCompanyInSectorBubble(s, bubble) && Number.isFinite(s.lastSurprise))
+                .map(s => s.lastSurprise);
+            if (sectorSurprises.length > 0) {
+                const sorted = [...sectorSurprises].sort((a, b) => a - b);
+                const medSurprise = sorted[Math.floor(sorted.length / 2)];
+                if (medSurprise < -0.05) {
+                    doubleTriggers = true;
+                }
+            }
+        }
+        if (doubleTriggers) popChance *= 2.0;
+    }
+
+    if (bubble.premium >= minBubbleLimit && Math.random() < popChance) {
+        // PĘKNIĘCIE!
+        bubble.phase = 'popping';
+        if (bubble.type === 'rally') {
+            // Rajd pęka gwałtownie w 1-2 kwartały
+            bubble.popDuration = Math.floor(1 + Math.random() * 2); // 1-2 kw.
+            bubble.popTarget = -(0.16 + Math.random() * 0.08); // spadek -16..-24%
+        } else if (bubble.type === 'extended') {
+            // Rozwleczona bańka pęka potężnie i głęboko
+            bubble.popDuration = Math.floor(2 + Math.random() * 3); // 2-4 kw.
+            const durationPanic = Math.min(0.20, bubble.quarters * 0.018);
+            bubble.popTarget = -(0.24 + Math.random() * 0.10 + durationPanic); // -25..-48%
+        } else {
+            // Klasyczna bańka
+            bubble.popDuration = Math.floor(2 + Math.random() * 2); // 2-3 kw.
+            const durationPanic = Math.min(0.12, bubble.quarters * 0.015);
+            bubble.popTarget = -(0.18 + Math.random() * 0.08 + durationPanic);
+        }
+
+        bubble.popStartPremium = bubble.premium;
+        bubble.quartersInPop = 0;
+
+        if (typeof logEvent === 'function') {
+            logEvent(`💥 PĘKNIĘCIE BAŃKI! Euforia w sektorze ${bubble.name} dobiegła końca. Inwestorzy w panice wyprzedają akcje!`, 'market');
+        }
+        if (typeof isMarketStabilityProjectUnlocked === 'function' && isMarketStabilityProjectUnlocked(2)) {
+            if (typeof logEvent === 'function') {
+                logEvent(`🚨 [SMSR Poziom 2 - Radar]: ALARM! Bańka w sektorze ${bubble.name} pękła! Fala wyprzedaży zmierza do dołka ${formatNumberPl((bubble.popTarget * 100), 0)}%.`, 'market');
+            }
+        }
+    } else {
+        // POMPOWANIE:
+        let growth = 0.05 + Math.random() * 0.05;
+        if (bubble.type === 'rally') {
+            growth = 0.10 + Math.random() * 0.08; // dynamiczny wystrzał
+        } else if (bubble.type === 'extended') {
+            growth = 0.05 + Math.random() * 0.06; // stabilny mocny wzrost
+            // Rozlewanie się na inne sektory (spillover) gdy premia > 45%
+            if (bubble.premium > 0.45 && !bubble.spilloverApplied) {
+                const extraSec = pickSpilloverSector(bubble.candidateId);
+                if (extraSec) {
+                    bubble.spilloverSector = extraSec;
+                    bubble.spilloverApplied = true;
+                    if (typeof logEvent === 'function') {
+                        logEvent(`🌐 Efekt rozlania! Gorączka z sektora ${bubble.name} przenosi się także na ${extraSec.name}!`, 'market');
+                    }
+                }
+            }
+        } else {
+            growth = 0.05 + Math.random() * 0.05; // klasyczna
+        }
+
+        bubble.premium = Math.min(1.50, bubble.premium + growth);
+
+        // Wiadomość w pasku newsów przy przekroczeniu +30% po raz pierwszy
+        if (prevPremium <= 0.30 && bubble.premium > 0.30) {
+            if (typeof logEvent === 'function') {
+                logEvent(`📢 Media: gorączka sektora ${bubble.name}! Inwestorzy płacą rekordowe premie za spółki z branży.`, 'market');
+            }
+        }
+
+        // Radar SMSR Poziom 2: ostrzeżenie o przekroczeniu progu krytycznego
+        if (typeof isMarketStabilityProjectUnlocked === 'function' && isMarketStabilityProjectUnlocked(2)) {
+            if (prevPremium < 0.22 && bubble.premium >= 0.22) {
+                if (typeof logEvent === 'function') {
+                    const rInfo = typeof getBubbleRiskInfo === 'function' ? getBubbleRiskInfo(bubble) : { label: 'Średnie' };
+                    logEvent(`🔥 [SMSR Poziom 2 - Radar]: Sektor ${bubble.name} przekroczył próg krytyczny (+${formatNumberPl((bubble.premium * 100), 0)}%). Ryzyko pęknięcia: ${rInfo.label}.`, 'market');
+                }
+            }
+        }
+    }
+}
+
+/** Faza pękania bańki. */
+function advancePoppingBubble(bubble) {
+    bubble.quartersInPop = (bubble.quartersInPop || 0) + 1;
+    const progress = Math.min(1.0, bubble.quartersInPop / Math.max(1, bubble.popDuration));
+    bubble.premium = bubble.popStartPremium + (bubble.popTarget - bubble.popStartPremium) * progress;
+
+    if (progress >= 1.0) {
+        bubble.phase = 'recovering';
+        bubble.recoveryQuarters = 0;
+        // Recovery: od 3 do 6 kwartałów w zależności od długości bańki i głębokości dołka
+        const depthFactor = Math.abs(bubble.popTarget); // np. 0.20 - 0.50
+        let recQuarters = 3;
+        if (depthFactor > 0.35 || bubble.quarters >= 8) recQuarters = 6;
+        else if (depthFactor > 0.25 || bubble.quarters >= 5) recQuarters = Math.random() < 0.5 ? 4 : 5;
+        else if (bubble.type === 'rally') recQuarters = 3;
+        else recQuarters = Math.floor(3 + Math.random() * 2); // 3-4
+
+        bubble.recoveryTotalQuarters = Math.max(3, Math.min(6, recQuarters));
+        bubble.recoveryStartPremium = bubble.premium;
+    }
+}
+
+/** Faza powrotu bańki do normy. */
+function advanceRecoveringBubble(bubble) {
+    bubble.recoveryQuarters = (bubble.recoveryQuarters || 0) + 1;
+    const totalRecovery = bubble.recoveryTotalQuarters || 4;
+    const progress = Math.min(1.0, bubble.recoveryQuarters / totalRecovery);
+    bubble.premium = bubble.recoveryStartPremium * (1.0 - progress);
+
+    if (progress >= 1.0) {
+        // Koniec cyklu bańki
+        activeSectorBubble = null;
+        sectorBubbleCooldown = 4; // przerwa 4 kwartały po pęknięciu
+        if (typeof logEvent === 'function') {
+            logEvent(`Uspokojenie nastrojów w sektorze ${bubble.name}: wyceny powróciły do normy fundamentalnej.`, 'market');
+        }
+    }
+}
+
+/** Co kwartał: postęp bańki sektorowej lub losowanie nowej. */
+function advanceSectorBubblesQuarterly() {
+    const regime = getMarketRegime('home');
+    const phaseKey = regime?.phase || 'bull';
+
+    // 0. Sprawdzenie Tarczy Antybańkowej (Megaprojekt SMSR Poziom 3)
+    if (applySectorBubbleShield()) return;
 
     // 1. Jeśli nie ma aktywnej bańki
     if (!activeSectorBubble) {
-        if (sectorBubbleCooldown > 0) {
-            sectorBubbleCooldown--;
-            return;
-        }
-
-        // Szansa 5%/kw., x2 w Hossie i Euforii, x0 w Bessie i Kapitulacji
-        let phaseMult = 1.0;
-        if (phaseKey === 'bull' || phaseKey === 'euphoria') phaseMult = 2.0;
-        else if (phaseKey === 'bear' || phaseKey === 'capitulation') phaseMult = 0.0;
-
-        const startChance = 0.05 * phaseMult;
-        if (startChance > 0 && Math.random() < startChance) {
-            // Losujemy kandydata z wagami
-            const weightedList = SECTOR_BUBBLE_CANDIDATES.map(c => ({
-                candidate: c,
-                weight: getSectorBubbleCandidateWeight(c)
-            }));
-            const totalWeight = weightedList.reduce((sum, item) => sum + item.weight, 0);
-            let roll = Math.random() * totalWeight;
-            let picked = weightedList[0].candidate;
-            for (const item of weightedList) {
-                roll -= item.weight;
-                if (roll <= 0) {
-                    picked = item.candidate;
-                    break;
-                }
-            }
-
-            // Losowanie typu bańki:
-            // 35% krótki rajd ('rally'), 25% rozwleczona potężna bańka ('extended'), 40% klasyczna ('classic')
-            const typeRoll = Math.random();
-            let bType = 'classic';
-            let startPrem = 0.08 + Math.random() * 0.04;
-            if (typeRoll < 0.35) {
-                bType = 'rally';
-                startPrem = 0.14 + Math.random() * 0.05; // szybki, ekscytujący start
-            } else if (typeRoll < 0.60) {
-                bType = 'extended';
-                startPrem = 0.08 + Math.random() * 0.04; // powolny, systematyczny start
-            }
-
-            activeSectorBubble = {
-                candidateId: picked.id,
-                name: picked.name,
-                sector: picked.sector,
-                subsector: picked.subsector,
-                type: bType, // 'rally' | 'extended' | 'classic'
-                phase: 'inflating', // 'inflating' | 'popping' | 'recovering'
-                premium: startPrem,
-                quarters: 1,
-                popDuration: 0,
-                popTarget: 0,
-                popStartPremium: 0,
-                recoveryQuarters: 0,
-                spilloverSector: null,
-                spilloverApplied: false
-            };
-            updateAllSectorPremiums();
-
-            if (typeof pushNews === 'function' && canPushMoodNews()) {
-                pushNews(`🫧 Nowa bańka spekulacyjna w branży ${picked.name}!`);
-            }
-            // Powiadomienia SMSR:
-            if (typeof isMarketStabilityProjectUnlocked === 'function') {
-                if (isMarketStabilityProjectUnlocked(2)) {
-                    if (typeof logEvent === 'function') {
-                        logEvent(`🔥 [SMSR Poziom 2 - Radar Live]: Wykryto narodziny bańki spekulacyjnej w sektorze ${picked.name} (typ: ${getBubbleTypeName(bType)}, premia startowa: +${(startPrem * 100).toFixed(0)}%).`, 'market');
-                    }
-                } else if (isMarketStabilityProjectUnlocked(1)) {
-                    const smsr = typeof getMarketStabilityProject === 'function' ? getMarketStabilityProject() : null;
-                    if (smsr) {
-                        const curQ = typeof macro === 'object' && Number.isFinite(macro.quarter) ? macro.quarter : 0;
-                        smsr.delayedWarnings.push({
-                            targetQuarter: curQ + 1, // opóźnienie o 1 kwartał
-                            name: picked.name,
-                            sector: picked.sector
-                        });
-                    }
-                }
-            }
-        }
+        tryStartSectorBubble(phaseKey);
         return;
     }
 
@@ -2903,151 +3142,13 @@ function advanceSectorBubblesQuarterly() {
     bubble.quarters++;
 
     if (bubble.phase === 'inflating') {
-        const prevPremium = bubble.premium;
-        const minBubbleLimit = 0.22; // Minimalny limit bańki: dopóki < 22%, nie pęka samoczynnie
-
-        let popChance = 0;
-        if (bubble.premium >= minBubbleLimit) {
-            if (bubble.type === 'rally') {
-                // Krótki rajd: rośnie szybko, wysoka szansa pęknięcia
-                popChance = 0.30 + 0.15 * Math.max(0, bubble.quarters - 2);
-            } else if (bubble.type === 'extended') {
-                // Rozwleczona bańka: trwa dłużej, ale po 4-5 kwartałach ryzyko gwałtownie wzrasta
-                popChance = 0.03 + 0.05 * bubble.premium + 0.025 * Math.max(0, bubble.quarters - 3);
-            } else {
-                // Klasyczna bańka:
-                popChance = 0.06 + 0.12 * bubble.premium + 0.04 * Math.max(0, bubble.quarters - 2);
-            }
-
-            // Czynniki makro podwajające szansę pęknięcia
-            let doubleTriggers = false;
-            if (typeof centralBank === 'object' && Number(centralBank?.lastRateChange) >= 0.005) {
-                doubleTriggers = true;
-            }
-            if (typeof isMarketCrashing === 'function' && isMarketCrashing()) {
-                doubleTriggers = true;
-            }
-            if (typeof stocks !== 'undefined' && Array.isArray(stocks)) {
-                const sectorSurprises = stocks
-                    .filter(s => isCompanyInSectorBubble(s, bubble) && Number.isFinite(s.lastSurprise))
-                    .map(s => s.lastSurprise);
-                if (sectorSurprises.length > 0) {
-                    const sorted = [...sectorSurprises].sort((a, b) => a - b);
-                    const medSurprise = sorted[Math.floor(sorted.length / 2)];
-                    if (medSurprise < -0.05) {
-                        doubleTriggers = true;
-                    }
-                }
-            }
-            if (doubleTriggers) popChance *= 2.0;
-        }
-
-        if (bubble.premium >= minBubbleLimit && Math.random() < popChance) {
-            // PĘKNIĘCIE!
-            bubble.phase = 'popping';
-            if (bubble.type === 'rally') {
-                // Rajd pęka gwałtownie w 1-2 kwartały
-                bubble.popDuration = Math.floor(1 + Math.random() * 2); // 1-2 kw.
-                bubble.popTarget = -(0.16 + Math.random() * 0.08); // spadek -16..-24%
-            } else if (bubble.type === 'extended') {
-                // Rozwleczona bańka pęka potężnie i głęboko
-                bubble.popDuration = Math.floor(2 + Math.random() * 3); // 2-4 kw.
-                const durationPanic = Math.min(0.20, bubble.quarters * 0.018);
-                bubble.popTarget = -(0.24 + Math.random() * 0.10 + durationPanic); // -25..-48%
-            } else {
-                // Klasyczna bańka
-                bubble.popDuration = Math.floor(2 + Math.random() * 2); // 2-3 kw.
-                const durationPanic = Math.min(0.12, bubble.quarters * 0.015);
-                bubble.popTarget = -(0.18 + Math.random() * 0.08 + durationPanic);
-            }
-
-            bubble.popStartPremium = bubble.premium;
-            bubble.quartersInPop = 0;
-
-            if (typeof logEvent === 'function') {
-                logEvent(`💥 PĘKNIĘCIE BAŃKI! Euforia w sektorze ${bubble.name} dobiegła końca. Inwestorzy w panice wyprzedają akcje!`, 'market');
-            }
-            if (typeof isMarketStabilityProjectUnlocked === 'function' && isMarketStabilityProjectUnlocked(2)) {
-                if (typeof logEvent === 'function') {
-                    logEvent(`🚨 [SMSR Poziom 2 - Radar]: ALARM! Bańka w sektorze ${bubble.name} pękła! Fala wyprzedaży zmierza do dołka ${(bubble.popTarget * 100).toFixed(0)}%.`, 'market');
-                }
-            }
-        } else {
-            // POMPOWANIE:
-            let growth = 0.05 + Math.random() * 0.05;
-            if (bubble.type === 'rally') {
-                growth = 0.10 + Math.random() * 0.08; // dynamiczny wystrzał
-            } else if (bubble.type === 'extended') {
-                growth = 0.05 + Math.random() * 0.06; // stabilny mocny wzrost
-                // Rozlewanie się na inne sektory (spillover) gdy premia > 45%
-                if (bubble.premium > 0.45 && !bubble.spilloverApplied) {
-                    const extraSec = pickSpilloverSector(bubble.candidateId);
-                    if (extraSec) {
-                        bubble.spilloverSector = extraSec;
-                        bubble.spilloverApplied = true;
-                        if (typeof logEvent === 'function') {
-                            logEvent(`🌐 Efekt rozlania! Gorączka z sektora ${bubble.name} przenosi się także na ${extraSec.name}!`, 'market');
-                        }
-                    }
-                }
-            } else {
-                growth = 0.05 + Math.random() * 0.05; // klasyczna
-            }
-
-            bubble.premium = Math.min(1.50, bubble.premium + growth);
-
-            // Wiadomość w pasku newsów przy przekroczeniu +30% po raz pierwszy
-            if (prevPremium <= 0.30 && bubble.premium > 0.30) {
-                if (typeof logEvent === 'function') {
-                    logEvent(`📢 Media: gorączka sektora ${bubble.name}! Inwestorzy płacą rekordowe premie za spółki z branży.`, 'market');
-                }
-            }
-
-            // Radar SMSR Poziom 2: ostrzeżenie o przekroczeniu progu krytycznego
-            if (typeof isMarketStabilityProjectUnlocked === 'function' && isMarketStabilityProjectUnlocked(2)) {
-                if (prevPremium < 0.22 && bubble.premium >= 0.22) {
-                    if (typeof logEvent === 'function') {
-                        const rInfo = typeof getBubbleRiskInfo === 'function' ? getBubbleRiskInfo(bubble) : { label: 'Średnie' };
-                        logEvent(`🔥 [SMSR Poziom 2 - Radar]: Sektor ${bubble.name} przekroczył próg krytyczny (+${(bubble.premium * 100).toFixed(0)}%). Ryzyko pęknięcia: ${rInfo.label}.`, 'market');
-                    }
-                }
-            }
-        }
+        advanceInflatingBubble(bubble);
     }
 
     if (bubble.phase === 'popping') {
-        bubble.quartersInPop = (bubble.quartersInPop || 0) + 1;
-        const progress = Math.min(1.0, bubble.quartersInPop / Math.max(1, bubble.popDuration));
-        bubble.premium = bubble.popStartPremium + (bubble.popTarget - bubble.popStartPremium) * progress;
-
-        if (progress >= 1.0) {
-            bubble.phase = 'recovering';
-            bubble.recoveryQuarters = 0;
-            // Recovery: od 3 do 6 kwartałów w zależności od długości bańki i głębokości dołka
-            const depthFactor = Math.abs(bubble.popTarget); // np. 0.20 - 0.50
-            let recQuarters = 3;
-            if (depthFactor > 0.35 || bubble.quarters >= 8) recQuarters = 6;
-            else if (depthFactor > 0.25 || bubble.quarters >= 5) recQuarters = Math.random() < 0.5 ? 4 : 5;
-            else if (bubble.type === 'rally') recQuarters = 3;
-            else recQuarters = Math.floor(3 + Math.random() * 2); // 3-4
-
-            bubble.recoveryTotalQuarters = Math.max(3, Math.min(6, recQuarters));
-            bubble.recoveryStartPremium = bubble.premium;
-        }
+        advancePoppingBubble(bubble);
     } else if (bubble.phase === 'recovering') {
-        bubble.recoveryQuarters = (bubble.recoveryQuarters || 0) + 1;
-        const totalRecovery = bubble.recoveryTotalQuarters || 4;
-        const progress = Math.min(1.0, bubble.recoveryQuarters / totalRecovery);
-        bubble.premium = bubble.recoveryStartPremium * (1.0 - progress);
-
-        if (progress >= 1.0) {
-            // Koniec cyklu bańki
-            activeSectorBubble = null;
-            sectorBubbleCooldown = 4; // przerwa 4 kwartały po pęknięciu
-            if (typeof logEvent === 'function') {
-                logEvent(`Uspokojenie nastrojów w sektorze ${bubble.name}: wyceny powróciły do normy fundamentalnej.`, 'market');
-            }
-        }
+        advanceRecoveringBubble(bubble);
     }
 
     updateAllSectorPremiums();
@@ -3072,42 +3173,7 @@ function formatSectorPremiumCell(premium, isBubble = false) {
     return `<span class="sector-premium ${cls}">${icon} ${sign}${pct}%</span>${badge}`;
 }
 
-/** Debug: ręczne wywołanie bańki sektorowej. */
-function debugTriggerSectorBubble(candId = 'ai', initialPremium = 0.35) {
-    const cand = SECTOR_BUBBLE_CANDIDATES.find(c => c.id === candId) || SECTOR_BUBBLE_CANDIDATES[0];
-    activeSectorBubble = {
-        candidateId: cand.id,
-        name: cand.name,
-        sector: cand.sector,
-        subsector: cand.subsector,
-        phase: 'inflating',
-        premium: initialPremium,
-        quarters: 1,
-        popDuration: 0,
-        popTarget: 0,
-        popStartPremium: 0,
-        recoveryQuarters: 0
-    };
-    sectorBubbleCooldown = 0;
-    updateAllSectorPremiums();
-    if (typeof logEvent === 'function') {
-        logEvent(`🛠️ [DEBUG] Wywołano bańkę sektorową: ${cand.name} (premia +${(initialPremium * 100).toFixed(0)}%).`, 'review');
-    }
-}
 
-/** Debug: natychmiastowe pęknięcie bańki sektorowej. */
-function debugPopSectorBubble() {
-    if (!activeSectorBubble) return;
-    activeSectorBubble.phase = 'popping';
-    activeSectorBubble.popDuration = 2;
-    activeSectorBubble.popTarget = -0.20;
-    activeSectorBubble.popStartPremium = activeSectorBubble.premium;
-    activeSectorBubble.quartersInPop = 0;
-    updateAllSectorPremiums();
-    if (typeof logEvent === 'function') {
-        logEvent(`🛠️ [DEBUG] Wymuszono pęknięcie bańki sektorowej: ${activeSectorBubble.name}.`, 'review');
-    }
-}
 
 // =================================================================================
 // 0.15 H4: KRACH, MARGIN CALL, BEZPIECZNIKI I REAKCJA INSTYTUCJI
@@ -3193,7 +3259,7 @@ function triggerMarketHalt(level, durationSec, currentDropPct = 0) {
     marketHalt.triggeredThisWeek[level] = true;
     marketHalt.lastDropPct = currentDropPct;
 
-    const pctStr = (Math.abs(currentDropPct) * 100).toFixed(1) + '%';
+    const pctStr = formatNumberPl(Math.abs(currentDropPct) * 100, 1) + '%';
     const haltMsg = level === 3 
         ? `🚨 BEZPIECZNIK GIEŁDOWY 3. STOPNIA! Spadek indeksu GIG o -${pctStr}! Handel na parkiecie ZAWIESZONY do końca tygodnia gry!`
         : `⚠️ BEZPIECZNIK GIEŁDOWY ${level}. STOPNIA! Spadek indeksu GIG o -${pctStr}! Handel na parkiecie wstrzymany na ${durationSec} s.`;
@@ -3386,7 +3452,7 @@ function reactCentralBankToCrash(forceCut = false) {
         centralBank.baseInterestRate = newRate;
         centralBank.lastRateChange = -0.005;
         if (typeof logEvent === 'function') {
-            logEvent(`🏛️ Bank Centralny zwołuje nadzwyczajne posiedzenie po krachu! Obniżka stopy bazowej o 50 pb do ${(newRate * 100).toFixed(1)}%!`, 'macro');
+            logEvent(`🏛️ Bank Centralny zwołuje nadzwyczajne posiedzenie po krachu! Obniżka stopy bazowej o 50 pb do ${formatNumberPl((newRate * 100), 1)}%!`, 'macro');
         }
         if (typeof pushNews === 'function') {
             pushNews('🏛️ Bank Centralny obniża stopy procentowe o 50 pb w odpowiedzi na krach!');
@@ -3395,7 +3461,7 @@ function reactCentralBankToCrash(forceCut = false) {
             addMail({
                 sender: 'NBP',
                 subject: 'Nadzwyczajna decyzja Rady Polityki Pieniężnej: cięcie stóp o 50 pb',
-                body: `W odpowiedzi na załamanie rynkowe i spadek płynności na giełdzie, Bank Centralny zdecydował o natychmiastowym obniżeniu stopy referencyjnej o 50 punktów bazowych do poziomu ${(newRate * 100).toFixed(1)}%.`,
+                body: `W odpowiedzi na załamanie rynkowe i spadek płynności na giełdzie, Bank Centralny zdecydował o natychmiastowym obniżeniu stopy referencyjnej o 50 punktów bazowych do poziomu ${formatNumberPl((newRate * 100), 1)}%.`,
                 importance: 2
             });
         }
@@ -3430,7 +3496,7 @@ function executeMarginCalls() {
                     if ((ai.portfolio[symbol]?.shares || 0) < before) soldAny = true;
                 }
                 if (soldAny && typeof logEvent === 'function') {
-                    logEvent(`⚠️ MARGIN CALL: ${ai.name} (dźwignia ${(leverage * 100).toFixed(0)}%) przymusowo wyprzedaje akcje pod wezwanie banku!`, 'market');
+                    logEvent(`⚠️ MARGIN CALL: ${ai.name} (dźwignia ${formatNumberPl((leverage * 100), 0)}%) przymusowo wyprzedaje akcje pod wezwanie banku!`, 'market');
                 }
             }
         }
@@ -3477,7 +3543,7 @@ function checkPlayerMarginCall() {
     const assetsAfter = getFundPortfolioValue() + Math.max(0, playerCash);
     const leverageAfter = debtAfter > 0 ? debtAfter / (assetsAfter + debtAfter) : 0;
     const soldText = sold.length ? ` Sprzedane pozycje: ${sold.map(s => `${s.symbol} ${s.quantity} szt.`).join(', ')}.` : '';
-    const text = `Margin call: fundusz spłacił ${formatZl(repaid, 0)} pożyczek lombardowych (dźwignia ${(leverage * 100).toFixed(0)}% → ${(leverageAfter * 100).toFixed(0)}%).${soldText}`;
+    const text = `Margin call: fundusz spłacił ${formatZl(repaid, 0)} pożyczek lombardowych (dźwignia ${formatNumberPl((leverage * 100), 0)}% → ${formatNumberPl((leverageAfter * 100), 0)}%).${soldText}`;
     if (typeof logEvent === 'function') logEvent(`🚨 ${text}`, 'market');
     if (typeof showToast === 'function') showToast(`🚨 ${text}`, 'error');
     if (typeof addMail === 'function') {
@@ -3493,15 +3559,7 @@ function checkPlayerMarginCall() {
 
 // 0.15.3 W0 (naprawa B5): szok sektorowy (applySectorShock) jest stanem z czasem trwania w crises.js i sumuje się z bańką w updateAllSectorPremiums.
 
-/** Debug: ręczne wywołanie krachu rynkowego. */
-function debugTriggerMarketCrash() {
-    triggerMarketCrash();
-}
 
-/** Debug: ręczne wywołanie bezpiecznika giełdowego. */
-function debugTriggerMarketHalt(level = 1, durationSec = 15) {
-    triggerMarketHalt(level, durationSec, level === 1 ? -0.075 : (level === 2 ? -0.135 : -0.21));
-}
 
 // 0.15.4 P6: limit dominacji. Jedna spółka (Orzeł Telekom, Cortex, Biurowce Obsługi Rachunkowej) potrafiła mieć 20–33% kapitalizacji
 // rynku i niemal stale zasiadała w górnej trójce. Udział w kapitalizacji ponad próg obniża mnożnik wyceny (nasycenie rynku, regulatorzy,
@@ -3547,11 +3605,11 @@ function getValuationMultiplier(stock) {
     const cycleMult = 1 + profile.beta * (phaseMult - 1);
     const baseRate = Number(centralBank?.baseInterestRate) || 0.05;
     const rateMult = 1 - profile.rateSens * (baseRate - 0.05) * 4;
-    const sectorMult = typeof getSectorValuationFactor === 'function' ? getSectorValuationFactor(stock) : 1; // cykl sektora (macro.js)
+    const sectorMult = typeof getSectorValuationFactor === 'function' ? getSectorValuationFactor(stock) * (1 + getPartySectorPremium(stock)) : 1; // cykl sektora (macro.js); 0.19.1a A1: program partii, średnia rynku zero
     const interest = typeof getAristocratValuationFactor === 'function' ? getAristocratValuationFactor(stock) : 1; // zainteresowanie arystokratą
     const projects = typeof getSpecialProjectValuation === 'function' ? getSpecialProjectValuation(stock) : 1; // projekty specjalne
     const starMult = stock.marketStar?.type === 'unicorn' ? 1.25 : (stock.marketStar?.type === 'fading_star' ? 0.80 : 1);
-    return Math.max(0.4, Math.min(2.0, cycleMult * rateMult * sectorMult * interest * projects * starMult * getDominanceFactor(stock)));
+    return Math.max(0.4, Math.min(2.0, cycleMult * rateMult * sectorMult * interest * projects * starMult * getDominanceFactor(stock) * (typeof getSecurityValuationFactor === 'function' ? getSecurityValuationFactor(stock) : 1))); // S6: premia za ryzyko kraju
 }
 
 /** Szansa na zdarzenie pozytywne zależnie od fazy (eventy rynkowe). */
@@ -3625,6 +3683,11 @@ let allBonds = []; // Lista posiadanych obligacji
 let activeBonds = []; // Oferty na rynku
 let allTBills = []; // Lista bonów skarbowych
 let currentTBillAuction = null;
+
+/** Zegar aukcji: czas gry (stoi na pauzie, biegnie z prędkością gry), a nie zegar ścienny. */
+function getAuctionNow() {
+    return typeof gameScheduler === 'object' && gameScheduler ? gameScheduler.clockMs : Date.now();
+}
 
 // --- Indeksy ---
 let marketIndexes = [
@@ -3737,7 +3800,118 @@ function updateInterestRates() {
     const centralTab = document.getElementById('bank-content-central');
     if (bankModal?.style.display === 'block' && centralTab?.style.display === 'block') {
          const baseRateEl = document.getElementById('bc-base-rate-display');
-         if(baseRateEl) baseRateEl.textContent = (centralBank.baseInterestRate * 100).toFixed(1); // Aktualizuj stopę bazową
+         if(baseRateEl) baseRateEl.textContent = formatNumberPl(centralBank.baseInterestRate * 100, 1); // Aktualizuj stopę bazową
+    }
+}
+
+/** Tik ceny: modyfikatory dryfu i zmienności (faza spółki, arystokrata, cechy CEO, efekt M&A). */
+function getStockTickModifiers(stock, regime, now) {
+    let priceGrowthModifier = 1.0;
+    let volatilityModifier = (regime?.volMult || 1.0);
+    let isVolatilityCapped = false; 
+
+    // Modyfikatory fazy korporacyjnej (bez zmian)
+    switch (stock.corporatePhase) {
+        case CORPORATE_PHASES.GROWTH: priceGrowthModifier += 0.015; volatilityModifier += 0.1; break;
+        case CORPORATE_PHASES.STABILITY: volatilityModifier -= 0.1; break;
+        case CORPORATE_PHASES.DECLINE: priceGrowthModifier -= 0.02; volatilityModifier += 0.15; break;
+        case CORPORATE_PHASES.REORGANIZATION: volatilityModifier += 0.2; break;
+        case CORPORATE_PHASES.GOLDEN_YEAR: priceGrowthModifier += 0.04; volatilityModifier -= 0.05; break;
+        case CORPORATE_PHASES.SHADOW_DESCENT: priceGrowthModifier -= 0.05; volatilityModifier += 0.25; break;
+        case CORPORATE_PHASES.INNOVATION_PUSH: priceGrowthModifier += 0.01; volatilityModifier += 0.1; break;
+    }
+
+    // Dywidendowy arystokrata: stabilność i przyrost (dividends.js)
+    if (stock.isDividendAristocrat) {
+        volatilityModifier -= ARISTOCRAT_BONUS.stability;
+        priceGrowthModifier += ARISTOCRAT_BONUS.growth;
+    }
+
+    // Modyfikatory cech CEO (bez zmian)
+    if (stock.ceo && stock.ceo.traits) {
+        stock.ceo.traits.forEach(trait => {
+            switch (trait.id) {
+                case 'wyjadacz': priceGrowthModifier += 0.01; break;
+                case 'rekin': priceGrowthModifier += 0.05; break;
+                case 'filar_w_branzy': priceGrowthModifier += 0.01; break;
+                case 'tyran': priceGrowthModifier -= 0.02; break;
+                case 'rozrzutny': priceGrowthModifier -= 0.02; break;
+                case 'nieudacznik': priceGrowthModifier -= 0.05; volatilityModifier += 0.05; break;
+                case 'biurowy_dron': priceGrowthModifier -= 0.01; break;
+                case 'hobbista': volatilityModifier += 0.02; break;
+                case 'konserwatysta': volatilityModifier *= 0.97; break; // 0.18.9 G3
+                case 'wizjoner': volatilityModifier += 0.05; break;
+                case 'stoik': volatilityModifier *= 0.60; break;
+                case 'pewniak': isVolatilityCapped = true; break;
+                case 'ryzykant': volatilityModifier += 0.10; break;
+                case 'ksiegowy': volatilityModifier *= 0.95; break;
+                case 'lowca_glow': volatilityModifier += 0.15; break;
+            }
+            const fx = typeof ceoTraits === 'object' ? ceoTraits[trait.id]?.fx : null; // 0.16.3 G13b: cechy krajowe opisane danymi
+            if (fx) { priceGrowthModifier += fx.growth || 0; volatilityModifier *= fx.vol || 1; }
+        });
+    }
+    
+    // ===>>> NOWY BLOK: ZASTOSOWANIE EFEKTÓW M&A (SYNERGIA/DYSSYNERGIA) <<<===
+    if (stock.mergerEffect) {
+        if (now < stock.mergerEffect.expiryTime) {
+            // Jeśli modyfikator jest aktywny, dodaj jego wartość (dodatnią lub ujemną)
+            priceGrowthModifier += stock.mergerEffect.effectValue;
+        } else {
+            // Czas modyfikatora minął, usuń go
+            logEvent(`[M&A Efekt] Efekt ${stock.mergerEffect.type} dla ${stock.name} wygasł.`);
+            stock.mergerEffect = null;
+        }
+    }
+    // ===>>> KONIEC NOWEGO BLOKU <<<===
+    return { priceGrowthModifier, volatilityModifier, isVolatilityCapped };
+}
+
+/** Tik ceny: blokada handlu po dwóch tygodniach poniżej 1 zł i jej zdjęcie. */
+function updateTradeLockAfterTick(stock) {
+    stock.belowOneTicks = stock.price < 1.00 ? (stock.belowOneTicks || 0) + 1 : 0;
+    if (stock.price < 1.00 && !stock.isTradeLocked && !stock.tradeHalted && stock.belowOneTicks >= 120) {
+        stock.isTradeLocked = true;
+        logEvent(`⛔ Handel akcjami ${stock.name} (${stock.symbol}) wstrzymany — kurs od dwóch tygodni poniżej ${formatZl(1, 0)}.`, 'review');
+    } else if (stock.price > 1.50 && stock.isTradeLocked && !stock.tradeHalted) {
+        stock.isTradeLocked = false;
+        logEvent(`✅ Wznowiono handel akcjami ${stock.name} (${stock.symbol}).`, 'review');
+    }
+}
+
+/** Tik ceny: historia liniowa i świece (limit zależny od Analitycznego Umysłu). */
+function recordStockPriceHistory(stock, chartNow) {
+    let historyLimitCandles = 15 * 4;
+    let historyLimitLine = 15 * 60;
+    const mindLevel = getSkillLevel('analyticalMind');
+    if (mindLevel === 1) {
+        historyLimitCandles = 20 * 4;
+        historyLimitLine = 20 * 60;
+    } else if (mindLevel >= 2) {
+        historyLimitCandles = 25 * 4;
+        historyLimitLine = 25 * 60;
+    }
+
+    stock.lineHistory.push({ time: chartNow, price: stock.price });
+    if (stock.lineHistory.length > historyLimitLine) {
+        stock.lineHistory.shift(); 
+    }
+
+    const candle = stock.currentCandle;
+    if (candle) {
+        candle.close = stock.price;
+        if (stock.price > candle.high) candle.high = stock.price;
+        if (stock.price < candle.low) candle.low = stock.price;
+
+        if (chartNow - candle.time >= CANDLE_INTERVAL) {
+            stock.candlestickHistory.push(candle);
+            if (stock.candlestickHistory.length > historyLimitCandles) {
+                stock.candlestickHistory.shift(); 
+            }
+            stock.currentCandle = { time: chartNow, open: stock.price, high: stock.price, low: stock.price, close: stock.price };
+        }
+    } else {
+         stock.currentCandle = { time: chartNow, open: stock.price, high: stock.price, low: stock.price, close: stock.price };
     }
 }
 
@@ -3768,61 +3942,7 @@ function updateStockPrices() {
         }
         if (stock.tradeHalted) return; // notowania zawieszone (afera, scandals.js)
 
-        let priceGrowthModifier = 1.0;
-        let volatilityModifier = (regime?.volMult || 1.0);
-        let isVolatilityCapped = false; 
-
-        // Modyfikatory fazy korporacyjnej (bez zmian)
-        switch (stock.corporatePhase) {
-            case CORPORATE_PHASES.GROWTH: priceGrowthModifier += 0.015; volatilityModifier += 0.1; break;
-            case CORPORATE_PHASES.STABILITY: volatilityModifier -= 0.1; break;
-            case CORPORATE_PHASES.DECLINE: priceGrowthModifier -= 0.02; volatilityModifier += 0.15; break;
-            case CORPORATE_PHASES.REORGANIZATION: volatilityModifier += 0.2; break;
-            case CORPORATE_PHASES.GOLDEN_YEAR: priceGrowthModifier += 0.04; volatilityModifier -= 0.05; break;
-            case CORPORATE_PHASES.SHADOW_DESCENT: priceGrowthModifier -= 0.05; volatilityModifier += 0.25; break;
-            case CORPORATE_PHASES.INNOVATION_PUSH: priceGrowthModifier += 0.01; volatilityModifier += 0.1; break;
-        }
-
-        // Dywidendowy arystokrata: stabilność i przyrost (dividends.js)
-        if (stock.isDividendAristocrat) {
-            volatilityModifier -= ARISTOCRAT_BONUS.stability;
-            priceGrowthModifier += ARISTOCRAT_BONUS.growth;
-        }
-
-        // Modyfikatory cech CEO (bez zmian)
-        if (stock.ceo && stock.ceo.traits) {
-            stock.ceo.traits.forEach(trait => {
-                switch (trait.id) {
-                    case 'wyjadacz': priceGrowthModifier += 0.01; break;
-                    case 'rekin': priceGrowthModifier += 0.05; break;
-                    case 'filar_w_branzy': priceGrowthModifier += 0.01; break;
-                    case 'tyran': priceGrowthModifier -= 0.02; break;
-                    case 'rozrzutny': priceGrowthModifier -= 0.02; break;
-                    case 'nieudacznik': priceGrowthModifier -= 0.05; volatilityModifier += 0.05; break;
-                    case 'biurowy_dron': priceGrowthModifier -= 0.01; break;
-                    case 'hobbista': volatilityModifier += 0.02; break;
-                    case 'wizjoner': volatilityModifier += 0.05; break;
-                    case 'stoik': volatilityModifier *= 0.60; break;
-                    case 'pewniak': isVolatilityCapped = true; break;
-                    case 'ryzykant': volatilityModifier += 0.10; break;
-                    case 'ksiegowy': volatilityModifier *= 0.95; break;
-                    case 'lowca_glow': volatilityModifier += 0.15; break;
-                }
-            });
-        }
-        
-        // ===>>> NOWY BLOK: ZASTOSOWANIE EFEKTÓW M&A (SYNERGIA/DYSSYNERGIA) <<<===
-        if (stock.mergerEffect) {
-            if (now < stock.mergerEffect.expiryTime) {
-                // Jeśli modyfikator jest aktywny, dodaj jego wartość (dodatnią lub ujemną)
-                priceGrowthModifier += stock.mergerEffect.effectValue;
-            } else {
-                // Czas modyfikatora minął, usuń go
-                logEvent(`[M&A Efekt] Efekt ${stock.mergerEffect.type} dla ${stock.name} wygasł.`);
-                stock.mergerEffect = null;
-            }
-        }
-        // ===>>> KONIEC NOWEGO BLOKU <<<===
+        const { priceGrowthModifier, volatilityModifier, isVolatilityCapped } = getStockTickModifiers(stock, regime, now);
 
 
         // Inicjalizacja świec
@@ -3835,7 +3955,7 @@ function updateStockPrices() {
 
         // --- Ruch ceny jako zmiana PROCENTOWA ---
         // Δ% = szum + powrót do wartości godziwej + nastrój rynku + dryf (fazy, CEO, M&A) + boosty
-        let effectiveVolatility = stock.volatilityFactor * volatilityModifier * (typeof getCorruptionVolatilityFactor === 'function' ? getCorruptionVolatilityFactor() : 1) * getSubsectorModifier(stock, 'vol') * (typeof getStrategyVolatilityFactor === 'function' ? getStrategyVolatilityFactor(stock) : 1) * (typeof getMarketVolatilityFactor === 'function' ? getMarketVolatilityFactor(stock) : 1); // korupcja (0.11); T2: podsektor (SI ×1,3); T3: pivot ×1,3
+        let effectiveVolatility = stock.volatilityFactor * volatilityModifier * (stock.deputies ? getDeputyFactor(stock, 'volatility') : 1) * (typeof getCorruptionVolatilityFactor === 'function' ? getCorruptionVolatilityFactor() : 1) * getSubsectorModifier(stock, 'vol') * (typeof getStrategyVolatilityFactor === 'function' ? getStrategyVolatilityFactor(stock) : 1) * (typeof getMarketVolatilityFactor === 'function' ? getMarketVolatilityFactor(stock) : 1); // korupcja (0.11); T2: podsektor (SI ×1,3); T3: pivot ×1,3
         if (isVolatilityCapped) {
             effectiveVolatility = Math.max(0.5, Math.min(effectiveVolatility, 3.0));
         }
@@ -3959,14 +4079,7 @@ function updateStockPrices() {
 
         // Reszta funkcji (blokada handlu, bankructwo, historia cen, świece, ETFy) bez zmian...
         // B2: blokada dopiero po ~2 tygodniach gry poniżej 1 zł (wcześniej 80% szans co tick).
-        stock.belowOneTicks = stock.price < 1.00 ? (stock.belowOneTicks || 0) + 1 : 0;
-        if (stock.price < 1.00 && !stock.isTradeLocked && !stock.tradeHalted && stock.belowOneTicks >= 120) {
-            stock.isTradeLocked = true;
-            logEvent(`⛔ Handel akcjami ${stock.name} (${stock.symbol}) wstrzymany — kurs od dwóch tygodni poniżej 1 PLN.`, 'review');
-        } else if (stock.price > 1.50 && stock.isTradeLocked && !stock.tradeHalted) {
-            stock.isTradeLocked = false;
-            logEvent(`✅ Wznowiono handel akcjami ${stock.name} (${stock.symbol}).`, 'review');
-        }
+        updateTradeLockAfterTick(stock);
 
         if (stock.financialHealth <= -5 && !stock.isBankrupt) {
             let canGoBankrupt = true;
@@ -3976,38 +4089,7 @@ function updateStockPrices() {
             }
         }
 
-        let historyLimitCandles = 15 * 4;
-        let historyLimitLine = 15 * 60;
-        const mindLevel = getSkillLevel('analyticalMind');
-        if (mindLevel === 1) {
-            historyLimitCandles = 20 * 4;
-            historyLimitLine = 20 * 60;
-        } else if (mindLevel >= 2) {
-            historyLimitCandles = 25 * 4;
-            historyLimitLine = 25 * 60;
-        }
-
-        stock.lineHistory.push({ time: chartNow, price: stock.price });
-        if (stock.lineHistory.length > historyLimitLine) {
-            stock.lineHistory.shift(); 
-        }
-
-        const candle = stock.currentCandle;
-        if (candle) {
-            candle.close = stock.price;
-            if (stock.price > candle.high) candle.high = stock.price;
-            if (stock.price < candle.low) candle.low = stock.price;
-
-            if (chartNow - candle.time >= CANDLE_INTERVAL) {
-                stock.candlestickHistory.push(candle);
-                if (stock.candlestickHistory.length > historyLimitCandles) {
-                    stock.candlestickHistory.shift(); 
-                }
-                stock.currentCandle = { time: chartNow, open: stock.price, high: stock.price, low: stock.price, close: stock.price };
-            }
-        } else {
-             stock.currentCandle = { time: chartNow, open: stock.price, high: stock.price, low: stock.price, close: stock.price };
-        }
+        recordStockPriceHistory(stock, chartNow);
     }); // Koniec stocks.forEach
 
     // ETF-y: cena = wartość portfela / jednostki (etf.js)
@@ -4162,13 +4244,10 @@ function updateMarketIndexes() {
 
     // 1. Spółki giełdowe aktywne
     const activeStocks = stocks.filter(stock => !stock.assetType && !stock.isBankrupt && !stock.tradeHalted && stock.price > 0);
-    const stocksWithMarketCap = activeStocks.map(stock => ({
-        ...stock,
-        marketCap: stock.price * (stock.totalShares || 1)
-    }));
-
-    // 2. Posortuj spółki od największej do najmniejszej pod względem kapitalizacji
-    stocksWithMarketCap.sort((a, b) => b.marketCap - a.marketCap);
+    // 2. Posortuj spółki od największej do najmniejszej pod względem kapitalizacji.
+    // 0.18.5 W2: bez kopii spółek ({...stock} co tick kopiowało całe historie; 19% czasu kroku w profilu W0) — wagi czytają tylko symbol, kurs i liczbę akcji.
+    const capOf = stock => stock.price * (stock.totalShares || 1);
+    const stocksWithMarketCap = activeStocks.sort((a, b) => capOf(b) - capOf(a));
 
     // 3–4. SIG20 (20 największych), SIG40 i BSIG80 (jeśli uruchomione), ważone kapitalizacją. 0.15.4 P4: indeksy łańcuchowe jak GIG — zmiana liczby
     // akcji (split, konsolidacja) ani zmiana składu czołówki nie robi skoku; start jak dawniej: średnia cen ważona kapitalizacją.
@@ -4215,6 +4294,7 @@ function calculateNetWorth(entity) {
     value += allBonds.filter(bond => bond.ownerId === entity.id).reduce((sum, bond) => sum + (typeof getBondValue === 'function' ? getBondValue(bond) : (bond.faceValue || 1000)), 0);
     value += (entity.tBills || []).length * 1000;
     if (typeof getForeignCashPln === 'function') value += getForeignCashPln(entity); // 0.16.1 G2b
+    if (typeof getForeignSharesValue === 'function') value += getForeignSharesValue(entity.id); // 0.16.2 G8: akcje zagraniczne
     return value;
 }
 
@@ -4275,16 +4355,16 @@ function processWealthTax() {
 
             // --- Finalizacja płatności ---
             if (taxRate > 0) {
-                const taxToPay = netWorth * taxRate;
+                const taxToPay = Math.min(netWorth * taxRate, Math.max(0, entity.id === 'player' ? playerCash : Number(entity.cash) || 0)); // 0.19.1c S3: najwyżej z dostępnej gotówki
                 governmentTreasury += taxToPay; // Środki trafiają do budżetu państwa
 
                 if (entity.id === 'player') {
                     playerCash -= taxToPay;
-                    logEvent(`💸 Zapłacono roczny podatek od bogactwa: ${taxToPay.toFixed(2)} PLN (${(taxRate * 100).toFixed(0)}% od ${netWorth.toFixed(2)} PLN).`, 'review');
+                    logEvent(`💸 Zapłacono roczny podatek od bogactwa: ${formatZl(taxToPay, 2)} (${formatNumberPl((taxRate * 100), 0)}% od ${formatZl(netWorth, 2)}).`, 'review');
                     displayCash();
                 } else {
                     entity.cash -= taxToPay;
-                    console.log(`[AI Podatki] ${entity.name} zapłacił ${taxToPay.toFixed(2)} PLN podatku od bogactwa.`);
+                    console.log(`[AI Podatki] ${entity.name} zapłacił ${formatZl(taxToPay, 2)} podatku od bogactwa.`);
                 }
             } else if (entity.id === 'player' && sanEscobarLvl >= 3) {
                  // Informacja dla gracza, że uniknął podatku dzięki umiejętności
@@ -4345,7 +4425,7 @@ function processCityAndCitizenTaxes() {
 
     // Loguj tylko dla gracza
     if (playerCityTax > 0 && playerSanEscobarLvl < 4) { // Nie loguj, jeśli gracz nie płaci
-        logEvent(`🏛️ Zapłacono tygodniowy podatek miejski: ${playerCityTax.toFixed(2)} PLN.`);
+        logEvent(`🏛️ Zapłacono tygodniowy podatek miejski: ${formatZl(playerCityTax, 2)}.`);
     }
 }
 
@@ -4360,7 +4440,7 @@ function issueStateBonds() {
         const change = Math.random() < 0.5 ? 0.005 : -0.005;
         stateBondOffer.mediumTerm.interestBase += change;
         stateBondOffer.longTerm.interestBase += change;
-        logEvent(`🏛️ Bank Centralny koryguje oprocentowanie obligacji o ${change > 0 ? '+' : ''}${(change * 100).toFixed(1)}%!`, 'market');
+        logEvent(`🏛️ Bank Centralny koryguje oprocentowanie obligacji o ${change > 0 ? '+' : ''}${formatNumberPl((change * 100), 1)}%!`, 'market');
     }
 
     logEvent("🏛️ Bank Centralny wyemitował nową serię obligacji skarbowych.", 'market');
@@ -4373,7 +4453,7 @@ function issueStateBonds() {
 function checkTBillAccess() {
     if (!playerHasTBillAccess && calculateNetWorth('player') >= 100000) {
         playerHasTBillAccess = true;
-        logEvent("💰 Osiągnięto próg 100,000 PLN wartości netto! Odblokowano dostęp do aukcji bonów skarbowych w Banku Centralnym.", 'success');
+        logEvent(`💰 Osiągnięto próg ${formatZl(100000, 0)} wartości netto! Odblokowano dostęp do aukcji bonów skarbowych w Banku Centralnym.`, 'success');
         showToast("Odblokowano aukcje bonów skarbowych!", 'success');
         // Odśwież widok banku, jeśli jest otwarty
         if (document.getElementById('bank-modal').style.display === 'block') {
@@ -4390,12 +4470,12 @@ function checkTBillAccess() {
 }
 
 function placeTBillBid(bidder, quantity, price) {
-    if (!currentTBillAuction || Date.now() > currentTBillAuction.endTime) {
+    if (!currentTBillAuction || getAuctionNow() > currentTBillAuction.endTime) {
         if (bidder === 'player') alert("Aukcja nie jest aktywna.");
         return false;
     }
     if (isNaN(quantity) || quantity <= 0 || isNaN(price) || price <= 0 || price >= 1000) {
-        if (bidder === 'player') alert("Wprowadź poprawną ilość i cenę (poniżej 1000 PLN).");
+        if (bidder === 'player') alert(`Wprowadź poprawną ilość i cenę (poniżej ${formatZl(1000, 0)}).`);
         return false;
     }
 
@@ -4412,11 +4492,11 @@ function placeTBillBid(bidder, quantity, price) {
     currentTBillAuction.bids.push({ bidderId, quantity, price });
 
     if (bidder === 'player') {
-        logEvent(`Złożono ofertę zakupu ${quantity} bonów skarbowych po ${price.toFixed(2)} PLN.`, 'review');
+        logEvent(`Złożono ofertę zakupu ${quantity} bonów skarbowych po ${formatZl(price, 2)}.`, 'review');
         showToast("Oferta złożona!", 'success');
         openBankModal(); // Odśwież widok banku
     } else {
-        console.log(`[AI] ${bidder.name} złożył ofertę na ${quantity} bonów po ${price.toFixed(2)} PLN.`);
+        console.log(`[AI] ${bidder.name} złożył ofertę na ${quantity} bonów po ${formatZl(price, 2)}.`);
     }
     return true;
 }
@@ -4480,15 +4560,15 @@ function resolveTBillAuction() {
 
             // Poinformuj gracza o wyniku
             if (bid.bidderId === 'player') {
-                logEvent(`✅ Przydzielono Ci ${quantityToAllocate} bonów skarbowych po cenie ${bid.price.toFixed(2)} PLN.`, 'success');
+                logEvent(`✅ Przydzielono Ci ${quantityToAllocate} bonów skarbowych po cenie ${formatZl(bid.price, 2)}.`, 'success');
                 displayCash();
                 displayPortfolio();
             } else {
-                console.log(`[AI] ${bidderObject.name} wygrał ${quantityToAllocate} bonów po ${bid.price.toFixed(2)} PLN.`);
+                console.log(`[AI] ${bidderObject.name} wygrał ${quantityToAllocate} bonów po ${formatZl(bid.price, 2)}.`);
             }
 
         } else if (bid.bidderId === 'player') {
-            logEvent(`⚠️ Twoja oferta na ${bid.quantity} bonów po ${bid.price.toFixed(2)} PLN została odrzucona z powodu braku środków!`, 'error');
+            logEvent(`⚠️ Twoja oferta na ${bid.quantity} bonów po ${formatZl(bid.price, 2)} została odrzucona z powodu braku środków!`, 'error');
         }
     }
 
@@ -4511,7 +4591,7 @@ function checkTBillMaturities() {
         // SCALONO: Sprawdzamy `isTBill` (z Twojej wersji) ORAZ `ownerId` (z obu wersji)
         if (tBill.isTBill && tBill.ownerId === 'player' && now >= tBill.maturityDate) {
             playerCash += faceValue;
-            logEvent(`🪙 Bon skarbowy (zakup: ${tBill.purchasePrice.toFixed(2)} PLN) dojrzał. Otrzymujesz ${faceValue} PLN.`, 'review');
+            logEvent(`🪙 Bon skarbowy (zakup: ${formatZl(tBill.purchasePrice, 2)}) dojrzał. Otrzymujesz ${formatZl(faceValue, 0)}.`, 'review');
             allBonds.splice(i, 1); // Usuwamy z globalnej listy
             displayCash();
             displayPortfolio();
@@ -4526,7 +4606,7 @@ function checkTBillMaturities() {
              // SCALONO: Sprawdzamy `isTBill` (z Twojej wersji)
             if (tBill.isTBill && now >= tBill.maturityDate) {
                 ai.cash += faceValue;
-                console.log(`[AI] Bon skarbowy ${ai.name} (zakup: ${tBill.purchasePrice.toFixed(2)}) dojrzał. Otrzymuje ${faceValue} PLN.`);
+                console.log(`[AI] Bon skarbowy ${ai.name} (zakup: ${tBill.purchasePrice.toFixed(2)}) dojrzał. Otrzymuje ${formatZl(faceValue, 0)}.`);
                 ai.tBills.splice(i, 1);
             }
         }
@@ -4534,11 +4614,7 @@ function checkTBillMaturities() {
 }
 
 function generateCentralBankGovernor() {
-    const isFemale = Math.random() < 0.3;
-    const firstName = isFemale ? getRandomElement(femaleFirstNames) : getRandomElement(maleFirstNames);
-    let lastName = getRandomElement(ceoLastNames);
-    if (isFemale && lastName.endsWith('ski')) lastName = lastName.slice(0, -1) + 'a';
-    else if (isFemale && lastName.endsWith('cki')) lastName = lastName.slice(0, -1) + 'a';
+    const { firstName, lastName } = drawPersonName();
 
     const age = getRandomIntInRange(50, 70); // Prezesi BC są zwykle starsi
     const tenureQuarters = 0; // Kadencja liczona od teraz
@@ -4591,7 +4667,7 @@ function fundStateOwnedCompanies() {
             targetCompany.financialHealth += 0.5; // Lekka poprawa kondycji
             if(targetCompany.financialHealth > 5) targetCompany.financialHealth = 5;
 
-            logEvent(`🏛️ Bank Centralny zasila ${targetCompany.name} kwotą ${fundingAmount.toFixed(0)} PLN na rozwój!`, 'state');
+            logEvent(`🏛️ Bank Centralny zasila ${targetCompany.name} kwotą ${formatZl(fundingAmount, 0)} na rozwój!`, 'state');
         } else {
             console.log(`[BC Finansowanie] BC chciał wesprzeć ${targetCompany.name}, ale zabrakło środków.`);
         }
@@ -4662,13 +4738,13 @@ function checkPriceAlerts() {
 
         // Sprawdź alert kupna (cena spada poniżej progu)
         if (stock.priceAlerts.buy !== null && stock.price <= stock.priceAlerts.buy) {
-            showToast(`🔔 ALERT CENOWY: ${stock.name} osiągnął cenę zakupu ${stock.priceAlerts.buy.toFixed(2)} PLN!`, 'success', 7000);
+            showToast(`🔔 ALERT CENOWY: ${stock.name} osiągnął cenę zakupu ${formatZl(stock.priceAlerts.buy, 2)}!`, 'success', 7000);
             stock.priceAlerts.buy = null; // Wyłącz alert po aktywacji
         }
 
         // Sprawdź alert sprzedaży (cena rośnie powyżej progu)
         if (stock.priceAlerts.sell !== null && stock.price >= stock.priceAlerts.sell) {
-            showToast(`🔔 ALERT CENOWY: ${stock.name} osiągnął cenę sprzedaży ${stock.priceAlerts.sell.toFixed(2)} PLN!`, 'error', 7000);
+            showToast(`🔔 ALERT CENOWY: ${stock.name} osiągnął cenę sprzedaży ${formatZl(stock.priceAlerts.sell, 2)}!`, 'error', 7000);
             stock.priceAlerts.sell = null; // Wyłącz alert po aktywacji
         }
     });
@@ -4748,12 +4824,41 @@ const SECTOR_CYCLE_PHASES = {
     trough:  { name: 'Dołek',  icon: '🕳️', adj: -0.001, val: 0.97, next: 'boom',    length: [1, 3] }
 };
 
+// 0.19.1a A1: pula 9 typów, 6 miejsc na scenie (macro.election.parties). `econ` — program ekonomiczny: like/dislike (sektor albo podsektor,
+// premia wyceny ±PARTY_SECTOR_PREMIUM, średnia rynku zero), bank (−1 gołębi, +1 jastrzębi: cel stopy ±0,25 pp), trade (tylko zapis i opis; doktryny czyta 0.19.4).
 const RULING_PARTIES = {
-    market: { name: 'Koalicja Rynkowa', privatization: 1.6, nationalization: 0.5, subsidies: 0.7, stateMood: -0.02 },
-    state:  { name: 'Blok Państwowy',   privatization: 0.4, nationalization: 1.6, subsidies: 1.5, stateMood: 0.03 },
-    people: { name: 'Ludowcy',          privatization: 0.8, nationalization: 1.0, subsidies: 1.3, stateMood: 0.01 }, // 0.13: płaca minimalna, zasiłki, mieszkania
+    market: { name: 'Koalicja Rynkowa', type: 'liberalna', icon: 'rynek', privatization: 1.6, nationalization: 0.5, subsidies: 0.7, stateMood: -0.02, defenseShare: 0.02,
+        econ: { like: ['Finanse', 'Technologia'], dislike: [], bank: 0, trade: 'free' } },
+    state:  { name: 'Blok Państwowy', type: 'centrum', icon: 'panstwo', privatization: 0.4, nationalization: 1.6, subsidies: 1.5, stateMood: 0.03, defenseShare: 0.035,
+        econ: { like: ['Energia', 'Budowlany'], dislike: [], bank: -1, trade: 'mixed' } },
+    people: { name: 'Ludowcy', type: 'populistyczna', icon: 'klienci', privatization: 0.8, nationalization: 1.0, subsidies: 1.3, stateMood: 0.01, defenseShare: 0.02, // 0.13: płaca minimalna, zasiłki, mieszkania
+        econ: { like: ['Żywność', 'Usługi'], dislike: [], bank: -1, trade: 'protect' } },
     // 0.15.1: lubią nacjonalizacje, nie lubią koncernów (ustawa antymonopolowa), wspierają małe firmy (progi CIT)
-    social: { name: 'Socjaldemokraci',  privatization: 0.5, nationalization: 1.4, subsidies: 1.2, stateMood: 0.015 }
+    social: { name: 'Socjaldemokraci', type: 'socjaldemokracja', icon: 'serce', privatization: 0.5, nationalization: 1.4, subsidies: 1.2, stateMood: 0.015, defenseShare: 0.015,
+        econ: { like: ['Medycyna'], dislike: [], bank: 0, trade: 'mixed' } },
+    tech:   { name: 'Partia Ekspertów', type: 'technokraci', icon: 'badania', privatization: 1.1, nationalization: 0.8, subsidies: 1.0, stateMood: 0.005, defenseShare: 0.025,
+        econ: { like: ['Badania', 'Technologia'], dislike: [], bank: 1, trade: 'free' } },
+    green:  { name: 'Zieloni', type: 'ekologiczna', icon: 'lisc', privatization: 0.7, nationalization: 1.1, subsidies: 1.4, stateMood: 0.01, defenseShare: 0.015,
+        econ: { like: ['OZE'], dislike: ['Energetyka węglowa'], bank: 0, trade: 'mixed' } },
+    libert: { name: 'Liga Wolnej Gospodarki', type: 'libertariańska', icon: 'lombard', privatization: 1.8, nationalization: 0.3, subsidies: 0.5, stateMood: -0.025, defenseShare: 0.02,
+        econ: { like: ['Finanse'], dislike: [], bank: 1, trade: 'free' } },
+    commie: { name: 'Front Robotniczy', type: 'komunistyczna', icon: 'piesc', privatization: 0.2, nationalization: 2.0, subsidies: 1.6, stateMood: 0.03, defenseShare: 0.03,
+        econ: { like: [], dislike: ['Finanse', 'Nieruchomości'], bank: -1, trade: 'autarky' } },
+    anarch: { name: 'Ruch Bez Władzy', type: 'anarchistyczna', icon: 'blokada', privatization: 1.0, nationalization: 1.0, subsidies: 1.0, stateMood: -0.01, defenseShare: 0.015,
+        econ: { like: [], dislike: [], bank: 0, trade: 'mixed' } }
+};
+const CORE_PARTIES = ['market', 'state', 'people']; // H3: rdzeń sceny, nie wypadają
+const PARTY_SLOTS = 6, PARTY_DROP_SUPPORT = 5, PARTY_DROP_ELECTIONS = 2, ANARCH_SUPPORT_CAP = 8, PARTY_BANK_SHIFT = 0.0025, PARTY_SECTOR_PREMIUM = 0.015;
+const TRADE_LABELS = { free: 'wolny handel', mixed: 'umiarkowany', protect: 'protekcjonizm', autarky: 'autarkia' };
+const BANK_STANCE_LABELS = { '-1': 'gołębi', 0: 'neutralny', 1: 'jastrzębi' };
+/** Warunki wejścia typu z puli na wolne miejsce (sprawdzane na wyborach). „Zaufanie do państwa” ze specyfikacji = poziom życia (brak osobnego wskaźnika). */
+const PARTY_ENTRY = {
+    social: () => economyCycle.phase === 'recession' || macro.unemployment > 0.09,
+    tech: () => (Number(society.education) || 0) >= 60,
+    green: () => (Number(society.energy?.pollution) || 0) >= GREENS_SWAP_POLLUTION,
+    libert: () => (Number(society.budget?.deficitQuarters) || 0) >= 4,
+    commie: () => macro.unemployment >= 0.10 || getGini() > GINI_RULES.high || (typeof crisisLine === 'object' && crisisLine ? CRISIS_STAGES.indexOf(crisisLine.stage) >= 2 : false),
+    anarch: () => (Number(oversight?.corruption) || 0) >= 60 || (typeof getLifeQuality === 'function' && getLifeQuality() < 30)
 };
 
 let macro = createMacroState();
@@ -4768,7 +4873,7 @@ function createMacroState() {
         expectation: { change: 0, label: 'bez zmian' },
         lastDecision: null,
         sectorCycles: createSectorCycles(),
-        election: { quartersLeft: getRandomIntInRange(6, 12), ruling: Math.random() < 0.5 ? 'market' : 'state', campaign: false, donations: { market: 0, state: 0, people: 0, social: 0 }, favor: null, coalition: null, support: null },
+        election: { quartersLeft: getRandomIntInRange(6, 12), ruling: Math.random() < 0.5 ? 'market' : 'state', campaign: false, donations: {}, favor: null, coalition: null, support: null, parties: null, dropWatch: {} },
         recentEvents: [],
         shocks: { inflation: 0 }
     };
@@ -4800,7 +4905,7 @@ function ensureMacroState() {
     macro = { ...fresh, ...(macro || {}) };
     macro.sectorCycles = normalizeSectorCycles(macro.sectorCycles, fresh.sectorCycles);
     macro.election = { ...fresh.election, ...(macro.election || {}) };
-    macro.election.donations = { market: 0, state: 0, people: 0, social: 0, ...(macro.election.donations || {}) };
+    macro.election.donations = { ...(macro.election.donations || {}) };
     macro.shocks = { ...fresh.shocks, ...(macro.shocks || {}) };
     if (!Array.isArray(macro.history)) macro.history = [];
     if (!Array.isArray(macro.recentEvents)) macro.recentEvents = [];
@@ -4832,6 +4937,46 @@ function getSectorCycleAdj(stock) {
 /** Mnożnik wyceny z fazy sektora (boom drożej, spadek taniej). */
 function getSectorValuationFactor(stock) {
     return weightedCycleValue(stock, 'val', 1);
+}
+
+/** Sondaż: błąd do ±2 pp na partię, suma 100. */
+function addPollError(support) {
+    const raw = Object.fromEntries(Object.entries(support).map(([id, v]) => [id, Math.max(0.5, v + getRandomInRange(-2, 2) * Math.min(1, v / 10))])), total = Object.values(raw).reduce((a, b) => a + b, 0);
+    return Object.fromEntries(Object.entries(raw).map(([id, v]) => [id, v / total * 100]));
+}
+/** Partie programu ekonomicznego: rządząca i koalicjant z wagami (suma 1). */
+function getProgramParties(election = macro?.election) {
+    const main = RULING_PARTIES[election?.ruling] ? election.ruling : 'market', partner = election?.coalition?.partner;
+    if (!RULING_PARTIES[partner]) return [[main, 1]];
+    const a = Number(election.coalition.weights?.[main]) || 1, b = Number(election.coalition.weights?.[partner]) || 1;
+    return [[main, a / (a + b)], [partner, b / (a + b)]];
+}
+function getPartyBankStance() { return getProgramParties().reduce((sum, [id, w]) => sum + w * RULING_PARTIES[id].econ.bank, 0); }
+function getPartySectorRaw(sector, subsector) {
+    let total = 0;
+    for (const [id, w] of getProgramParties()) {
+        const { like, dislike } = RULING_PARTIES[id].econ;
+        total += w * ((like.includes(sector) || like.includes(subsector) ? 1 : 0) - (dislike.includes(sector) || dislike.includes(subsector) ? 1 : 0));
+    }
+    return total * PARTY_SECTOR_PREMIUM;
+}
+let partyPremium = { key: null, mean: 0, raw: {} };
+/** Premia wyceny z programu partii: minus średnia ważona kapitalizacją, odświeżana co kwartał, więc rynek jako całość ma zero. */
+function getPartySectorPremium(stock) {
+    if (!stock || stock.assetType || stock.kind) return 0; // obce spółki (kind) mają własny rząd (A8)
+    const e = macro?.election, key = `${macro?.quarter}:${e?.ruling}:${e?.coalition?.partner}`;
+    const rawOf = x => { const k = getMainSector(x) + '|' + getMainSubsector(x); return partyPremium.raw[k] ?? (partyPremium.raw[k] = getPartySectorRaw(getMainSector(x), getMainSubsector(x))); };
+    if (partyPremium.key !== key) {
+        partyPremium = { key, mean: 0, raw: {} };
+        let cap = 0, sum = 0;
+        for (const x of stocks) {
+            if (x.assetType || x.isBankrupt || !(x.price > 0)) continue;
+            const c = x.price * x.totalShares;
+            cap += c; sum += c * rawOf(x);
+        }
+        if (cap > 0) partyPremium.mean = sum / cap;
+    }
+    return rawOf(stock) - partyPremium.mean;
 }
 
 function advanceSectorCycles() {
@@ -4897,6 +5042,7 @@ function getTaylorRate() {
     let target = macro.inflation + NEUTRAL_REAL_RATE + 0.5 * (macro.inflation - INFLATION_TARGET) - 0.5 * (macro.unemployment - NATURAL_UNEMPLOYMENT);
     if (traits.includes('Jastrząb')) target += 0.005;
     if (traits.includes('Gołąb')) target -= 0.005;
+    target += PARTY_BANK_SHIFT * getPartyBankStance(); // 0.19.1a A1
     return clampValue(target, ...BC_RATE_LIMITS);
 }
 
@@ -4914,8 +5060,8 @@ function getPlannedRateChange(target) {
 }
 
 function describeRateChange(change) {
-    if (change > 0) return `podwyżka o ${(change * 100).toFixed(2)} pkt proc.`;
-    if (change < 0) return `obniżka o ${(-change * 100).toFixed(2)} pkt proc.`;
+    if (change > 0) return `podwyżka o ${formatNumberPl((change * 100), 2)} pkt proc.`;
+    if (change < 0) return `obniżka o ${formatNumberPl((-change * 100), 2)} pkt proc.`;
     return 'bez zmian';
 }
 
@@ -4960,12 +5106,12 @@ function applyRateSurprise(surprise) {
 }
 
 function publishRateDecision(change, expected, note = '') {
-    const rate = (centralBank.baseInterestRate * 100).toFixed(2);
+    const rate = formatNumberPl(centralBank.baseInterestRate * 100, 2); // 0.17.1 U6: przecinek dziesiętny
     const verb = change > 0 ? 'podnosi' : change < 0 ? 'obniża' : 'utrzymuje';
     const surprise = Math.abs(change - expected) >= 0.001 ? ' To niespodzianka dla rynku!' : ' Decyzja zgodna z oczekiwaniami.';
     const body = `Bank Centralny ${verb} stopę referencyjną ${change ? 'do' : 'na poziomie'} ${rate}% (${describeRateChange(change)}; oczekiwano: ${describeRateChange(expected)}).${surprise}${note} `
-        + `Inflacja ${(macro.inflation * 100).toFixed(1)}% (cel ${(INFLATION_TARGET * 100).toFixed(1)}%), bezrobocie ${(macro.unemployment * 100).toFixed(1)}%, PKB ${(macro.gdpAnnual * 100).toFixed(1)}% r/r. `
-        + `Kredyty od ${(LOAN_INTEREST_RATE * 100).toFixed(2)}%, depozyty ${(DEPOSIT_INTEREST_RATE * 100).toFixed(2)}%. `
+        + `Inflacja ${formatNumberPl((macro.inflation * 100), 1)}% (cel ${formatNumberPl((INFLATION_TARGET * 100), 1)}%), bezrobocie ${formatNumberPl((macro.unemployment * 100), 1)}%, PKB ${formatNumberPl((macro.gdpAnnual * 100), 1)}% r/r. `
+        + `Kredyty od ${formatNumberPl((LOAN_INTEREST_RATE * 100), 2)}%, depozyty ${formatNumberPl((DEPOSIT_INTEREST_RATE * 100), 2)}%. `
         + `Analitycy na kolejne posiedzenie oczekują: ${macro.expectation.label}.`;
     const subject = `📰 Gazeta Ekonomiczna: BC ${verb} stopy${change ? ` do ${rate}%` : ` (${rate}%)`}`;
     addMacroLog(`🏛️ ${subject.replace('📰 Gazeta Ekonomiczna: ', '')}`);
@@ -4975,7 +5121,7 @@ function publishRateDecision(change, expected, note = '') {
 
 /** Wpis do dziennika zdarzeń bez osobnego maila (mail wysyła gazeta). */
 function addMacroLog(text) {
-    eventLog.unshift({ text, category: 'state' });
+    eventLog.unshift({ text, category: 'state', q: macro?.quarter });
     if (eventLog.length > MAX_LOG_ENTRIES) eventLog.pop();
 }
 
@@ -4991,7 +5137,7 @@ function runCentralBankAI() {
     if (traits.includes('Stabilizator')) reserveChange *= 0.2;
     if (Math.abs(reserveChange) > 0.001 && Math.random() < 0.3) {
         centralBank.reserveRequirement = clampValue(centralBank.reserveRequirement + reserveChange, 0.05, 0.25);
-        addMacroLog(`🏛️ Bank Centralny zmienia stopę rezerw obowiązkowych na ${(centralBank.reserveRequirement * 100).toFixed(0)}%.`);
+        addMacroLog(`🏛️ Bank Centralny zmienia stopę rezerw obowiązkowych na ${formatNumberPl((centralBank.reserveRequirement * 100), 0)}%.`);
     }
     if (Math.random() < Math.min(1, getRulingParty().subsidies * 0.5)) fundStateOwnedCompanies(); // dotacje zależą od partii rządzącej
 }
@@ -5014,10 +5160,10 @@ function supportElectionCampaign(partyId, amount) {
     amount = Math.floor(Number(amount));
     if (!RULING_PARTIES[partyId] || !playerFund) return false;
     if (!election.campaign) { showToast('Darowizny przyjmowane są tylko w trakcie kampanii.', 'warning'); return false; }
-    election.donations = { market: 0, state: 0, people: 0, social: 0, ...(election.donations || {}) };
+    election.donations = { ...(election.donations || {}) };
     const assets = getFundAssets();
     const given = Object.values(election.donations).reduce((sum, value) => sum + (Number(value) || 0), 0);
-    if (!(amount >= 100)) { showToast('Minimalna darowizna: 100 PLN.', 'warning'); return false; }
+    if (!(amount >= 100)) { showToast(`Minimalna darowizna: ${formatZl(100, 0)}.`, 'warning'); return false; }
     if (given + amount > assets * ELECTION_DONATION_LIMIT) { showToast(`Limit: 2% aktywów funduszu na kampanię (zostało ${formatZl(Math.max(0, assets * ELECTION_DONATION_LIMIT - given), 0)}).`, 'warning'); return false; }
     if (playerCash < amount) { showToast('Za mało gotówki funduszu.', 'error'); return false; }
     playerCash -= amount;
@@ -5030,19 +5176,42 @@ function supportElectionCampaign(partyId, amount) {
     return true;
 }
 
+/** 0.19.1a A5: pakiet sponsoringu 0,25% aktywów (min. 50 000 PLN) = +5% względnego poparcia partii, najwyżej 3 na partię; limit kampanii 2% aktywów. */
+const SPONSOR_RULES = { share: 0.0025, min: 50000, boost: 0.05, max: 3 };
+function getSponsorPackagePrice() { return Math.max(SPONSOR_RULES.min, Math.round(getFundAssets() * SPONSOR_RULES.share)); }
+function getSponsorPackages(partyId) { return Number(macro.election.packages?.[partyId]) || 0; }
+function canBuySponsorPackage(partyId) {
+    const e = macro.election, given = Object.values(e.donations || {}).reduce((sum, v) => sum + (Number(v) || 0), 0), price = getSponsorPackagePrice();
+    if (!e.campaign) return { ok: false, price, reason: 'Pakiety tylko w kampanii wyborczej.' };
+    if (!PARTY_IDS.includes(partyId)) return { ok: false, price, reason: 'Partii nie ma na scenie.' };
+    if (getSponsorPackages(partyId) >= SPONSOR_RULES.max) return { ok: false, price, reason: 'Masz już 3 pakiety tej partii.' };
+    if (given + price > getFundAssets() * ELECTION_DONATION_LIMIT) return { ok: false, price, reason: 'Limit 2% aktywów na kampanię wykorzystany.' };
+    if (playerCash < price) return { ok: false, price, reason: 'Za mało gotówki funduszu.' };
+    return { ok: true, price };
+}
+function buySponsorPackage(partyId) {
+    const check = canBuySponsorPackage(partyId);
+    if (!check.ok) { showToast(check.reason, 'warning'); return false; }
+    if (!supportElectionCampaign(partyId, check.price)) return false;
+    const e = macro.election;
+    e.packages = { ...(e.packages || {}), [partyId]: getSponsorPackages(partyId) + 1 };
+    return true;
+}
+
 function settlePoliticalFavor() {
     const election = macro.election;
-    const d = { market: 0, state: 0, people: 0, social: 0, ...(election.donations || {}) };
+    const d = { ...(election.donations || {}) };
     const total = Object.values(d).reduce((sum, value) => sum + (Number(value) || 0), 0);
     if (total > 0) {
         const backed = Object.keys(d).sort((a, b) => d[b] - d[a])[0];
         const won = backed === election.ruling || backed === election.coalition?.partner;
         election.favor = { sign: won ? 1 : -1, quartersLeft: POLITICAL_FAVOR_QUARTERS };
-        addMail({ sender: CORPORATION_SENDER, subject: won ? '🗳️ Wsparta partia wygrała wybory' : '🗳️ Wsparta partia przegrała wybory',
+        politicalMail({ sender: CORPORATION_SENDER, subject: won ? 'Wsparta partia wygrała wybory' : 'Wsparta partia przegrała wybory',
             body: won ? 'Nowa władza pamięta o wsparciu: łagodniejsze kontrole KNF i więcej kontraktów MON dla spółek funduszu przez 2 lata gry.'
-                : 'Wygrani pamiętają, kogo wspierał fundusz: KNF przygląda się uważniej, kontrakty MON omijają spółki funduszu przez 2 lata gry.', importance: 2 });
+                : 'Wygrani pamiętają, kogo wspierał fundusz: KNF przygląda się uważniej, kontrakty MON omijają spółki funduszu przez 2 lata gry.', importance: 2 }, true);
     }
-    election.donations = { market: 0, state: 0, people: 0, social: 0 };
+    election.donations = {};
+    election.packages = {};
 }
 
 /** 0.13: wybory z poparciem liczonym z klas (3 partie), koalicja przy zwycięzcy < 40%. */
@@ -5052,33 +5221,189 @@ function advanceElectionCycle() {
     election.quartersLeft--;
     if (election.quartersLeft === 1 && !election.campaign) {
         election.campaign = true;
-        if (typeof computePartySupport === 'function') election.support = computePartySupport(false); // sondaże
-        logEvent(`🗳️ Rusza kampania przed wyborami parlamentarnymi. Rządzi ${getRulingParty().name} — spółki państwowe pod lupą.`, 'state');
+        if (typeof computePartySupport === 'function') election.support = addPollError(computePartySupport(false)); // sondaż z błędem ±2 pp
+        logPolitics(`Rusza kampania przed wyborami parlamentarnymi. Rządzi ${getRulingParty().name} — spółki państwowe pod lupą.`);
         return;
     }
     if (election.quartersLeft > 0) return;
 
     const previous = election.ruling;
+    const greensIn = maybeSwapGreens();
     const result = resolveElection(computePartySupport(true));
     election.terms = result.winner === previous ? (Number(election.terms) || 1) + 1 : 1;
     election.ruling = result.winner;
     election.coalition = result.coalition;
     election.support = result.support;
+    election.lastResult = result.support; // 0.19.1a A1: poprzedni wynik obok sondażu
     election.history = [...(election.history || []), { quarter: macro.quarter, winner: result.winner, coalition: result.coalition?.partner || null }].slice(-8);
+    const ballot = PARTY_IDS.map(id => `${RULING_PARTIES[id].name} ${formatNumberPl(result.support[id], 0)}%`).join(', ');
+    if (greensIn) updateDropWatch(result.support); else updatePartyScene(result.support);
     const change = previous !== result.winner;
     election.campaign = false;
     election.quartersLeft = ELECTION_INTERVAL_QUARTERS;
     settlePoliticalFavor();
+    if (typeof onSejmElection === 'function') onSejmElection(); // 0.19.2a C4: wybory samorządowe 8 kw. później
     if (typeof drawEducationPriority === 'function') drawEducationPriority();
     const party = getRulingParty();
-    const results = PARTY_IDS.map(id => `${RULING_PARTIES[id].name} ${result.support[id].toFixed(0)}%`).join(', ');
-    logEvent(`🗳️ WYBORY: ${change ? `zmiana władzy — wygrywa ${RULING_PARTIES[result.winner].name}` : `${RULING_PARTIES[result.winner].name} utrzymuje władzę`}${result.coalition ? ` (koalicja z: ${RULING_PARTIES[result.coalition.partner].name})` : ''}. Wyniki: ${results}. ${party.nationalization > 1 ? 'Więcej dotacji i nacjonalizacji.' : 'Kurs na prywatyzację i mniej dotacji.'}`, 'state');
+    logPolitics(`WYBORY: ${change ? `zmiana władzy — wygrywa ${RULING_PARTIES[result.winner].name}` : `${RULING_PARTIES[result.winner].name} utrzymuje władzę`}${result.coalition ? ` (koalicja z: ${RULING_PARTIES[result.coalition.partner].name})` : ''}. Wyniki: ${ballot}. ${party.nationalization > 1 ? 'Więcej dotacji i nacjonalizacji.' : 'Kurs na prywatyzację i mniej dotacji.'}`, { importance: 3, priority: true });
     if (change) {
         for (const stock of stocks.filter(s => s.isStateOwned && !s.isBankrupt)) {
             applyPriceEffect(stock.symbol, party.stateMood * 2, party.stateMood > 0 ? 'positive' : 'negative', 'market');
         }
+        if (typeof runPartyCeoCarousel === 'function') runPartyCeoCarousel(); // 0.19.1a A13
     }
 }
+
+// ---------------------------------------------------------------------------------
+// 0.19.1a A7: wydarzenia partii — 9 typów × (4 w rządzie + 2 w opozycji). fx: s (kurs sektorów), st (kurs spółek państwowych), law ([ustawa, kierunek]
+// poza harmonogramem), priv (oferta prywatyzacyjna), block (kw. bez zmian ustaw), early (szansa wcześniejszych wyborów), edu, corr, mood, pop, money (część bazy podatkowej ze skarbu).
+// ---------------------------------------------------------------------------------
+const PARTY_EVENTS = {
+    market: {
+        gov: [
+            { id: 'mk1', name: 'Prywatyzacja pakietu', text: 'Rząd wystawia na sprzedaż pakiet spółki Skarbu Państwa.', fx: { priv: true, st: 0.01 } },
+            { id: 'mk2', name: 'Konstytucja dla biznesu', text: 'Mniej formularzy i kontroli dla firm.', fx: { s: { 'Usługi': 0.015, 'Technologia': 0.01 } } },
+            { id: 'mk3', name: 'Deregulacja finansów', text: 'Łagodniejsze wymogi dla domów maklerskich i pożyczkodawców.', fx: { s: { 'Finanse': 0.02 }, corr: 1 } },
+            { id: 'mk4', name: 'Cięcia w urzędach', text: 'Rząd zamraża etaty w administracji.', fx: { money: 0.05, s: { 'Usługi': -0.01 } } }
+        ],
+        opp: [
+            { id: 'mk5', name: 'Raport o długu', text: 'Liberałowie pokazują licznik długu publicznego.', fx: { st: -0.015 } },
+            { id: 'mk6', name: 'Wotum nieufności', text: 'Opozycja składa wniosek o odwołanie rządu.', fx: { early: 0.2 } }
+        ]
+    },
+    state: {
+        gov: [
+            { id: 'st1', name: 'Plan odbudowy przemysłu', text: 'Państwowe zamówienia dla hut i stoczni.', fx: { s: { 'Przemysł': 0.015 }, money: -0.05 } },
+            { id: 'st2', name: 'Fundusz dróg lokalnych', text: 'Gminy dostają pieniądze na remonty dróg.', fx: { s: { 'Budowlany': 0.02 }, money: -0.05 } },
+            { id: 'st3', name: 'Dywidenda dla Skarbu', text: 'Minister każe spółkom państwowym oddać więcej zysku.', fx: { st: -0.02, money: 0.08 } },
+            { id: 'st4', name: 'Tarcza energetyczna', text: 'Rząd gwarantuje kredyty elektrowniom.', fx: { s: { 'Energia': 0.015 } } }
+        ],
+        opp: [
+            { id: 'st5', name: 'Obrona spółek państwowych', text: 'Opozycja blokuje sprzedaż spółek Skarbu Państwa.', fx: { st: 0.01 } },
+            { id: 'st6', name: 'Marsz związków', text: 'Związkowcy z opozycją protestują przed Sejmem.', fx: { mood: -2 } }
+        ]
+    },
+    people: {
+        gov: [
+            { id: 'pp1', name: '13. emerytura', text: 'Rząd dokłada seniorom jedną wypłatę rocznie.', fx: { law: ['benefits', 1], s: { 'Usługi': 0.01, 'Żywność': 0.01 }, money: -0.05 } },
+            { id: 'pp2', name: 'Dopłaty do nawozów', text: 'Rolnicy dostają zwrot części kosztów.', fx: { s: { 'Żywność': 0.015, 'Chemia': 0.01 }, money: -0.03 } },
+            { id: 'pp3', name: 'Podatek od hipermarketów', text: 'Rząd chce zabrać zyski wielkich sieci handlowych.', fx: { s: { 'Dobra konsumpcyjne': -0.02 } } },
+            { id: 'pp4', name: 'Bony na wakacje', text: 'Każda rodzina dostaje bon turystyczny.', fx: { s: { 'Turystyka': 0.02 }, money: -0.04 } }
+        ],
+        opp: [
+            { id: 'pp5', name: 'Blokada dróg', text: 'Rolnicy wyjeżdżają traktorami na autostrady.', fx: { s: { 'Transport i logistyka': -0.015 } } },
+            { id: 'pp6', name: 'Referendum ludowe', text: 'Opozycja zbiera podpisy pod wcześniejszymi wyborami.', fx: { early: 0.2 } }
+        ]
+    },
+    social: {
+        gov: [
+            { id: 'sd1', name: 'Program szpitalny', text: 'Nowy sprzęt dla szpitali powiatowych.', fx: { s: { 'Medycyna': 0.02 }, money: -0.05 } },
+            { id: 'sd2', name: 'Pakt z pracodawcami', text: 'Związki i firmy podpisują układ o podwyżkach.', fx: { mood: 3, s: { 'Przemysł': -0.01 } } },
+            { id: 'sd3', name: 'Kontrola koncernów', text: 'Urząd antymonopolowy dostaje nowe zadania.', fx: { s: { 'Finanse': -0.01, 'Technologia': -0.01 }, corr: -2 } },
+            { id: 'sd4', name: 'Darmowe żłobki', text: 'Państwo dopłaca do opieki nad dziećmi.', fx: { pop: 0.0005, s: { 'Usługi': 0.01 }, money: -0.04 } }
+        ],
+        opp: [
+            { id: 'sd5', name: 'Strajk ostrzegawczy', text: 'Opozycja wspiera jednodniowy strajk w zakładach.', fx: { s: { 'Przemysł': -0.01 }, mood: -1 } },
+            { id: 'sd6', name: 'Komisja śledcza', text: 'Opozycja wymusza komisję w sprawie przetargów.', fx: { corr: -3, st: -0.01 } }
+        ]
+    },
+    tech: {
+        gov: [
+            { id: 'te1', name: 'Reforma cyfrowa państwa', text: 'Urzędy przechodzą na obsługę przez Internet.', fx: { s: { 'Technologia': 0.02 }, edu: 1 } },
+            { id: 'te2', name: 'Granty na laboratoria', text: 'Konkurs na badania stosowane.', fx: { s: { 'Badania': 0.02 }, money: -0.04 } },
+            { id: 'te3', name: 'Audyt ustaw', text: 'Eksperci przeglądają przepisy; Sejm czeka na raport.', fx: { block: 1, corr: -2 } },
+            { id: 'te4', name: 'Matura z informatyki', text: 'Nowy program nauczania w szkołach.', fx: { edu: 2 } }
+        ],
+        opp: [
+            { id: 'te5', name: 'Raport ekspertów', text: 'Opozycja punktuje błędy w budżecie.', fx: { st: -0.01 } },
+            { id: 'te6', name: 'Jawne przetargi', text: 'Wyciekła analiza cen w przetargach publicznych.', fx: { corr: -3, s: { 'Budowlany': -0.01 } } }
+        ]
+    },
+    green: {
+        gov: [
+            { id: 'gr1', name: 'Zakaz nowych bloków węglowych', text: 'Rząd nie wyda zgód na elektrownie węglowe.', fx: { s: { 'Energetyka węglowa': -0.04, 'OZE': 0.02 } } },
+            { id: 'gr2', name: 'Pociąg zamiast samolotu', text: 'Dopłaty do kolei, opłaty dla krótkich lotów.', fx: { s: { 'Transport i logistyka': 0.01, 'Turystyka': -0.01 } } },
+            { id: 'gr3', name: 'Czyste powietrze', text: 'Program wymiany pieców.', fx: { s: { 'Budowlany': 0.015, 'Energetyka gazowa': 0.01 }, money: -0.04 } },
+            { id: 'gr4', name: 'Przegląd emisji', text: 'Fabryki muszą pokazać plan cięcia emisji.', fx: { s: { 'Chemia': -0.015, 'Przemysł': -0.01 } } }
+        ],
+        opp: [
+            { id: 'gr5', name: 'Marsz dla klimatu', text: 'Dziesiątki tysięcy osób na ulicach.', fx: { s: { 'OZE': 0.01, 'Energetyka węglowa': -0.01 } } },
+            { id: 'gr6', name: 'Skarga na inwestycję', text: 'Opozycja zaskarża zgodę środowiskową.', fx: { s: { 'Budowlany': -0.01 } } }
+        ]
+    },
+    libert: {
+        gov: [
+            { id: 'li1', name: 'Wielkie cięcie przepisów', text: 'Z ustaw znika kilkaset stron.', fx: { s: { 'Finanse': 0.015, 'Usługi': 0.01 }, corr: 2 } },
+            { id: 'li2', name: 'Wyprzedaż państwa', text: 'Rząd sprzedaje, co się da.', fx: { priv: true, st: -0.015 } },
+            { id: 'li3', name: 'Koniec dotacji', text: 'Państwo przestaje dopłacać do firm.', fx: { s: { 'Żywność': -0.015, 'Przemysł': -0.01 }, money: 0.06 } },
+            { id: 'li4', name: 'Wolne niedziele handlu', text: 'Sklepy mogą działać bez ograniczeń.', fx: { s: { 'Dobra konsumpcyjne': 0.02 } } }
+        ],
+        opp: [
+            { id: 'li5', name: 'Dzień wolności podatkowej', text: 'Opozycja liczy, ile zabiera państwo.', fx: { st: -0.005 } },
+            { id: 'li6', name: 'Bunt podatników', text: 'Opozycja wzywa do zmiany rządu.', fx: { early: 0.15 } }
+        ]
+    },
+    commie: {
+        gov: [
+            { id: 'co1', name: 'Renacjonalizacja', text: 'Rząd zapowiada odebranie sprywatyzowanych spółek.', fx: { s: { 'Finanse': -0.02, 'Nieruchomości': -0.02 }, st: 0.01 } },
+            { id: 'co2', name: 'Plan pięcioletni', text: 'Państwo wyznacza cele produkcji.', fx: { s: { 'Przemysł': 0.015, 'Technologia': -0.01 } } },
+            { id: 'co3', name: 'Ceny urzędowe', text: 'Rząd zamraża ceny żywności.', fx: { s: { 'Żywność': -0.02 }, mood: 2 } },
+            { id: 'co4', name: 'Czyny społeczne', text: 'Załogi sadzą drzewa i malują płoty.', fx: { mood: 1, s: { 'Budowlany': 0.01 } } }
+        ],
+        opp: [
+            { id: 'co5', name: 'Wiec robotniczy', text: 'Tłumy przed fabrykami.', fx: { mood: -2 } },
+            { id: 'co6', name: 'Strajk okupacyjny', text: 'Załogi blokują bramy zakładów.', fx: { s: { 'Przemysł': -0.015 } } }
+        ]
+    },
+    anarch: {
+        gov: [ // anarchiści rządzą tylko jako koalicjant
+            { id: 'an1', name: 'Blokada Sejmu', text: 'Koalicjant zajmuje mównicę; ustawy czekają.', fx: { block: 1 } },
+            { id: 'an2', name: 'Święto bez urzędów', text: 'Urzędy zamknięte przez tydzień.', fx: { s: { 'Usługi': -0.01 }, corr: -1 } },
+            { id: 'an3', name: 'Otwarte archiwa', text: 'Wyciekają rządowe notatki.', fx: { corr: -4, st: -0.01 } },
+            { id: 'an4', name: 'Spółdzielnie zamiast korporacji', text: 'Ulgi dla spółdzielni pracowniczych.', fx: { mood: 2, s: { 'Finanse': -0.01 } } }
+        ],
+        opp: [
+            { id: 'an5', name: 'Okupacja placu', text: 'Namioty przed Sejmem.', fx: { s: { 'Turystyka': -0.01 } } },
+            { id: 'an6', name: 'Strajk czynszowy', text: 'Najemcy przestają płacić.', fx: { s: { 'Nieruchomości': -0.015 } } }
+        ]
+    }
+};
+const PARTY_EVENT_RULES = { chance: 0.15, opposition: 0.25, cooldown: 8, earlyQuarters: 2 };
+/** Wpis polityczny: dziennik i pasek wiadomości, mail tylko w limicie 3 na kwartał (bez drogi routeEventToMail). */
+function logPolitics(text, { mail = true, subject = null, importance = 2, sender = 'OBSER', action = null, priority = false } = {}) {
+    logSociety(text);
+    if (typeof pushNews === 'function') pushNews(text);
+    return mail && typeof politicalMail === 'function' ? politicalMail({ sender, subject: subject || text.split(/(?<=[.!?])\s/)[0].slice(0, 120), body: text, importance, action }, priority) : null;
+}
+function pickPartyEvent() {
+    const inPower = Math.random() >= PARTY_EVENT_RULES.opposition, opposition = PARTY_IDS.filter(id => !isPartyInPower(id));
+    const party = inPower || !opposition.length ? getLawMakingParty(true) : getRandomElement(opposition), recent = macro.partyEvents?.recent || [];
+    const list = (PARTY_EVENTS[party] || PARTY_EVENTS.market)[inPower || !opposition.length ? 'gov' : 'opp'], fresh = list.filter(e => !recent.includes(e.id));
+    return { party, gov: inPower || !opposition.length, event: getRandomElement(fresh.length ? fresh : list) };
+}
+function runPartyEvent({ party, gov, event }) {
+    const fx = event.fx, done = [];
+    if (fx.s) {
+        applyLawPriceEffects(fx.s);
+        for (const s of stocks) { const v = !s.assetType && !s.isBankrupt && !SECTORS[getMainSubsector(s)] ? fx.s[getMainSubsector(s)] : 0; if (v) applyPriceEffect(s.symbol, v, v > 0 ? 'positive' : 'negative', 'market'); }
+        done.push(...Object.entries(fx.s).map(([s, v]) => `${s} ${v > 0 ? '+' : '−'}${formatNumberPl(Math.abs(v) * 100, 1)}%`));
+    }
+    if (fx.st) { for (const s of stocks) if (s.isStateOwned && !s.isBankrupt && !s.assetType) applyPriceEffect(s.symbol, fx.st, fx.st > 0 ? 'positive' : 'negative', 'market'); done.push(`spółki państwowe ${fx.st > 0 ? '+' : '−'}${formatNumberPl(Math.abs(fx.st) * 100, 1)}%`); }
+    if (fx.law && !society.pendingLaw) { const to = (Number(society.laws[fx.law[0]]) || 0) + fx.law[1]; if (to >= 0 && to < SOCIAL_LAWS[fx.law[0]].levels.length) { announceLawChange(fx.law[0], fx.law[1], party, event.name); done.push(`${SOCIAL_LAWS[fx.law[0]].name}: ${SOCIAL_LAWS[fx.law[0]].levels[to]}`); } }
+    if (fx.priv && typeof triggerStatePrivatizationEvent === 'function' && !privatizationOffer) triggerStatePrivatizationEvent();
+    if (fx.block) { society.lawBlockUntil = macro.quarter + fx.block + 1; done.push('brak zmian ustaw'); }
+    if (fx.early && macro.election.quartersLeft > PARTY_EVENT_RULES.earlyQuarters + 1 && Math.random() < fx.early) { macro.election.quartersLeft = PARTY_EVENT_RULES.earlyQuarters; done.push('wcześniejsze wybory'); }
+    if (fx.edu) society.education = clampValue(society.education + fx.edu, 0, 100);
+    if (fx.corr) oversight.corruption = clampValue((Number(oversight.corruption) || 0) + fx.corr, 0, 100);
+    if (fx.mood) for (const s of stocks) if (s.workforce) s.workforce.satisfaction = clampValue(s.workforce.satisfaction + fx.mood, 0, 100);
+    if (fx.pop) society.population = Math.round(society.population * (1 + fx.pop));
+    if (fx.money) governmentTreasury += Math.max(0, Number(society.budget?.taxBase) || 0) * fx.money;
+    const recent = [event.id, ...(macro.partyEvents?.recent || [])].slice(0, PARTY_EVENT_RULES.cooldown);
+    macro.partyEvents = { recent, last: { q: macro.quarter, party, gov, id: event.id, name: event.name, effect: done.slice(0, 3).join(', ') } };
+    logPolitics(`${event.name} (${RULING_PARTIES[party].name}${gov ? '' : ', opozycja'}). ${event.text}${done.length ? ` ${done.join(', ')}.` : ''}`, { mail: gov, subject: `${RULING_PARTIES[party].name}: ${event.name}` });
+    return macro.partyEvents.last;
+}
+function processPartyEventsQuarterly() { return Math.random() < PARTY_EVENT_RULES.chance ? runPartyEvent(pickPartyEvent()) : null; }
 
 const STATE_COMPANY_EVENTS = [
     { id: 'st_subsidy', type: 'positive', text: 'Rząd dokapitalizowuje spółki Skarbu Państwa w ramach programu modernizacji.', price: 0.04, cashPct: 0.01 },
@@ -5094,12 +5419,17 @@ const STATE_COMPANY_EVENTS = [
 ];
 
 /** Zdarzenie spółek państwowych (pozytywne częściej, gdy rządzi Blok Państwowy). */
+function pickStateCompanyEvent() {
+    const positiveChance = 0.5 + getRulingParty().stateMood * 5 + (macro.election.campaign ? 0.1 : 0);
+    return pickMacroEvent(STATE_COMPANY_EVENTS.filter(e => (e.type === 'positive') === (Math.random() < positiveChance)));
+}
 function triggerStateCompanyEventCycle() {
     const companies = stocks.filter(s => s.isStateOwned && !s.isBankrupt && !s.assetType);
     if (!companies.length) return null;
-    const positiveChance = 0.5 + getRulingParty().stateMood * 5 + (macro.election.campaign ? 0.1 : 0);
-    const event = pickMacroEvent(STATE_COMPANY_EVENTS.filter(e => (e.type === 'positive') === (Math.random() < positiveChance)));
+    const event = STATE_COMPANY_EVENTS.find(e => e.id === macro.nextStateEvent) || pickStateCompanyEvent();
+    macro.nextStateEvent = null;
     if (!event) return null;
+    macro.nextStateEvent = pickStateCompanyEvent()?.id || null; // 0.19.1a A6: następne zdarzenie znane z wyprzedzeniem
     const targets = event.sectors ? companies.filter(s => s.sector?.some(sec => event.sectors.includes(sec))) : companies;
     for (const stock of targets.length ? targets : companies) {
         applyPriceEffect(stock.symbol, event.price * getRandomInRange(0.7, 1.3), event.type, 'market');
@@ -5118,7 +5448,7 @@ function triggerStateCompanyEventCycle() {
             }
         }
     }
-    logEvent(`🏛️ ${event.text}`, 'state');
+    logPolitics(event.text, { mail: false }); // 0.19.1a A7: wspólny limit maili politycznych
     return event;
 }
 
@@ -5152,6 +5482,7 @@ function triggerMacroShockEvent() {
     const event = pickMacroEvent(MACRO_SHOCK_EVENTS.filter(e => (e.type === 'positive') === wantPositive));
     if (!event) return null;
     if (typeof noteMacroShockForCrises === 'function') noteMacroShockForCrises(event); // 0.15.3: fałszywe alarmy (sygnały bez linii)
+    if (typeof applyCommodityMacroShock === 'function') applyCommodityMacroShock(event.id); // 0.17 S1: ropa, zboże, gaz i węgiel
     if (event.inflation) macro.shocks.inflation += event.inflation;
     for (const stock of stocks) {
         if (stock.assetType || stock.isBankrupt) continue;
@@ -5201,7 +5532,7 @@ function getMacroTrustPenalty(fundReturn, elapsedMs) {
 
 const SOCIETY_CLASSES = [
     { id: 'poor',     name: 'Biedna',         start: 0.22, weight: 0.6,  icon: '🥖', sectors: ['Żywność', 'Usługi'] },
-    { id: 'lowerMid', name: 'Średnia niższa', start: 0.26, weight: 0.85, icon: '🧺', sectors: ['Żywność', 'Dobra konsumpcyjne'] },
+    { id: 'lowerMid', name: 'Średnia niższa', start: 0.26, weight: 0.85, sectors: ['Żywność', 'Dobra konsumpcyjne'] },
     { id: 'mid',      name: 'Średnia',        start: 0.24, weight: 1.0,  icon: '🏠', sectors: ['Dobra konsumpcyjne', 'Gaming', 'Usługi'] },
     { id: 'upperMid', name: 'Średnia wyższa', start: 0.15, weight: 1.3,  icon: '✈️', sectors: ['Turystyka', 'Gaming', 'Nieruchomości'] },
     { id: 'rich',     name: 'Zamożna',        start: 0.10, weight: 1.8,  icon: '🛥️', sectors: ['Turystyka', 'Nieruchomości', 'Finanse'] },
@@ -5209,13 +5540,18 @@ const SOCIETY_CLASSES = [
 ];
 
 // Elastyczność przychodów sektora względem indeksu popytu (dobra luksusowe > 1, podstawowe < 1).
-const DEMAND_ELASTICITY = { 'Turystyka': 1.5, 'Gaming': 1.3, 'Nieruchomości': 1.2, 'Dobra konsumpcyjne': 1.0, 'Usługi': 0.8, 'Media': 0.6, 'Żywność': 0.3 };
+const DEMAND_ELASTICITY = { 'Motoryzacja': 1.3, 'Alkohole': 0.4, 'Rybołówstwo': 0.3, 'Turystyka': 1.5, 'Gaming': 1.3, 'Nieruchomości': 1.2, 'Dobra konsumpcyjne': 1.0, 'Usługi': 0.8, 'Media': 0.6, 'Żywność': 0.3 };
 const DEMAND_GROWTH_SCALE = 0.02;           // +(popyt − 1) × elastyczność × 2 pp na kwartał
 const POPULATION_NATURAL_GROWTH = 0.0005;   // +0,05% na kwartał
 const CLASS_MOBILITY_LIMIT = 0.008;         // ±0,8% udziału klasy na kwartał
-const CLASS_REVERSION = 0.03;               // pokoleniowa wymiana: powolny powrót do struktury startowej
+const CLASS_REVERSION = 0.01;               // 0.19.1b B1: powolny powrót do celu struktury (dawniej 3% do startu)
+// 0.19.1b B1: cel struktury klas = start przesunięty o szczebel z logarytmem realnego dochodu na mieszkańca (wygładzony 8 kw.)
+const CLASS_TARGET_RULES = { smooth: 1 / 8, income: 0.3, max: 0.3 };
+// Ruch klas to odchylenie od średniej cyklu (diagnoza B0: PKB 0,9%, bezrobocie 7,3%, inflacja 3,0%). Dawne progi 2% i 6% spychały klasy w dół w każdej grze.
+const CLASS_SHIFT_RULES = { gdp: 0.2, gdpBase: 0.01, unemployment: 0.1, unemploymentBase: 0.07, inflation: 0.2, inflationBase: 0.03, education: 0.0001, educationBase: 60 };
+// 0.19.1b B1 (D3): Gini z udziałów i wag klas + stała za rozrzut wewnątrz klas; progi skutków
+const GINI_RULES = { spread: 0.08, high: 0.38, low: 0.28, protest: 50, gov: 1, strike: 1.2 };
 const EDUCATION_TARGETS = { low: 45, medium: 60, high: 75 };
-const EDUCATION_LABELS = { low: 'niski', medium: 'średni', high: 'wysoki' };
 const SPECIALIST_SHORTAGE_SECTORS = ['Technologia', 'Badania', 'Medycyna'];
 const SOCIETY_HISTORY_LIMIT = 16;
 
@@ -5253,8 +5589,56 @@ const SOCIAL_LAWS = {
     tenderThreshold: { name: 'Próg wezwania', icon: '📣', levels: ['66%', '75%', '90%', '99%'], start: 0 },
     // 0.15.1 (Socjaldemokraci): CIT zależny od wielkości spółki; kontrola koncentracji rynku
     corpTaxBrackets: { name: 'Progi CIT', icon: '🧾', levels: ['liniowy', 'dwa progi', 'progresywny'], start: 0 },
-    antitrust: { name: 'Ustawa antymonopolowa', icon: '⚖️', levels: ['łagodna', 'standardowa', 'surowa'], start: 1 }
+    antitrust: { name: 'Ustawa antymonopolowa', icon: '⚖️', levels: ['łagodna', 'standardowa', 'surowa'], start: 1 },
+    // 0.17.2 E3: premia typu elektrowni (ENERGY_POLICY_TYPES), ceny prądu i opłata za emisje (energy.js)
+    energyPolicy: { name: 'Polityka energetyczna', icon: '⚡', uiIcon: 'prad', levels: ['Brak dofinansowań', 'Węgiel', 'Gaz', 'Atom', 'OZE'], start: 0 },
+    energySuppliers: { name: 'Dostawcy energii', icon: '🔌', uiIcon: 'firma', levels: ['Prywatna', 'Mieszana', 'Państwowa'], start: 1 },
+    climatePolicy: { name: 'Polityka klimatyczna', icon: '🌍', uiIcon: 'emisje', levels: ['Brak opłat', 'Niska', 'Średnia', 'Wysoka', 'Bardzo wysoka'], start: 1 },
+    // 0.19.1a A3: krajowy handel emisjami (energy.js)
+    emissionTrading: { name: 'Handel emisjami', icon: '🌫️', uiIcon: 'emisje', levels: ['brak', 'pilotaż', 'pełny', 'zaostrzony'], start: 0 }
 };
+// 0.19.1a A5: polityki sektorowe — te same tory co ustawy (zapowiedź, ruchy partii, lobbing), poziomy wyłączona/włączona, start wyłączone.
+// effects: zmiana marży sektora albo podsektora w pp.
+const SECTOR_POLICIES = {
+    sugarTax:      { name: 'Podatek cukrowy', uiIcon: 'koszyk', effects: { 'Żywność': -1, 'Medycyna': 0.3 } },
+    alcoholTax:    { name: 'Akcyza na alkohol', uiIcon: 'raport', effects: { 'Alkohole': -1.5 } },
+    farmSubsidy:   { name: 'Dopłaty rolnicze', uiIcon: 'lisc', effects: { 'Rolnictwo': 1 } },
+    rndRelief:     { name: 'Ulga B+R', uiIcon: 'badania', effects: { 'Badania': 0.8, 'Technologia': 0.8 } },
+    bankTax:       { name: 'Podatek bankowy', uiIcon: 'bank', effects: { 'Bankowość': -1 } },
+    digitalTax:    { name: 'Podatek cyfrowy', uiIcon: 'kraj', effects: { 'Technologia': -0.7, 'Media': -0.7, 'Gaming': -0.7 } },
+    evSubsidy:     { name: 'Dopłaty do aut elektrycznych', uiIcon: 'prad', effects: { 'Motoryzacja': 0.6 } },
+    housingRelief: { name: 'Ulga mieszkaniowa', uiIcon: 'dom', effects: { 'Budowlany': 0.6, 'Nieruchomości': 0.6 } }
+};
+// 0.19.1a A4 (makieta 31): grupa, ikona SVG, skutki poziomów; nominal = warianty bez kierunku
+const LAW_VIEW = {
+    minWage: { group: 'labour', uiIcon: 'moneta', effects: ['najtańsza praca, większa szara strefa', 'nieco wyższy koszt pracy', 'wyższy koszt pracy, mniej biednych', 'najwyższy koszt pracy, bezrobocie rośnie'] },
+    benefits: { group: 'labour', uiIcon: 'serce', effects: ['bez wydatków', 'mały koszt dla budżetu', 'średni koszt, wyższy popyt', 'wysoki koszt, popyt podstawowy'] },
+    housing: { group: 'labour', uiIcon: 'blok', effects: ['bez przetargów', 'przetargi dla budowlanki', 'dużo przetargów, koszt dla budżetu'] },
+    rights: { group: 'labour', uiIcon: 'waga', effects: ['mniej strajków, łatwe zwolnienia', 'stan wyjściowy', 'więcej związków, droższe zwolnienia'] },
+    tenderThreshold: { group: 'market', uiIcon: 'megafon', effects: ['wezwanie do 66%', 'wezwanie do 75%', 'wezwanie do 90%', 'wezwanie do 99%'] },
+    corpTaxBrackets: { group: 'market', uiIcon: 'raport', nominal: true, effects: ['jedna stawka', 'małe spółki niżej', 'stawka rośnie z wielkością'] },
+    antitrust: { group: 'market', uiIcon: 'waga', effects: ['rzadkie kary', 'stan wyjściowy', 'częste analizy i kary'] },
+    energyPolicy: { group: 'energy', uiIcon: 'prad', nominal: true, effects: ['bez premii', 'premia dla węgla', 'premia dla gazu', 'premia dla atomu', 'premia dla OZE'] },
+    energySuppliers: { group: 'energy', uiIcon: 'firma', nominal: true, effects: ['ceny rynkowe', 'ceny mieszane', 'ceny regulowane'] },
+    climatePolicy: { group: 'energy', uiIcon: 'emisje', effects: ['bez opłat za emisje', 'niska opłata', 'średnia opłata, więcej OZE', 'wysoka opłata', 'bardzo wysoka, przemysł traci'] },
+    emissionTrading: { group: 'energy', uiIcon: 'emisje', effects: ['bez limitu emisji', 'limit −2% na rok, 30% uprawnień za darmo', 'limit −4% na rok, bez darmowych', 'limit −6% na rok, bez darmowych'] }
+};
+for (const [id, v] of Object.entries(LAW_VIEW)) Object.assign(SOCIAL_LAWS[id], v);
+const LAW_GROUPS = [['labour', 'Praca i socjal'], ['market', 'Rynek i spółki'], ['energy', 'Energia i klimat'], ['ministry', 'Polityki ministerstw'], ['sector', 'Polityki sektorowe']];
+const SECTOR_POLICY_IDS = Object.keys(SECTOR_POLICIES);
+for (const id of SECTOR_POLICY_IDS) SOCIAL_LAWS[id] = { name: SECTOR_POLICIES[id].name, icon: '', uiIcon: SECTOR_POLICIES[id].uiIcon, levels: ['wyłączona', 'włączona'], start: 0, sectorPolicy: true, group: 'sector', effects: ['bez skutku', Object.entries(SECTOR_POLICIES[id].effects).map(([s, pp]) => `${s} ${pp > 0 ? '+' : '−'}${String(Math.abs(pp)).replace('.', ',')} pp marży`).join(', ')] };
+/** Zmiana marży spółki z włączonych polityk (część przychodu), według segmentów. */
+function getSectorPolicyMarginAdj(stock) {
+    const laws = society?.laws;
+    if (!laws || !stock || stock.kind === 'share') return 0;
+    let total = 0;
+    for (const id of SECTOR_POLICY_IDS) {
+        if (!(Number(laws[id]) > 0)) continue;
+        const eff = SECTOR_POLICIES[id].effects;
+        for (const seg of getStockSegments(stock)) total += ((eff[seg.subsector] ?? eff[seg.sector]) || 0) / 100 * seg.share;
+    }
+    return total;
+}
 // Progi CIT: [mała spółka (dolne 50% kapitalizacji), duża (górne 10%)] — zmiana stawki w pp.
 const CORP_TAX_BRACKETS = [[0, 0], [-0.04, 0.02], [-0.06, 0.05]];
 // Ustawa antymonopolowa: próg KNF dla koncernu (udział w sektorze) i próg blokady fuzji przez urząd.
@@ -5294,19 +5678,92 @@ const RIGHTS_UNION_MULT = [0.7, 1, 1.5];
 
 // Programy partii: kierunek zmian ustaw i priorytet edukacji.
 const PARTY_PROGRAMS = {
-    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1]], education: 'high', deficit: 'cut' },
-    social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1]], education: 'high', deficit: 'cit' },
-    state:  { moves: [['rights', 1], ['housing', 1], ['tenderThreshold', 1]], education: 'high', deficit: 'cit' },
-    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1]], education: 'medium', deficit: 'cit' }
+    market: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 2, 'set'], ['bankTax', -1], ['digitalTax', -1], ['sugarTax', -1], ['alcoholTax', -1]], education: 'high', deficit: 'cut' },
+    social: { moves: [['corpTaxBrackets', 1], ['antitrust', 1], ['benefits', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['climatePolicy', 1], ['emissionTrading', 1], ['bankTax', 1], ['sugarTax', 1]], education: 'high', deficit: 'cit' },
+    green:  { moves: [['climatePolicy', 1], ['emissionTrading', 1], ['energyPolicy', 4, 'set'], ['antitrust', 1], ['rights', 1], ['benefits', 1], ['evSubsidy', 1]], education: 'high', deficit: 'cit' },
+    state:  { moves: [['rights', 1], ['housing', 1], ['tenderThreshold', 1], ['energySuppliers', 1], ['energyPolicy', 3, 'set']], education: 'high', deficit: 'cit' },
+    people: { moves: [['minWage', 1], ['benefits', 1], ['housing', 1], ['tenderThreshold', 1], ['climatePolicy', -1], ['emissionTrading', -1], ['energyPolicy', 1, 'set'], ['farmSubsidy', 1], ['housingRelief', 1]], education: 'medium', deficit: 'cit' },
+    tech:   { moves: [['emissionTrading', 1], ['rndRelief', 1], ['antitrust', 1], ['energySuppliers', 1], ['energyPolicy', 2, 'set']], education: 'high', deficit: 'cut' },
+    libert: { moves: [['minWage', -1], ['benefits', -1], ['housing', -1], ['rights', -1], ['tenderThreshold', -1], ['corpTaxBrackets', -1], ['antitrust', -1], ['energySuppliers', -1], ['climatePolicy', -1], ['emissionTrading', -1], ['bankTax', -1], ['digitalTax', -1], ['sugarTax', -1], ['alcoholTax', -1], ['farmSubsidy', -1], ['evSubsidy', -1], ['housingRelief', -1]], education: 'medium', deficit: 'cut' },
+    commie: { moves: [['bankTax', 1], ['digitalTax', 1], ['alcoholTax', -1], ['minWage', 1], ['benefits', 1], ['rights', 1], ['housing', 1], ['corpTaxBrackets', 1], ['antitrust', 1]], education: 'medium', deficit: 'cit' },
+    anarch: { moves: [], education: 'medium', deficit: 'cit' } // w koalicji blokuje zmiany ustaw (isLawBlockedByCoalition)
 };
-// Preferencje wyborcze klas: [Ludowcy, Blok Państwowy, Koalicja Rynkowa].
-const CLASS_VOTE = { poor: [35, 25, 10, 30], lowerMid: [30, 30, 25, 15], mid: [18, 32, 42, 8], upperMid: [10, 28, 57, 5], rich: [5, 20, 72, 3], veryRich: [5, 15, 78, 2] };
-const PARTY_IDS = ['people', 'state', 'market', 'social'];
+// Preferencje wyborcze klas (klasa → partia). Ludowcy, Blok, Koalicja i Socjaldemokraci jak w 0.13–0.17.1 (suma 100);
+// nowe typy dochodzą ponad 100 i przez normalizację zabierają poparcie proporcjonalnie (technokraci ok. 7,5%, libertarianie 4,4%, komuniści 4%, anarchiści 3%).
+const CLASS_VOTE = {
+    poor:     { people: 35, state: 25, market: 10, social: 30, green: 14, tech: 3,  libert: 2.5, commie: 9, anarch: 5 },
+    lowerMid: { people: 30, state: 30, market: 25, social: 15, green: 14, tech: 7,  libert: 3.5, commie: 6, anarch: 4 },
+    mid:      { people: 24, state: 36, market: 32, social: 8,  green: 14, tech: 11, libert: 5, commie: 3, anarch: 3 },
+    upperMid: { people: 14, state: 35, market: 46, social: 5,  green: 10, tech: 14, libert: 7, commie: 1, anarch: 2 }, // 0.17.1 S3
+    rich:     { people: 5,  state: 20, market: 72, social: 3,  green: 5,  tech: 12, libert: 9, commie: 0, anarch: 1 },
+    veryRich: { people: 5,  state: 15, market: 78, social: 2,  green: 4,  tech: 10, libert: 11, commie: 0, anarch: 1 }
+};
+const PARTY_IDS = ['people', 'state', 'market', 'social', 'tech', 'libert']; // partie na scenie: lustro macro.election.parties (ensureParties)
+// 0.17.2 E3: Zieloni — szansa na miejsce na starcie i wejście na wyborach przy wysokim zanieczyszczeniu.
+const GREENS_START_CHANCE = 0.25, GREENS_SWAP_POLLUTION = 60, GREENS_SWAP_CHANCE = 0.3, GREENS_POLLUTION_SUPPORT = 0.1;
+/** Scena zgodna z zapisem; brak listy (nowa gra i zapis do v26): 4 dawne partie + Partia Ekspertów + Zieloni albo Liga. */
+function ensureParties() {
+    const e = macro.election, saved = Array.isArray(e.parties) ? [...new Set(e.parties.filter(id => RULING_PARTIES[id]))] : [];
+    if (!saved.length) saved.push('people', 'state', 'market', 'social', 'tech', typeof society === 'object' && society?.greens === true ? 'green' : 'libert');
+    e.parties = saved;
+    for (const id of [e.ruling, e.coalition?.partner]) if (RULING_PARTIES[id] && !saved.includes(id)) saved.push(id);
+    if (!e.dropWatch || typeof e.dropWatch !== 'object') e.dropWatch = {};
+    syncParties();
+}
+function syncParties() { PARTY_IDS.splice(0, PARTY_IDS.length, ...macro.election.parties); }
+const isPartyInPower = id => macro.election.ruling === id || macro.election.coalition?.partner === id;
+/** Najsłabsza partia do wymiany: spoza rdzenia i spoza rządu. */
+function getWeakestParty(support = computePartySupport(false)) {
+    return PARTY_IDS.filter(id => !CORE_PARTIES.includes(id) && !isPartyInPower(id)).sort((a, b) => (support[a] || 0) - (support[b] || 0))[0] || null;
+}
+function replaceParty(out, next, support) {
+    const e = macro.election;
+    e.parties = e.parties.filter(id => id !== out);
+    if (next) e.parties.push(next);
+    if (out) delete e.dropWatch[out];
+    e.lastChange = { q: macro.quarter, out: out || null, outSupport: out ? Math.round((support?.[out] || 0) * 10) / 10 : null, in: next || null };
+    if (out === 'green' && society.greens === true) society.greens = false;
+    if (next === 'green') society.greens = true;
+    syncParties();
+}
+/** Na wyborach: przy wysokim zanieczyszczeniu Zieloni wchodzą na scenę (wolne miejsce albo miejsce najsłabszej partii spoza rdzenia i rządu). */
+function maybeSwapGreens(pollution = Number(society?.energy?.pollution) || 0, roll = Math.random()) {
+    const pressure = typeof getEcoPressure === 'function' ? getEcoPressure() : 0, strong = pressure >= (typeof ECO_PRESSURE_RULES === 'object' ? ECO_PRESSURE_RULES.greensPressure : 101); // 0.18.6 O5: przy presji ≥ 60 Zieloni wchodzą od zanieczyszczenia 50, z szansą 50%
+    if (PARTY_IDS.includes('green') || society.greens === true || pollution < (strong ? ECO_PRESSURE_RULES.greensPollution : GREENS_SWAP_POLLUTION) || roll >= (strong ? ECO_PRESSURE_RULES.greensChance : GREENS_SWAP_CHANCE)) return false;
+    const support = computePartySupport(false), out = PARTY_IDS.length < PARTY_SLOTS ? null : getWeakestParty(support);
+    if (PARTY_IDS.length >= PARTY_SLOTS && !out) return false;
+    replaceParty(out, 'green', support);
+    logSociety(`Zieloni wchodzą do polityki${out ? `, poza scenę schodzi ${RULING_PARTIES[out].name}` : ''}. Zanieczyszczenie stało się tematem wyborów.`);
+    return true;
+}
+/** Po wyborach: licznik partii poniżej progu, wyjście po 2 wyborach z rzędu, wejście z puli na wolne miejsce. Najwyżej 1 zmiana na wybory. */
+function updateDropWatch(support) {
+    const e = macro.election;
+    for (const id of PARTY_IDS) {
+        if (CORE_PARTIES.includes(id) || isPartyInPower(id) || support[id] >= PARTY_DROP_SUPPORT) delete e.dropWatch[id];
+        else e.dropWatch[id] = (e.dropWatch[id] || 0) + 1;
+    }
+}
+function updatePartyScene(support) {
+    const e = macro.election;
+    updateDropWatch(support);
+    const out = PARTY_IDS.filter(id => e.dropWatch[id] >= PARTY_DROP_ELECTIONS).sort((a, b) => support[a] - support[b])[0] || null;
+    const pool = out || PARTY_IDS.length < PARTY_SLOTS ? Object.keys(PARTY_ENTRY).filter(id => id !== out && !PARTY_IDS.includes(id) && PARTY_ENTRY[id]()) : [];
+    const next = pool.length ? getRandomElement(pool) : null;
+    if (!out && !next) return null;
+    replaceParty(out, next, support);
+    const parts = [out ? `${RULING_PARTIES[out].name} drugi raz poniżej progu ${PARTY_DROP_SUPPORT}% i znika ze sceny (${formatNumberPl(support[out], 1)}%)` : '', next ? `do Sejmu wchodzi ${RULING_PARTIES[next].name} (${RULING_PARTIES[next].type})` : ''].filter(Boolean);
+    logSociety(`Scena polityczna: ${parts.join('; ')}.`);
+    if (typeof pushNews === 'function') pushNews(`Scena polityczna: ${parts.join('; ')}.`);
+    return e.lastChange;
+}
 const COALITION_THRESHOLD = 0.40;
 // Socjaldemokraci (decyzja użytkownika): sami nie wygrywają — są koalicjantem lewicy i rosną w kryzysie.
 const SOCIAL_COALITION_MIN = 10;     // % poparcia, od którego Ludowcy / Blok Państwowy wolą ich jako koalicjanta
 const SOCIAL_CRISIS_BONUS = 6;       // pp przy złej koniunkturze
-const ELECTION_FATIGUE = 5;          // pp na każdą kadencję u władzy
+const ELECTION_FATIGUE_FIRST = 0;    // pp po pierwszej kadencji (0.17.1 S3: kara tylko za długie rządy)
+const ELECTION_FATIGUE = 6;          // pp za każdą kolejną kadencję u władzy (0.17.1 S3: łatwiejsza pierwsza reelekcja, droższe długie rządy; wcześniej 5 × kadencje)
+const getElectionFatigue = terms => ELECTION_FATIGUE_FIRST + ELECTION_FATIGUE * (Math.max(1, Number(terms) || 1) - 1);
 const ELECTION_BAD_TIMES = 10;       // pp przy złej koniunkturze
 const PROTEST_TO_PEOPLE = 0.75;      // część odpływu od rządzących, która trafia do Ludowców
 const DEFICIT_BOND_QUARTERS = 4;
@@ -5322,6 +5779,8 @@ function createSocietyState() {
     const state = {
         population: Math.round(getRandomInRange(36e6, 40e6)),
         classes,
+        classTarget: { ...classes },
+        income: null, // 0.19.1b B1: { gdp, pop, smooth }
         demandIndex: 1,
         education: 55,
         educationPriority: 'medium',
@@ -5355,6 +5814,8 @@ function ensureSocietyState() {
     society = { ...fresh, ...society };
     society.classes = { ...fresh.classes, ...(society.classes || {}) };
     society.laws = { ...fresh.laws, ...(society.laws || {}) };
+    ensureParties(); // 0.19.1a A1: po wczytaniu pola greens
+    if (typeof ensureMinistries === 'function') ensureMinistries(); // A2
     society.wages = { ...fresh.wages, ...(society.wages || {}) };
     society.migration = { ...fresh.migration, ...(society.migration || {}) };
     society.budget = { ...fresh.budget, ...(society.budget || {}) };
@@ -5411,10 +5872,11 @@ function getSocietyGrowthAdj(stock) {
 
 /** Jednorazowy mnożnik przychodów kwartału (epidemia, klęska) — nie zmienia bazy przychodów. */
 function getSocietyRevenueFactor(stock) {
-    if (typeof society !== 'object' || !society?.events?.length) return 1;
+    if (typeof society !== 'object' || !society) return 1;
     const sectors = getSocietySectorList(stock);
     if (!sectors.length) return 1;
-    let effect = 0;
+    let effect = sectors.includes('Medycyna') ? getHealthDemandAdj() / sectors.length : 0; // 0.19.1b B2
+    if (!society.events?.length) return 1 + effect;
     for (const event of society.events) {
         const def = DEMOGRAPHIC_EVENTS.find(e => e.id === event.id);
         if (!def?.revenue) continue;
@@ -5429,17 +5891,38 @@ function applyClassMobility(state, s, poorUp = 0) {
     const ids = SOCIETY_CLASSES.map(c => c.id);
     const shares = ids.map(id => Number(state.classes[id]) || 0);
     const next = [...shares];
-    if (s > 0) {
-        for (let i = 0; i < shares.length - 1; i++) { const moved = shares[i] * s; next[i] -= moved; next[i + 1] += moved; }
-    } else if (s < 0) {
-        for (let i = 1; i < shares.length; i++) { const moved = shares[i] * -s; next[i] -= moved; next[i - 1] += moved; }
-    }
-    if (poorUp > 0) { const moved = next[0] * poorUp; next[0] -= moved; next[1] += moved; }
-    // Wymiana pokoleń: powolny powrót do struktury startowej (bez dryfu do 0 albo 50%).
-    SOCIETY_CLASSES.forEach((cls, i) => { next[i] += (cls.start - next[i]) * CLASS_REVERSION; });
+    // 0.19.1b B1: przepływ przez granicę klas liczony od mniejszej z nich, więc cykl o średniej zero nie daje dryfu (klasa bardzo zamożna nie puchnie)
+    for (let i = 0; i < shares.length - 1; i++) { const moved = Math.min(shares[i], shares[i + 1]) * s; next[i] -= moved; next[i + 1] += moved; }
+    if (poorUp) { const moved = (poorUp > 0 ? next[0] : next[1]) * poorUp; next[0] -= moved; next[1] += moved; }
+    // Wymiana pokoleń: powolny powrót do celu struktury (0.19.1b B1: cel rośnie z realnym dochodem).
+    SOCIETY_CLASSES.forEach((cls, i) => { next[i] += ((state.classTarget?.[cls.id] ?? cls.start) - next[i]) * CLASS_REVERSION; });
     const total = next.reduce((a, b) => a + Math.max(0, b), 0) || 1;
     ids.forEach((id, i) => { state.classes[id] = Math.max(0, next[i]) / total; });
 }
+
+/** Struktura startowa przesunięta o szczebel: t > 0 w górę, t < 0 w dół. */
+function shiftClassStructure(t) {
+    const out = SOCIETY_CLASSES.map(c => c.start), n = out.length;
+    SOCIETY_CLASSES.forEach((c, i) => { const to = i + Math.sign(t); if (to >= 0 && to < n && t) { const moved = c.start * Math.abs(t); out[i] -= moved; out[to] += moved; } });
+    return Object.fromEntries(SOCIETY_CLASSES.map((c, i) => [c.id, out[i]]));
+}
+/** Co kwartał: realny dochód (płace realne × PKB na mieszkańca względem startu, wygładzony) i cel struktury. */
+function updateClassTarget() {
+    const inc = society.income || (society.income = { gdp: 1, pop: society.population, smooth: 1 });
+    inc.gdp *= 1 + (Number(macro?.gdpAnnual) || 0) / 4;
+    const now = getAverageWageIndex() * inc.gdp * inc.pop / Math.max(1, society.population);
+    inc.smooth += (now - inc.smooth) * CLASS_TARGET_RULES.smooth;
+    society.classTarget = shiftClassStructure(clampValue(CLASS_TARGET_RULES.income * Math.log(Math.max(0.2, inc.smooth)), -CLASS_TARGET_RULES.max, CLASS_TARGET_RULES.max));
+}
+/** Wskaźnik Giniego z klas (średnia różnica wag / 2 × średnia) + stała za rozrzut wewnątrz klas. */
+function getGini(classes = society.classes) {
+    const rows = SOCIETY_CLASSES.map(c => [Number(classes?.[c.id]) || 0, c.weight]), mean = rows.reduce((t, [p, w]) => t + p * w, 0) || 1;
+    let diff = 0;
+    for (const [p, w] of rows) for (const [q, v] of rows) diff += p * q * Math.abs(w - v);
+    return diff / (2 * mean) + GINI_RULES.spread;
+}
+/** Średnia, średnia wyższa i zamożne razem z bardzo zamożnymi (poziom życia). */
+const getMiddleUpperShare = (classes = society.classes) => ['mid', 'upperMid', 'rich', 'veryRich'].reduce((t, id) => t + (Number(classes?.[id]) || 0), 0);
 
 /** Dopisuje udział do klasy biednej (imigracja) i normalizuje sumę do 100%. */
 function addToPoorClass(share) {
@@ -5448,18 +5931,19 @@ function addToPoorClass(share) {
     for (const id of Object.keys(society.classes)) society.classes[id] /= total;
 }
 
-/** Przesunięcie klas z gospodarki: PKB, bezrobocie, inflacja. */
+/** Przesunięcie klas z gospodarki: PKB, bezrobocie, inflacja, edukacja. */
 function getClassMobilityShift() {
     const gdp = Number(macro?.gdpAnnual) || 0;
     const unemployment = Number(macro?.unemployment) || NATURAL_UNEMPLOYMENT;
     const inflation = Number(macro?.inflation) || INFLATION_TARGET;
-    return clampValue((gdp - 0.02) * 0.4 - (unemployment - 0.06) * 0.5 - (inflation - INFLATION_TARGET) * 0.2, -CLASS_MOBILITY_LIMIT, CLASS_MOBILITY_LIMIT);
+    const R = CLASS_SHIFT_RULES, education = ((Number(society?.education) || R.educationBase) - R.educationBase) * R.education;
+    return clampValue((gdp - R.gdpBase) * R.gdp - (unemployment - R.unemploymentBase) * R.unemployment - (inflation - R.inflationBase) * R.inflation + education, -CLASS_MOBILITY_LIMIT, CLASS_MOBILITY_LIMIT);
 }
 
 /** Wpis do dziennika bez osobnego maila (trafia do kwartalnego raportu kraju). */
 function logSociety(text, category = 'state') {
     if (typeof eventLog !== 'undefined') {
-        eventLog.unshift({ text, category });
+        eventLog.unshift({ text, category, q: macro?.quarter });
         if (typeof MAX_LOG_ENTRIES !== 'undefined' && eventLog.length > MAX_LOG_ENTRIES) eventLog.pop();
     }
     if (society) {
@@ -5522,7 +6006,8 @@ function drawEducationPriority() {
 /** Miasto rośnie razem z krajem (tempo krajowe co kwartał; składnik lokalny bez zmian). */
 function growCityWithCountry(growthRate) {
     if (typeof city !== 'object' || !city || !Number.isFinite(city.population)) return;
-    city.population = Math.max(1000, Math.round(city.population * (1 + growthRate)));
+    for (const c of typeof getOpenCities === 'function' ? getOpenCities() : [city]) if (Number.isFinite(c.population)) c.population = Math.max(1000, Math.round(c.population * (1 + growthRate)));
+    if (typeof updateCityResidents === 'function') updateCityResidents(); // 0.19.2a C1: mieszkańcy z udziałów
 }
 
 /** Co kwartał (z advanceMacroQuarter): demografia, klasy, popyt, rynek pracy, ustawy i budżet. */
@@ -5539,8 +6024,9 @@ function advanceSocietyQuarter() {
     if (typeof advanceSocialPolicy === 'function') advanceSocialPolicy();    // S5: ustawy, budżet
 
     const poorUp = typeof getLawPoorMobility === 'function' ? getLawPoorMobility() : 0;
+    updateClassTarget(); // 0.19.1b B1
     applyClassMobility(society, getClassMobilityShift(), poorUp);
-    society.demandIndex = getDemandIndex();
+    society.demandIndex = getDemandIndex() + (typeof getSecurityDemandAdj === 'function' ? getSecurityDemandAdj() : 0); // 0.17 S6: bezpieczeństwo
     advanceEducation();
 
     const growth = before > 0 ? society.population / before - 1 : 0;
@@ -5549,7 +6035,9 @@ function advanceSocietyQuarter() {
 
     society.history.push({
         quarter: society.quarter, population: society.population, demand: society.demandIndex, education: society.education,
-        poor: society.classes.poor, migration: society.migration.last, shortage: society.shortage, wages: { ...society.wages }
+        poor: society.classes.poor, migration: society.migration.last, shortage: society.shortage, wages: { ...society.wages },
+        classes: Object.fromEntries(Object.entries(society.classes).map(([id, v]) => [id, +v.toFixed(4)])), gini: +getGini().toFixed(4), // 0.19.1b B1
+        health: society.health?.index ?? null, science: society.science?.index ?? null // B2
     });
     if (society.history.length > SOCIETY_HISTORY_LIMIT) society.history.shift();
 }
@@ -5565,7 +6053,7 @@ function getSocietyUnemploymentShift() {
 }
 
 function formatPopulation(value) {
-    return `${(value / 1e6).toFixed(2).replace('.', ',')} mln`;
+    return `${formatNumberPl(value / 1e6, 2)} mln`;
 }
 
 // =================================================================================
@@ -5580,7 +6068,7 @@ const SPECIALIST_ADAPTATION = 0.1;
 
 function getSpecialistSupply() {
     const education = clampValue(Number(society.education) || 55, 0, 100);
-    return society.population * LABOR_FORCE_SHARE * (0.10 + education / 100 * 0.25) * (Number(society.specialistSupplyAdj) || 1);
+    return society.population * LABOR_FORCE_SHARE * (0.10 + education / 100 * 0.25) * (Number(society.specialistSupplyAdj) || 1) * getScienceSupplyFactor(); // 0.19.1b B2: nauka
 }
 
 /** Popyt spółek na specjalistów jako indeks względem ich zatrudnienia na starcie (debiuty nie zawyżają popytu). */
@@ -5651,11 +6139,12 @@ function advanceWages() {
 function getCountryAttractiveness() {
     const satisfaction = typeof getAverageSatisfaction === 'function' ? getAverageSatisfaction() : 60;
     const unemployment = Number(macro?.unemployment) || NATURAL_UNEMPLOYMENT;
-    return clampValue(0.4 * satisfaction + 0.3 * 50 * getAverageWageIndex() + 0.3 * (100 - unemployment * 500), 0, 100);
+    const life = typeof getLifeAttractiveness === 'function' ? getLifeAttractiveness() : 0; // 0.17.2 E6: poziom życia
+    return clampValue(0.4 * satisfaction + 0.3 * 50 * getAverageWageIndex() + 0.3 * (100 - unemployment * 500) + life, 0, 100);
 }
 
 function advanceMigration() {
-    const m = society.migration;
+    const m = society.migration, pop0 = society.population; // 0.19.2a C5: zmiana ludności kraju rozkłada się na miasta
     const attractiveness = getCountryAttractiveness();
     m.attractiveness = attractiveness;
     const net = Math.round((attractiveness - 50) * 0.00004 * society.population);
@@ -5673,6 +6162,7 @@ function advanceMigration() {
         logSociety('✈️ Fala emigracji: kraj od roku traci atrakcyjność, wyjeżdżają głównie specjaliści. Niedobór talentów rośnie.');
         if (typeof unlockAcademyEntry === 'function') unlockAcademyEntry('drenaz');
     }
+    if (typeof distributeCountryMigration === 'function') distributeCountryMigration(pop0, society.population);
 }
 
 function advanceLaborMarket() {
@@ -5688,13 +6178,14 @@ const LAW_ANNOUNCEMENT_EFFECTS = {
     minWage:  { 1: { 'Żywność': -0.015, 'Usługi': -0.02, 'Turystyka': -0.02, 'Budowlany': -0.015 }, '-1': { 'Usługi': 0.01, 'Turystyka': 0.01, 'Budowlany': 0.01 } },
     benefits: { 1: { 'Żywność': 0.015, 'Dobra konsumpcyjne': 0.015 }, '-1': { 'Żywność': -0.01, 'Dobra konsumpcyjne': -0.01 } },
     housing:  { 1: { 'Budowlany': 0.04, 'Nieruchomości': 0.03 }, '-1': { 'Budowlany': -0.03, 'Nieruchomości': -0.02 } },
-    rights:   { 1: { 'Przemysł': -0.01, 'Budowlany': -0.01, 'Usługi': -0.01 }, '-1': { 'Przemysł': 0.01, 'Budowlany': 0.01, 'Usługi': 0.01 } }
+    rights:   { 1: { 'Przemysł': -0.01, 'Budowlany': -0.01, 'Usługi': -0.01 }, '-1': { 'Przemysł': 0.01, 'Budowlany': 0.01, 'Usługi': 0.01 } },
+    emissionTrading: { 1: { 'Energia': -0.015, 'Chemia': -0.01, 'Przemysł': -0.01 }, '-1': { 'Energia': 0.015, 'Chemia': 0.01, 'Przemysł': 0.01 } } // 0.19.1a A3
 };
 
-/** Przesunięcia biednych do średniej niższej z ustaw (na kwartał). */
+/** Przesunięcia biednych do średniej niższej z ustaw (na kwartał) względem poziomu startowego (0.19.1b B1). */
 function getLawPoorMobility() {
     const laws = society?.laws || {};
-    return 0.002 * (Number(laws.minWage) || 0) + 0.0015 * (Number(laws.housing) || 0);
+    return 0.002 * ((Number(laws.minWage) || 0) - SOCIAL_LAWS.minWage.start) + 0.0015 * ((Number(laws.housing) || 0) - SOCIAL_LAWS.housing.start);
 }
 
 function describeLawLevel(lawId, level = society.laws[lawId]) {
@@ -5713,33 +6204,67 @@ function getLawMakingParty(withPartner = false) {
     return election?.ruling || 'market';
 }
 
+/** 0.19.1a A5: udany lobbing waży ruch ×3; ruch spoza programu wchodzi na listę z wagą 1. Wpisy zużywają się przy wyborze ustawy. */
+const LOBBY_LAW_WEIGHT = 3;
+function pickWithLobby(options) {
+    const pool = options.map(([law, delta]) => ({ law, delta, w: 1 }));
+    for (const b of society.lobbyBoosts || []) {
+        const hit = pool.find(o => o.law === b.law && Math.sign(o.delta) === b.dir), level = Number(society.laws[b.law]) || 0;
+        if (hit) hit.w *= LOBBY_LAW_WEIGHT;
+        else if (SOCIAL_LAWS[b.law] && level + b.dir >= 0 && level + b.dir < SOCIAL_LAWS[b.law].levels.length && !(b.law === 'tenderThreshold' && level + b.dir > getTenderThresholdKnfCap())) pool.push({ law: b.law, delta: b.dir, w: 1 });
+    }
+    society.lobbyBoosts = [];
+    let r = Math.random() * pool.reduce((t, o) => t + o.w, 0);
+    for (const o of pool) { r -= o.w; if (r < 0) return [o.law, o.delta]; }
+    return pool.length ? [pool[pool.length - 1].law, pool[pool.length - 1].delta] : null;
+}
+/** Plan zmiany ustawy na następny kwartał (85% szans); po zmianie rządu plan przepada. */
+function planNextLaw() {
+    const party = getLawMakingParty(true), change = Math.random() < 0.85 ? pickLawChange(party) : null;
+    society.plannedLaw = { party, law: change ? change[0] : null, delta: change ? change[1] : 0, q: macro.quarter };
+    return society.plannedLaw;
+}
+function isPlannedLawValid(plan) {
+    const to = (Number(society.laws[plan.law]) || 0) + plan.delta;
+    return isPartyInPower(plan.party) && !isLawBlockedByCoalition() && Boolean(SOCIAL_LAWS[plan.law]) && to >= 0 && to < SOCIAL_LAWS[plan.law].levels.length && !(plan.law === 'tenderThreshold' && to > getTenderThresholdKnfCap());
+}
+const isLawBlockedByCoalition = () => macro?.election?.coalition?.partner === 'anarch' || (Number(society?.lawBlockUntil) || 0) > macro.quarter; // A1: anarchiści w koalicji blokują zmiany ustaw
 function pickLawChange(partyId = getLawMakingParty()) {
+    if (isLawBlockedByCoalition()) return null;
     const program = PARTY_PROGRAMS[partyId] || PARTY_PROGRAMS.market;
-    const options = program.moves.filter(([law, delta]) => {
+    // ['ustawa', poziom, 'set']: ustawa bez kierunku (polityka energetyczna), partia chce konkretnej opcji
+    const moves = program.moves.map(([law, value, mode]) => [law, mode === 'set' ? value - (Number(society.laws[law]) || 0) : value]);
+    const options = moves.filter(([law, delta]) => {
+        if (!delta) return false;
         const level = Number(society.laws[law]) || 0;
         if (law === 'tenderThreshold' && level + delta > getTenderThresholdKnfCap()) return false; // partia nie przeforsuje progu ponad limit KNF
         return level + delta >= 0 && level + delta < SOCIAL_LAWS[law].levels.length;
     });
-    return options.length ? getRandomElement(options) : null;
+    return pickWithLobby(options);
+}
+
+/** Polityka sektorowa: 1 pp marży = 2% kursu przy zapowiedzi. Podsektory działają tylko na marżę. */
+function getSectorPolicyPriceEffects(id, delta) { return Object.fromEntries(Object.entries(SECTOR_POLICIES[id].effects).map(([s, pp]) => [s, pp * 0.02 * Math.sign(delta)])); }
+/** Impuls ceny po zapowiedzi ustawy albo decyzji ministra (0.19.1a A2: wspólne). */
+function applyLawPriceEffects(effects, law = null) {
+    if (!effects || typeof stocks === 'undefined' || typeof applyPriceEffect !== 'function') return;
+    for (const stock of stocks) {
+        if (stock.assetType || stock.isBankrupt) continue;
+        const values = (stock.sector || []).map(sector => effects[sector]).filter(v => v !== undefined);
+        if (!values.length) continue;
+        applyPriceEffect(stock.symbol, values[0] * getRandomInRange(0.8, 1.2), values[0] > 0 ? 'positive' : 'negative', 'market');
+        if (values[0] > 0 && law === 'housing' && typeof noteMentorEvent === 'function' && typeof playerPortfolio !== 'undefined' && playerPortfolio[stock.symbol]?.shares > 0) noteMentorEvent('lawAnnouncement', stock);
+    }
 }
 
 /** Zapowiedź zmiany ustawy kwartał wcześniej: rynek reaguje na zapowiedź (dyskontowanie). */
 function announceLawChange(law, delta, partyId = getLawMakingParty(), reason = '') {
     const from = Number(society.laws[law]) || 0;
     society.pendingLaw = { law, delta, from, to: from + delta, party: partyId, effectiveQuarter: society.quarter + 1, reason };
-    const effects = LAW_ANNOUNCEMENT_EFFECTS[law]?.[delta > 0 ? 1 : '-1'] || {};
-    if (typeof stocks !== 'undefined' && typeof applyPriceEffect === 'function') {
-        for (const stock of stocks) {
-            if (stock.assetType || stock.isBankrupt) continue;
-            const values = (stock.sector || []).map(sector => effects[sector]).filter(v => v !== undefined);
-            if (values.length) {
-                applyPriceEffect(stock.symbol, values[0] * getRandomInRange(0.8, 1.2), values[0] > 0 ? 'positive' : 'negative', 'market');
-                if (values[0] > 0 && law === 'housing' && typeof noteMentorEvent === 'function' && typeof playerPortfolio !== 'undefined' && playerPortfolio[stock.symbol]?.shares > 0) noteMentorEvent('lawAnnouncement', stock);
-            }
-        }
-    }
+    const effects = SECTOR_POLICIES[law] ? getSectorPolicyPriceEffects(law, delta) : LAW_ANNOUNCEMENT_EFFECTS[law]?.[delta > 0 ? 1 : '-1'] || {};
+    applyLawPriceEffects(effects, law);
     society.lastAnnouncement = { ...society.pendingLaw, quarter: society.quarter };
-    logSociety(`📜 Zapowiedź ustawy: ${SOCIAL_LAWS[law].icon} ${SOCIAL_LAWS[law].name} — ${describeLawLevel(law, from)} → ${describeLawLevel(law, from + delta)} od przyszłego kwartału (${RULING_PARTIES[partyId]?.name || 'rząd'}${reason ? `, ${reason}` : ''}). Rynek dyskontuje zapowiedź.`);
+    logSociety(`Zapowiedź ustawy: ${SOCIAL_LAWS[law].name} — ${describeLawLevel(law, from)} → ${describeLawLevel(law, from + delta)} od przyszłego kwartału (${RULING_PARTIES[partyId]?.name || 'rząd'}${reason ? `, ${reason}` : ''}). Rynek dyskontuje zapowiedź.`);
     const affected = Object.keys(effects);
     if (typeof unlockAcademyEntry === 'function' && typeof playerPortfolio !== 'undefined' && stocks.some(s => (playerPortfolio[s.symbol]?.shares || 0) > 0 && s.sector?.some(sec => affected.includes(sec)))) unlockAcademyEntry('zapowiedz');
 }
@@ -5749,6 +6274,7 @@ function applyPendingLaw() {
     if (!pending || pending.effectiveQuarter > society.quarter) return null;
     society.pendingLaw = null;
     const law = pending.law;
+    society.lawLast = { ...(society.lawLast || {}), [law]: { q: macro.quarter, from: Number(society.laws[law]) || 0, to: pending.to } }; // 0.19.1a A4
     society.laws[law] = clampValue(pending.to, 0, SOCIAL_LAWS[law].levels.length - 1);
     society.lawChanges[law] = (society.lawChanges[law] || 0) + 1;
     if (law === 'housing' && pending.delta > 0) society.housingProgram = HOUSING_PROGRAM_QUARTERS;
@@ -5795,7 +6321,7 @@ function commissionSocialHousing() {
 
 /** CIT spółek: 19% + ewentualna podwyżka po długim deficycie. */
 function getCompanyIncomeTaxRate(stock = null) {
-    return Math.max(0, COMPANY_INCOME_TAX_RATE + (typeof society === 'object' && society ? Number(society.budget?.citAdd) || 0 : 0) + getCorpTaxSizeAdj(stock));
+    return Math.max(0, COMPANY_INCOME_TAX_RATE + (typeof society === 'object' && society ? Number(society.budget?.citAdd) || 0 : 0) + getCorpTaxSizeAdj(stock) - (stock?.shadyActs && isShadyActActive(stock, 'profitShift') ? SHADY_ACTS.profitShift.tax : 0)); // 0.19.1a A12: transfer zysków
 }
 
 /** Premia w rentowności obligacji skarbowych przy utrzymującym się deficycie. */
@@ -5827,12 +6353,15 @@ function settleSocialBudget() {
     governmentTreasury += laborTaxes - benefits;
     budget.socialSpending = benefits + extra;
     budget.laborTaxes = laborTaxes;
-    if (!(cit > 0)) return;
+    if (!(cit > 0)) { for (const id of SERVICE_IDS) budget[`${id}Spending`] = 0; return; } // 0.19.1c S2
     const revenue = cit + laborTaxes;
     const baseline = cit + laborTaxesGross;
     if (!(budget.publicServices > 0)) budget.publicServices = baseline * 0.97;
     budget.revenue = revenue;
-    budget.spending = budget.publicServices + benefits + extra;
+    budget.infrastructureSpending = typeof settleInfraBudget === 'function' ? settleInfraBudget(revenue) : 0; // 0.17 S5: ustawa + raty projektów
+    budget.defense = typeof settleDefenseBudget === 'function' ? settleDefenseBudget(revenue) : 0; // 0.17 S6: budżet obronny
+    const services = settleServiceMinistries(revenue); // 0.19.1b B3: zdrowie i nauka (do salda tylko ponad poziom startowy)
+    budget.spending = budget.publicServices + benefits + extra + budget.infrastructureSpending + budget.defense + services;
     budget.balance = revenue - budget.spending;
     budget.hasBalance = true;
     budget.publicServices = budget.publicServices * 0.8 + baseline * 0.97 * 0.2; // usługi publiczne: sztywne, z opóźnieniem
@@ -5857,23 +6386,21 @@ function updateBudgetBalance() {
         if (cut && !society.pendingLaw) announceLawChange('benefits', -1, party, 'cięcie wydatków po 2 latach deficytu');
         else if (budget.citAdd < DEFICIT_CIT_STEP * 2) {
             budget.citAdd += DEFICIT_CIT_STEP;
-            logSociety(`🏦 Dwa lata deficytu: rząd podnosi CIT o 2 pp (do ${((COMPANY_INCOME_TAX_RATE + budget.citAdd) * 100).toFixed(0)}%). Zyski spółek po podatku spadną.`);
+            logSociety(`🏦 Dwa lata deficytu: rząd podnosi CIT o 2 pp (do ${formatNumberPl(((COMPANY_INCOME_TAX_RATE + budget.citAdd) * 100), 0)}%). Zyski spółek po podatku spadną.`);
         }
     }
 }
 
 // 0.15.4 P7: programy socjalne jako wydatki skarbu. Wcześniej regularne wydatki państwa były tylko „na papierze” (publicServices nie
 // schodziły ze skarbu), więc Skarb Państwa rósł o ok. 330 mln zł rocznie do miliardów bez żadnego zastosowania. Teraz skarb finansuje
-// 3 małe programy z nadwyżki ponad rezerwę (10% nadwyżki na kwartał, najwyżej kwartalna baza podatkowa); skutki skalują się
+// programy z nadwyżki ponad rezerwę (10% nadwyżki na kwartał, najwyżej kwartalna baza podatkowa); skutki skalują się
 // z poziomem finansowania (pełne od połowy bazy podatkowej, więcej zmniejsza tylko skarb). Programy nie wchodzą do salda budżetu (deficyt, premia obligacji, CIT) — są finansowane z zapasu skarbu.
 const SOCIAL_PROGRAM_RESERVE = 50_000_000;
 const SOCIAL_PROGRAM_RATE = 0.10;
 const SOCIAL_PROGRAM_CAP = 1.0;            // × kwartalna baza podatkowa (limit wydatku)
 const SOCIAL_PROGRAM_FULL = 0.5;           // × kwartalna baza podatkowa: finansowanie dające pełne skutki
 const SOCIAL_PROGRAMS = [
-    { id: 'families', name: 'Wsparcie rodzin', share: 0.40, text: 'część klasy biednej awansuje do średniej niższej (−0,05 pp biednych na kwartał przy pełnym finansowaniu)' },
-    { id: 'schools', name: 'Oświata', share: 0.30, text: 'rośnie cel edukacji (do +8 punktów), więcej specjalistów na rynku pracy' },
-    { id: 'health', name: 'Ochrona zdrowia', share: 0.30, text: 'szybszy wzrost populacji (+0,02% na kwartał przy pełnym finansowaniu)' }
+    { id: 'families', name: 'Wsparcie rodzin', share: 0.20 } // najmniej 20% dawnej puli; 0.19.1b B3: oświatę i ochronę zdrowia przejęły Ministerstwa Nauki i Zdrowia
 ];
 
 /** Co kwartał: wydatki na programy socjalne ze skarbu i ich skutki (intensywność 0…1 = finansowanie / limit). */
@@ -5885,34 +6412,42 @@ function settleSocialPrograms() {
     const spend = Math.min(Math.max(0, governmentTreasury - SOCIAL_PROGRAM_RESERVE) * SOCIAL_PROGRAM_RATE, cap);
     const intensity = base > 0 ? Math.min(1, Math.max(0, spend) / (base * SOCIAL_PROGRAM_FULL)) : 0;
     if (spend > 0) {
-        governmentTreasury -= spend;
-        budget.programSpending = spend;
-        for (const program of SOCIAL_PROGRAMS) budget.programs[program.id] = spend * program.share;
+        budget.programSpending = budget.programs.families = Math.max(spend * SOCIAL_PROGRAMS[0].share, spend - (Number(budget.healthSpending) || 0) - (Number(budget.scienceSpending) || 0)); // B3: razem z ministerstwami tyle co dawne trzy programy
+        governmentTreasury -= budget.programSpending;
     }
     const classes = society.classes;
     const shift = Math.min(classes.poor || 0, 0.0005 * intensity);
     classes.poor -= shift; classes.lowerMid = (classes.lowerMid || 0) + shift;          // wsparcie rodzin
-    society.educationBonus = Math.min(8, (Number(society.educationBonus) || 0) * 0.95 + 0.4 * intensity); // oświata: cel edukacji rośnie, bez finansowania zanika
-    society.population = Math.round(society.population * (1 + 0.0002 * intensity));       // ochrona zdrowia
-    return spend;
+    society.educationBonus = Math.min(8, (Number(society.educationBonus) || 0) * 0.95 + 0.4 * Math.min(1, getServiceFunding('science'))); // B3: Ministerstwo Nauki; cel edukacji rośnie, bez finansowania zanika
+    society.population = Math.round(society.population * (1 + 0.0002 * Math.min(1, getServiceFunding('health')))); // B3: Ministerstwo Zdrowia
+    return budget.programSpending;
 }
 
 function advanceSocialPolicy() {
     applyPendingLaw();
     settleSocialBudget();
     settleSocialPrograms();
+    if (typeof processMinistriesQuarterly === 'function') processMinistriesQuarterly(); // 0.19.1a A2: decyzje ministrów i plan inwestycji
+    processPublicIndices(); // 0.19.1b B2: zdrowie i nauka
+    if (typeof processInfraQuarterly === 'function') processInfraQuarterly(); // 0.17 S5: zużycie, przetargi, nowe projekty
+    if (typeof processEnergyQuarterly === 'function') processEnergyQuarterly(); // 0.17.2 E2: prąd
     if (society.housingProgram > 0) {
         society.housingProgram--;
         if (Math.random() < 0.5 * Math.max(1, Number(society.laws.housing) || 0)) commissionSocialHousing();
     }
+    if (typeof processLobbyQuarterly === 'function') processLobbyQuarterly(); // 0.19.1a A5, A14
     society.lawTimer--;
+    // 0.19.1a A6: rząd wybiera ustawę kwartał przed zapowiedzią (poufna informacja z Nepotyzmu 3)
+    if (society.lawTimer <= 1 && !society.plannedLaw) planNextLaw();
     if (society.lawTimer <= 0) {
         society.lawTimer = 4;
-        const party = getLawMakingParty(true);
-        const change = !society.pendingLaw && Math.random() < 0.85 ? pickLawChange(party) : null;
-        if (change) announceLawChange(change[0], change[1], party);
+        const plan = society.plannedLaw;
+        society.plannedLaw = null;
+        if (plan?.law && !society.pendingLaw && isPlannedLawValid(plan)) announceLawChange(plan.law, plan.delta, plan.party);
     }
     updateBudgetBalance();
+    if (typeof processNepotismQuarterly === 'function') processNepotismQuarterly(); // 0.19.1a A6
+    processPartyEventsQuarterly(); // 0.19.1a A7
 }
 
 // ---------------------------------------------------------------------------------
@@ -5924,11 +6459,15 @@ function getClassBasedSupport() {
     const support = Object.fromEntries(PARTY_IDS.map(id => [id, 0]));
     for (const cls of SOCIETY_CLASSES) {
         const share = Number(society?.classes?.[cls.id]) || 0;
-        const prefs = CLASS_VOTE[cls.id];
-        PARTY_IDS.forEach((id, i) => { support[id] += share * prefs[i]; });
+        PARTY_IDS.forEach(id => { support[id] += share * (CLASS_VOTE[cls.id][id] || 0); });
     }
+    const total = PARTY_IDS.reduce((sum, id) => sum + support[id], 0) || 1;
+    PARTY_IDS.forEach(id => { support[id] = support[id] / total * 100; });
     return support;
 }
+/** Lewica protestu i koalicji: najsilniejsza z partii spoza Ludowców (Socjaldemokraci, Zieloni, komuniści). */
+const LEFT_PARTIES = ['social', 'green', 'commie'];
+function getLeftParty(support) { return PARTY_IDS.filter(id => LEFT_PARTIES.includes(id) && support[id] > 0).sort((a, b) => support[b] - support[a])[0] || null; }
 
 /** Poparcie partii (w %, suma 100): klasy, zmęczenie władzą, koniunktura, darowizny, szum ±5 pp. */
 function computePartySupport(withNoise = true) {
@@ -5939,20 +6478,26 @@ function computePartySupport(withNoise = true) {
     // Zmęczenie władzą rośnie z każdą kadencją; zła koniunktura (recesja, inflacja, bezrobocie) szkodzi rządzącym,
     // a głosy protestu zbierają głównie Ludowcy.
     const badTimes = economyCycle.phase === 'recession' || macro.inflation > 0.05 || macro.unemployment > 0.09;
-    const penalty = ELECTION_FATIGUE * Math.max(1, Number(election.terms) || 1) + (badTimes ? ELECTION_BAD_TIMES : 0);
+    const penalty = getElectionFatigue(election.terms) + (badTimes ? ELECTION_BAD_TIMES : 0);
     if (support[ruling] !== undefined) {
         support[ruling] -= penalty;
         const others = PARTY_IDS.filter(id => id !== ruling);
         // Głosy protestu: głównie partie lewicowe (Ludowcy, Socjaldemokraci), reszta po równo.
-        const protest = others.filter(id => id === 'people' || id === 'social'), rest = others.filter(id => !protest.includes(id));
-        others.forEach(id => { support[id] += penalty * (protest.includes(id) ? (rest.length ? PROTEST_TO_PEOPLE : 1) / protest.length : (1 - PROTEST_TO_PEOPLE) / rest.length); });
+        const left = getLeftParty(support), protest = others.filter(id => id === 'people' || id === left), rest = others.filter(id => !protest.includes(id)), restSum = rest.reduce((t, id) => t + support[id], 0) || 1;
+        others.forEach(id => { support[id] += penalty * (protest.includes(id) ? (rest.length ? PROTEST_TO_PEOPLE : 1) / protest.length : (1 - PROTEST_TO_PEOPLE) * support[id] / restSum); }); // 0.19.1a A1: reszta proporcjonalnie do poparcia
     }
-    if (badTimes && ruling !== 'social') support.social += SOCIAL_CRISIS_BONUS;
-    const donations = election.donations || {};
-    const assets = Math.max(1, typeof getFundAssets === 'function' && playerFund ? getFundAssets() : 1);
-    PARTY_IDS.forEach(id => { support[id] += Math.min(10, (Number(donations[id]) || 0) / assets * 500); });
-    if (withNoise) PARTY_IDS.forEach(id => { support[id] += (Math.random() - 0.5) * 10; });
+    if (badTimes && ruling !== 'social' && support.social !== undefined) support.social += SOCIAL_CRISIS_BONUS;
+    if (support[ruling] !== undefined && typeof getLifeVoteAdj === 'function') support[ruling] += getLifeVoteAdj(); // 0.17.2 E6
+    if (support[ruling] !== undefined && typeof getBigEventGovPenalty === 'function') support[ruling] -= getBigEventGovPenalty(); // 0.19.2c D6: odebrana wielka impreza
+    if (support.green !== undefined) support.green += Math.max(0, (Number(society.energy?.pollution) || 0) - 30) * GREENS_POLLUTION_SUPPORT + (typeof getEcoPressure === 'function' ? getEcoPressure() * ECO_PRESSURE_RULES.greensSupport : 0); // 0.18.6 O5: + presja × 0,05 pp
+    const gini = getGini(); // 0.19.1b B1: nierówności
+    if (gini > GINI_RULES.high) for (const id of ['people', 'commie']) { if (support[id] !== undefined) support[id] += (gini - GINI_RULES.high) * GINI_RULES.protest; }
+    else if (gini < GINI_RULES.low && support[ruling] !== undefined) support[ruling] += GINI_RULES.gov;
+    { const b = typeof getLocalElectionBonus === 'function' ? getLocalElectionBonus() : null; if (b && support[b] !== undefined) support[b] += LOCAL_ELECTION_RULES.sejmBonus; } // 0.19.2a C4: partia z ≥ 50% miast
+    PARTY_IDS.forEach(id => { support[id] *= 1 + SPONSOR_RULES.boost * getSponsorPackages(id); }); // 0.19.1a A5: pakiety sponsoringu zamiast dawnego +10 pp z kwoty
+    if (withNoise) PARTY_IDS.forEach(id => { support[id] += (Math.random() - 0.5) * 10 * Math.min(1, support[id] / 20); }); // 0.19.1a A1: mała partia ma mniejszy błąd sondażu
     PARTY_IDS.forEach(id => { support[id] = Math.max(1, support[id]); });
+    if (support.anarch !== undefined) support.anarch = Math.min(support.anarch, PARTY_IDS.reduce((t, id) => t + (id === 'anarch' ? 0 : support[id]), 0) * ANARCH_SUPPORT_CAP / (100 - ANARCH_SUPPORT_CAP));
     const total = PARTY_IDS.reduce((sum, id) => sum + support[id], 0);
     PARTY_IDS.forEach(id => { support[id] = support[id] / total * 100; });
     return support;
@@ -5960,10 +6505,10 @@ function computePartySupport(withNoise = true) {
 
 /** Wynik wyborów: zwycięzca, a przy < 40% koalicja z drugą partią (parametry ważone poparciem). */
 function resolveElection(support) {
-    const ranked = [...PARTY_IDS].sort((a, b) => support[b] - support[a]);
-    const winner = ranked[0];
+    const ranked = PARTY_IDS.filter(id => support[id] > 0).sort((a, b) => support[b] - support[a]);
+    const winner = ranked.find(id => id !== 'anarch');
     // Ludowcy i Blok Państwowy wolą Socjaldemokratów jako koalicjanta, jeśli ci mają choć 10%.
-    const partner = (winner === 'people' || winner === 'state') && support.social >= SOCIAL_COALITION_MIN ? 'social' : ranked[1];
+    const left = getLeftParty(support), partner = (winner === 'people' || winner === 'state') && left && support[left] >= SOCIAL_COALITION_MIN ? left : ranked.find(id => id !== winner);
     const coalition = support[winner] < COALITION_THRESHOLD * 100 ? { partner, weights: { [winner]: support[winner], [partner]: support[partner] } } : null;
     return { winner, coalition, support };
 }
@@ -5982,6 +6527,79 @@ function getRulingParty() {
         nationalization: Math.round(mix('nationalization') * 100) / 100,
         subsidies: Math.round(mix('subsidies') * 100) / 100,
         stateMood: mix('stateMood'),
+        defenseShare: mix('defenseShare'),
         coalition: true
     };
+}
+
+// =================================================================================
+// 0.18.1 P2: ADAPTER ŁAŃCUCHÓW — zbiera jednostki „podsektor × kraj” ze spółek krajowych i obcych (przychód ostatniego kwartału w PLN,
+// produkcja surowców z profilu surowcowego), woła stepChains (chains.js, czysty moduł) raz na kwartał po raportach.
+// =================================================================================
+const CHAIN_CONTRACT_GOOD = { iron: 'iron_ore', copper: 'copper', coal: 'coal', oil: 'oil', gas: 'gas', grain: 'grain', gold: 'gold', uranium: 'uranium' };
+function getChainUnitKey(sector, subsector) { return subsector ? `${sector}/${subsector}` : sector; }
+function collectChainRows() {
+    const rows = [], home = typeof getStartCountry === 'function' ? getStartCountry() : 'PL';
+    const productsOf = (stock, revenue) => {
+        const prof = typeof getStockCommodityProfile === 'function' ? getStockCommodityProfile(stock) : null, out = {};
+        for (const [id, w] of Object.entries(prof?.product || {})) if (CHAIN_CONTRACT_GOOD[id] && w > 0) out[CHAIN_CONTRACT_GOOD[id]] = revenue * w;
+        for (const [g, w] of Object.entries(typeof CHAIN_COMPANY_PRODUCTS === 'object' ? CHAIN_COMPANY_PRODUCTS[stock.kind === 'share' ? stock.id : stock.symbol] || {} : {})) out[g] = (out[g] || 0) + revenue * w; // 0.18.2 G1
+        for (const [g, [parent, w]] of Object.entries(typeof CHAIN_COPRODUCTS === 'object' ? CHAIN_COPRODUCTS : {})) if (out[parent] > 0) out[g] = (out[g] || 0) + out[parent] * w; // srebro z miedzi, siarka z ropy
+        return out;
+    };
+    for (const stock of stocks) {
+        if (stock.assetType || stock.isBankrupt) continue;
+        const h = stock.fundamentals?.history?.[stock.fundamentals.history.length - 1];
+        if (!(h?.revenue > 0)) continue;
+        const priority = Boolean(stock.isStateOwned) || getMainSector(stock) === 'Obronność';
+        const products = productsOf(stock, h.revenue), prev = stock.fundamentals.history[stock.fundamentals.history.length - 2]?.revenue || 0;
+        const tech = Number(stock.departments?.research?.level) || 0; // M3: poziom badań spółki
+        getStockSegments(stock).forEach((seg, n) => rows.push({ key: getChainUnitKey(seg.sector, seg.subsector), country: home, revenue: h.revenue * seg.share, prev: prev * seg.share, products: n === 0 ? products : {}, priority, tech }));
+    }
+    for (const i of (typeof getForeignIssuerList === 'function' ? getForeignIssuerList() : [])) {
+        const h = i.fundamentals?.history?.[i.fundamentals.history.length - 1];
+        if (i.kind !== 'share' || !(h?.revenue > 0)) continue;
+        const fx = toPln(1, i.currency), rev = h.revenue * fx, prev = (i.fundamentals.history[i.fundamentals.history.length - 2]?.revenue || 0) * fx, products = productsOf(i, rev), priority = Boolean(i.state) || i.sectors[0]?.[0] === 'Obronność';
+        i.sectors.forEach(([sector, share], n) => rows.push({ key: getChainUnitKey(sector, n === 0 ? i.subsector : null), country: i.country, revenue: rev * share, prev: prev * share, products: n === 0 ? products : {}, priority }));
+    }
+    if (typeof MINT_ACTIVE !== 'undefined' && MINT_ACTIVE) { // 0.18.2 G7: Mennica państwowa (bez akcji) — skala: 2% przychodu banków kraju startowego
+        const banks = rows.filter(r => r.country === home && r.key.startsWith('Bankowość')).reduce((a, r) => a + r.revenue, 0), prevBanks = rows.filter(r => r.country === home && r.key.startsWith('Bankowość')).reduce((a, r) => a + (r.prev || 0), 0);
+        if (banks > 0) rows.push({ key: 'Mennica', country: home, revenue: banks * 0.02, prev: prevBanks * 0.02, products: {}, priority: true });
+    }
+    return rows;
+}
+/** Przepustowość importu kraju (0.17 S5: porty i magistrale kraju startowego; kraje obce 1). */
+function getChainImportCapacity(country) {
+    const home = typeof getStartCountry === 'function' ? getStartCountry() : 'PL', shock = getChainShocks();
+    const m = shock ? (shock[`import|${country}`] ?? shock['import|*'] ?? 1) : 1; // P4: blokada cieśniny, strajk portowy
+    if (country !== home || typeof getInfraCapacity !== 'function') return m;
+    return m * (getInfraCapacity('sea') + getInfraCapacity('land')) / 2;
+}
+/** Szoki zdolności ogniw: linia kryzysu `supply` (P4) i zdarzenia surowcowe 0.17 (strajk w kopalniach w kraju startowym, embargo na szlaku). */
+function getChainShocks() {
+    const home = typeof getStartCountry === 'function' ? getStartCountry() : 'PL', out = { ...(typeof getSupplyShockCapacity === 'function' ? getSupplyShockCapacity() || {} : {}) };
+    const mul = (k, m) => { out[k] = (out[k] ?? 1) * m; };
+    for (const ev of (typeof getActiveCommodityEvents === 'function' && commodityState ? getActiveCommodityEvents() : [])) {
+        if (ev.id === 'strike') mul(`Przemysł/Wydobycie|${home}`, 0.85);
+        if (ev.id === 'embargo') { mul('Energia/Rafinerie|*', 0.9); mul('import|*', 0.8); }
+    }
+    if (typeof getCityAdvancedShocks === 'function' && typeof getOpenCities === 'function') for (const [k, m] of Object.entries(getCityAdvancedShocks())) mul(k, m); // 0.19.2b G3: zaawansowana produkcja z miast z nauką < 50 poza grafem
+    return Object.keys(out).length ? out : null;
+}
+function processChainsQuarterly() {
+    if (typeof stepChains !== 'function') return null;
+    const cls = typeof society === 'object' ? society?.classes : null, start = typeof SOCIETY_CLASSES === 'object' ? SOCIETY_CLASSES : [];
+    const upperNow = cls ? (cls.upperMid || 0) + (cls.rich || 0) + (cls.veryRich || 0) : 0, upper0 = start.filter(c => ['upperMid', 'rich', 'veryRich'].includes(c.id)).reduce((a, c) => a + c.start, 0);
+    const upper = upper0 > 0 && upperNow > 0 ? { [typeof getStartCountry === 'function' ? getStartCountry() : 'PL']: upperNow / upper0 } : null; // M2: luksus w kraju startowym rośnie z udziałem klas wyższych
+    const retail = typeof getRetailDemandFactor === 'function' && typeof society === 'object' && society ? { [typeof getStartCountry === 'function' ? getStartCountry() : 'PL']: getRetailDemandFactor() } : null; // 0.19.2b G4: powierzchnia handlowa miast
+    return stepChains(collectChainRows(), { q: macro.quarter, capacity: getChainImportCapacity, shocks: getChainShocks(), upper, retail });
+}
+/** 0.18.1 P3: czynnik łańcucha dla spółki: suma po segmentach (udział × odchylenie jednostki „podsektor × kraj”). Null w trybie cichym. */
+function getChainStockAdj(stock) {
+    if (typeof CHAINS_ACTIVE === 'undefined' || !CHAINS_ACTIVE || typeof getChainFactor !== 'function' || !stock || stock.assetType) return null;
+    const share = stock.kind === 'share', country = share ? stock.country : (typeof getStartCountry === 'function' ? getStartCountry() : 'PL');
+    const segs = share ? (stock.sectors || []).map(([sector, sh], n) => ({ sector, subsector: n === 0 ? stock.subsector : null, share: sh })) : getStockSegments(stock);
+    let rev = 0, margin = 0;
+    for (const seg of segs) { const f = getChainFactor(getChainUnitKey(seg.sector, seg.subsector), country); rev += seg.share * (f.revenueFactor - 1); margin += seg.share * f.marginAdj; }
+    return { revenueFactor: 1 + rev, marginAdj: margin };
 }

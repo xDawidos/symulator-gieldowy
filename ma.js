@@ -29,6 +29,7 @@ const LBO_MAX_DEBT_TO_ASSETS = 0.8;
 
 /** Lista posiadaczy akcji spółki (pakiety ≥ 1 akcji). */
 function getShareholders(stock) {
+    if (isForeignShare(stock)) return getForeignShareholders(stock); // 0.16.12 D2: spółki zagraniczne na tym samym kodzie walnych
     const list = [];
     const add = (id, name, kind, shares, entity = null) => { if (shares >= 1) list.push({ id, name, kind, shares, pct: shares / stock.totalShares, entity }); };
     const symbol = stock.symbol;
@@ -58,6 +59,7 @@ function findMajorityShareholder(stock) {
 }
 
 function getFundStakePct(stock) {
+    if (isForeignShare(stock)) return getIssuerHeld(stock) / Math.max(1, stock.totalShares);
     return (playerPortfolio[stock.symbol]?.shares || 0) / Math.max(1, stock.totalShares);
 }
 
@@ -179,7 +181,7 @@ function processBuyoutOffersQuarterly() {
         addMail({
             sender: CORPORATION_SENDER,
             subject: `🤝 Oferta kupna: ${offer.bidder.name} chce kupić ${offer.wholeCompany ? stock.name : `pakiet funduszu w ${stock.name}`}`,
-            body: `${offer.bidder.name} oferuje ${formatZl(offer.price)} za akcję (premia ${Math.round((offer.price / stock.price - 1) * 100)}%) za ${offer.wholeCompany ? 'całą spółkę — mniejszościowi dostaną tę samą cenę' : `pakiet ${offer.shares.toLocaleString('pl-PL')} akcji funduszu`}. Oferta ważna ${BUYOUT_OFFER_VALID_QUARTERS} kw. Możesz rozmawiać, negocjować, zaprosić drugiego oferenta albo przyjąć.`,
+            body: `${offer.bidder.name} oferuje ${formatZl(offer.price)} za akcję (premia ${Math.round((offer.price / stock.price - 1) * 100)}%) za ${offer.wholeCompany ? 'całą spółkę — mniejszościowi dostaną tę samą cenę' : `pakiet ${formatInt(offer.shares)} akcji funduszu`}. Oferta ważna ${BUYOUT_OFFER_VALID_QUARTERS} kw. Możesz rozmawiać, negocjować, zaprosić drugiego oferenta albo przyjąć.`,
             importance: 2, symbol: stock.symbol, action: { type: 'buyoutOffer', symbol: stock.symbol }
         });
         if (typeof pushNews === 'function') pushNews(`${offer.bidder.name} składa ofertę kupna ${stock.name}`, stock.symbol);
@@ -346,7 +348,7 @@ function startBuyoutDeal(offer, price) {
         pos.shares -= shares; if (pos.shares <= 0) delete seller.portfolio[target.symbol];
         seller.cash += cost;
     }
-    logEvent(`🤝 ${sellerIsPlayer ? 'Fundusz sprzedaje' : `${seller.name} sprzedaje`} pakiet ${shares.toLocaleString('pl-PL')} akcji ${target.name} dla ${offer.bidder.name} po ${formatZl(price)} (premia ${Math.round((price / offer.preOfferPrice - 1) * 100)}%).`, 'market');
+    logEvent(`🤝 ${sellerIsPlayer ? 'Fundusz sprzedaje' : `${seller.name} sprzedaje`} pakiet ${formatInt(shares)} akcji ${target.name} dla ${offer.bidder.name} po ${formatZl(price)} (premia ${Math.round((price / offer.preOfferPrice - 1) * 100)}%).`, 'market');
     return true;
 }
 
@@ -464,8 +466,8 @@ function finishKnfTender(stock, sellers, retail, price) {
     const holding = playerPortfolio[symbol] = playerPortfolio[symbol] || { shares: 0, avgPrice: price, assetType: 'stock' };
     holding.avgPrice = (holding.avgPrice * holding.shares + cost) / Math.max(1, holding.shares + bought);
     holding.shares += bought;
-    addMail({ sender: 'KNF', subject: `📣 Nakaz wezwania: ${stock.name}`, body: `Na nakaz KNF fundusz ogłosił wezwanie po ${formatZl(price)} (najwyższa cena z transakcji pakietowych). Akcjonariusze sprzedali ${bought.toLocaleString('pl-PL')} akcji za ${formatZl(cost, 0)}; fundusz ma teraz ${(getFundStakePct(stock) * 100).toFixed(1)}%.`, importance: 3, symbol });
-    logEvent(`📣 Nakaz KNF: wezwanie funduszu na akcje ${stock.name} po ${formatZl(price)} — kupiono ${bought.toLocaleString('pl-PL')} akcji.`, 'review');
+    addMail({ sender: 'KNF', subject: `📣 Nakaz wezwania: ${stock.name}`, body: `Na nakaz KNF fundusz ogłosił wezwanie po ${formatZl(price)} (najwyższa cena z transakcji pakietowych). Akcjonariusze sprzedali ${formatInt(bought)} akcji za ${formatZl(cost, 0)}; fundusz ma teraz ${formatNumberPl((getFundStakePct(stock) * 100), 1)}%.`, importance: 3, symbol });
+    logEvent(`📣 Nakaz KNF: wezwanie funduszu na akcje ${stock.name} po ${formatZl(price)} — kupiono ${formatInt(bought)} akcji.`, 'review');
     return 'tender';
 }
 
@@ -482,7 +484,7 @@ function sellFundSharesForced(stock, quantity, reason) {
     if (typeof applyTradeImpact === 'function') applyTradeImpact(stock, n, -1);
     if (holding.shares <= 0) delete playerPortfolio[stock.symbol];
     if (typeof notePlayerPositionLoss === 'function') notePlayerPositionLoss(stock.symbol, n, reason, proceeds);
-    logEvent(`⛔ ${reason}: fundusz sprzedaje ${n.toLocaleString('pl-PL')} akcji ${stock.name}.`, 'review');
+    logEvent(`⛔ ${reason}: fundusz sprzedaje ${formatInt(n)} akcji ${stock.name}.`, 'review');
     return n;
 }
 
@@ -628,7 +630,7 @@ function executeBlockBuy(stock, holder, shares, price) {
     holding.shares += shares;
     blockDealState.log.push({ q: getBuyoutQuarter(), symbol, shares, price, from: holder.kind });
     blockDealState.log = blockDealState.log.filter(e => getBuyoutQuarter() - e.q <= 8);
-    logEvent(`🤝 Fundusz odkupuje pakiet ${shares.toLocaleString('pl-PL')} akcji ${stock.name} od ${holder.name} po ${formatZl(price)} (poza rynkiem).`, 'review');
+    logEvent(`🤝 Fundusz odkupuje pakiet ${formatInt(shares)} akcji ${stock.name} od ${holder.name} po ${formatZl(price)} (poza rynkiem).`, 'review');
     if (typeof unlockAcademyEntry === 'function') { unlockAcademyEntry('transakcja_pakietowa'); if (getFundStakePct(stock) > 0.5) unlockAcademyEntry('pakiet_kontrolny'); }
     if (typeof onBlockBuyCompleted === 'function') onBlockBuyCompleted(stock); // M5: KNF i próg wezwania
     if (typeof displayCash === 'function') displayCash();
@@ -652,7 +654,7 @@ function renderBlockBuyForm(stock, holder) {
             <label class="text-xs">Cena: <input type="range" id="${id}-p" min="${min.toFixed(2)}" max="${max.toFixed(2)}" step="0.01" value="${(range ? range.high : stock.price * 1.15).toFixed(2)}" oninput="document.getElementById('${id}-v').textContent = formatZl(this.value) + (${range ? 'true' : 'false'} ? ' · ' + (this.value < ${range?.low || 0} ? 'poniżej oczekiwań' : this.value <= ${range?.high || 0} ? 'w przedziale oczekiwań' : 'powyżej oczekiwań') : '')"></label>
             <span class="text-xs" id="${id}-v">${formatZl(range ? range.high : stock.price * 1.15)}${range ? ` · ${label(range.high)}` : ''}</span>
             <button class="btn-xs" onclick="blockAction('${stock.symbol}', '${holder.id}', proposeBlockBuy, document.getElementById('${id}-n').value, document.getElementById('${id}-p').value)">Złóż propozycję</button>
-            ${talk?.counter ? `<span class="text-xs">Kontroferta: ${talk.counter.shares.toLocaleString('pl-PL')} akcji po ${formatZl(talk.counter.price)}</span><button class="btn-xs" onclick="blockAction('${stock.symbol}', '${holder.id}', acceptBlockCounter)">Przyjmij kontrofertę</button>` : ''}
+            ${talk?.counter ? `<span class="text-xs">Kontroferta: ${formatInt(talk.counter.shares)} akcji po ${formatZl(talk.counter.price)}</span><button class="btn-xs" onclick="blockAction('${stock.symbol}', '${holder.id}', acceptBlockCounter)">Przyjmij kontrofertę</button>` : ''}
         </div></details>`;
 }
 
@@ -970,7 +972,7 @@ function runMergerStage(stock, partner, process) {
             return true;
         case 3: {
             process.costs += 5000 + (getMarketCapValue(stock) + getMarketCapValue(partner)) * 0.005;
-            process.statusMessage = `Etap 3: strategia i finansowanie (koszty: ${process.costs.toFixed(0)} PLN).`;
+            process.statusMessage = `Etap 3: strategia i finansowanie (koszty: ${formatZl(process.costs, 0)}).`;
             return true;
         }
         case 4:
@@ -981,7 +983,7 @@ function runMergerStage(stock, partner, process) {
                     adjustCompanyCash(stock, -fine);
                     adjustBalanceSheet(stock, { assets: -fine, retainedEarnings: -fine });
                     governmentTreasury += fine;
-                    logEvent(`⚖️ Urząd antymonopolowy blokuje ${process.type} ${stock.name} → ${partner.name} i nakłada na inicjatora karę ${fine.toLocaleString('pl-PL')} PLN.`, 'state');
+                    logEvent(`⚖️ Urząd antymonopolowy blokuje ${process.type} ${stock.name} → ${partner.name} i nakłada na inicjatora karę ${formatZl(fine, 0)}.`, 'state');
                 }
                 cancelMerger(stock, 'Zablokowane przez urząd antymonopolowy.');
                 cancelMerger(partner, 'Zablokowane przez urząd antymonopolowy.');
@@ -1102,7 +1104,7 @@ function validateLbo(initiator, target, totalCost) {
     if (!lender) return { ok: false, reason: 'żaden bank nie sfinansuje wykupu lewarowanego' };
     const assets = (initiator.balanceSheet?.assets || 0) + (target.balanceSheet?.assets || 0);
     const debt = (initiator.balanceSheet?.liabilities || 0) + (target.balanceSheet?.liabilities || 0) + totalCost;
-    if (assets <= 0 || debt / assets > LBO_MAX_DEBT_TO_ASSETS) return { ok: false, reason: `zadłużenie po wykupie przekroczyłoby ${(LBO_MAX_DEBT_TO_ASSETS * 100).toFixed(0)}% aktywów` };
+    if (assets <= 0 || debt / assets > LBO_MAX_DEBT_TO_ASSETS) return { ok: false, reason: `zadłużenie po wykupie przekroczyłoby ${formatNumberPl((LBO_MAX_DEBT_TO_ASSETS * 100), 0)}% aktywów` };
     if ((Number(initiator.financialHealth) || 0) < -1) return { ok: false, reason: 'zbyt słaba kondycja inicjatora' };
     return { ok: true, lender };
 }
@@ -1207,7 +1209,7 @@ function activateDefenseMechanism(symbol, defenseType, entityId = 'player') {
     switch (defenseType) {
         case 'poisonPill':
             target.financialHealth = Math.max(-5, (Number(target.financialHealth) || 0) - 0.5);
-            logEvent(`🧪 ${target.name} aktywuje „Zatrutą Pigułkę” przeciw ${initiator.name} (koszt ${check.cost.toLocaleString('pl-PL')} PLN, płaci: ${payer.name}).`, 'review');
+            logEvent(`🧪 ${target.name} aktywuje „Zatrutą Pigułkę” przeciw ${initiator.name} (koszt ${formatZl(check.cost, 0)}, płaci: ${payer.name}).`, 'review');
             break;
         case 'negotiate':
             runTakeoverNegotiation(initiator, target, process);
@@ -1233,7 +1235,7 @@ function runTakeoverNegotiation(initiator, target, process) {
     const affordable = process.financing !== 'cash' || initiator.cash >= newTotal;
     if (affordable && Math.random() < getAggressorPersistence(initiator) + 0.2) {
         raiseTakeoverOffer(initiator, target, process, demand);
-        logEvent(`🤝 ${initiator.name} przyjmuje żądania ${target.name}: premia rośnie o ${(demand * 100).toFixed(0)} pkt proc. (cena ${process.offerDetails.buyoutPricePerShare.toFixed(2)} PLN).`, 'review');
+        logEvent(`🤝 ${initiator.name} przyjmuje żądania ${target.name}: premia rośnie o ${formatNumberPl((demand * 100), 0)} pkt proc. (cena ${formatZl(process.offerDetails.buyoutPricePerShare, 2)}).`, 'review');
     } else {
         logEvent(`🤝 ${initiator.name} odrzuca żądania ${target.name} i wycofuje ofertę.`, 'review');
         abortTakeover(initiator, target, 'Agresor odrzucił żądania wyższej premii.');
@@ -1259,11 +1261,11 @@ function runWhiteKnight(initiator, target, process) {
     const counterTotal = process.offerDetails.buyoutPricePerShare * (1 + counter) * target.totalShares;
     if ((process.financing !== 'cash' || initiator.cash >= counterTotal) && Math.random() < getAggressorPersistence(initiator)) {
         raiseTakeoverOffer(initiator, target, process, counter);
-        logEvent(`🛡️ ${knight.name} staje do walki o ${target.name}, ale ${initiator.name} podbija ofertę o ${(counter * 100).toFixed(0)}% — Rycerz rezygnuje.`, 'review');
+        logEvent(`🛡️ ${knight.name} staje do walki o ${target.name}, ale ${initiator.name} podbija ofertę o ${formatNumberPl((counter * 100), 0)}% — Rycerz rezygnuje.`, 'review');
         return;
     }
     abortTakeover(initiator, target, `Wygrała przyjazna oferta ${knight.name}.`);
-    logEvent(`🛡️ Biały Rycerz: ${knight.name} przejmuje inicjatywę i składa przyjazną ofertę za ${target.name} (premia ${(knightPremium * 100).toFixed(0)}%).`, 'review');
+    logEvent(`🛡️ Biały Rycerz: ${knight.name} przejmuje inicjatywę i składa przyjazną ofertę za ${target.name} (premia ${formatNumberPl((knightPremium * 100), 0)}%).`, 'review');
     initiateMergerProcess(knight, target, 'przejęcie', 'cash', knightPremium, { friendly: true });
 }
 
@@ -1278,7 +1280,7 @@ function runPacMan(initiator, target, process) {
         target.equityStakes[initiator.symbol] = (target.equityStakes[initiator.symbol] || 0) + shares;
         applyTradeImpact(initiator, shares, 1);
     }
-    logEvent(`👾 Pac-Man: ${target.name} skupuje ${shares.toLocaleString('pl-PL')} akcji agresora ${initiator.name}!`, 'review');
+    logEvent(`👾 Pac-Man: ${target.name} skupuje ${formatInt(shares)} akcji agresora ${initiator.name}!`, 'review');
     if (Math.random() > getAggressorPersistence(initiator) * 0.7) {
         abortTakeover(initiator, target, 'Kontratak Pac-Man — agresor musi bronić się sam.');
     } else {
@@ -1332,7 +1334,7 @@ function notifyFundOfTakeover(initiator, target) {
     addMail({
         sender: CORPORATION_SENDER,
         subject: `🚨 Wezwanie: ${initiator.name} chce przejąć ${target.name}`,
-        body: `${initiator.name} oferuje ${process.offerDetails.buyoutPricePerShare.toFixed(2)} PLN za akcję ${target.name} (premia ${((process.offerDetails.premium || 0) * 100).toFixed(0)}%). Fundusz ma ${(pct * 100).toFixed(1)}% akcji — zdecyduj: sprzedaż po cenie oferty albo głos przeciw${pct > 0.5 ? ', a jako większościowy akcjonariusz także obrona' : ''}.`,
+        body: `${initiator.name} oferuje ${formatZl(process.offerDetails.buyoutPricePerShare, 2)} za akcję ${target.name} (premia ${formatNumberPl(((process.offerDetails.premium || 0) * 100), 0)}%). Fundusz ma ${formatNumberPl((pct * 100), 1)}% akcji — zdecyduj: sprzedaż po cenie oferty albo głos przeciw${pct > 0.5 ? ', a jako większościowy akcjonariusz także obrona' : ''}.`,
         importance: 3, symbol: target.symbol, action: { type: 'takeover', symbol: target.symbol }
     });
     // U1: decyzja o przejęciu wyskakuje na ekranie i pauzuje grę (wyjątek od zasady „bez okien”).
@@ -1389,7 +1391,7 @@ function negotiationDemand(symbol, demand) {
         raiseTakeoverOffer(initiator, target, process, demand);
         neg.open = false;
         result = 'accepted';
-        logEvent(`🤝 ${initiator.name} przyjmuje żądanie: premia +${(demand * 100).toFixed(0)} pkt proc. (cena ${process.offerDetails.buyoutPricePerShare.toFixed(2)} PLN).`, 'review');
+        logEvent(`🤝 ${initiator.name} przyjmuje żądanie: premia +${formatNumberPl((demand * 100), 0)} pkt proc. (cena ${formatZl(process.offerDetails.buyoutPricePerShare, 2)}).`, 'review');
     } else if (neg.round < NEGOTIATION_MAX_ROUNDS && affordable && Math.random() < 0.6) {
         neg.counter = Math.round(demand * getRandomInRange(0.3, 0.6) * 100) / 100;
         result = 'counter';
@@ -1412,7 +1414,7 @@ function negotiationAcceptCounter(symbol) {
     raiseTakeoverOffer(pair.initiator, target, pair.process, neg.counter);
     neg.open = false;
     neg.history.push({ round: neg.round, result: 'counterAccepted', counter: neg.counter });
-    logEvent(`🤝 Porozumienie: ${pair.initiator.name} podnosi premię za ${target.name} o ${(neg.counter * 100).toFixed(0)} pkt proc.`, 'review');
+    logEvent(`🤝 Porozumienie: ${pair.initiator.name} podnosi premię za ${target.name} o ${formatNumberPl((neg.counter * 100), 0)} pkt proc.`, 'review');
     return true;
 }
 
@@ -1448,7 +1450,7 @@ function sellFundSharesToAggressor(symbol) {
     process.offerDetails.totalCost = Math.max(0, process.offerDetails.totalCost - amount);
     process.fundDecision = 'sold';
     syncTakeover(initiator, target);
-    logEvent(`💰 Fundusz sprzedaje ${shares.toLocaleString('pl-PL')} akcji ${target.name} spółce ${initiator.name} po ${price.toFixed(2)} PLN (wynik ${profit >= 0 ? '+' : ''}${profit.toFixed(0)} PLN).`, 'review');
+    logEvent(`💰 Fundusz sprzedaje ${formatInt(shares)} akcji ${target.name} spółce ${initiator.name} po ${formatZl(price, 2)} (wynik ${profit >= 0 ? '+' : ''}${formatZl(profit, 0)}).`, 'review');
     showToast(`Sprzedano pakiet ${symbol} za ${formatZl(amount, 0)}.`, 'success');
     if (typeof refreshFundViews === 'function') refreshFundViews();
     refreshTakeoverViews(symbol);
@@ -1483,7 +1485,7 @@ function triggerHostileTakeoverEvent(forcedTarget = null) {
     const pool = spareFund ? affordable.filter(s => getFundStakePct(s) < 0.2) : affordable;
     const target = forcedTarget || (fundTargets.length && Math.random() < 0.5 ? getRandomElement(fundTargets) : getRandomElement(pool));
     if (!target) return null;
-    logEvent(`🚨 WROGIE PRZEJĘCIE: ${initiator.name} ogłasza ofertę za ${target.name} (premia ${(premium * 100).toFixed(0)}%).`, 'market');
+    logEvent(`🚨 WROGIE PRZEJĘCIE: ${initiator.name} ogłasza ofertę za ${target.name} (premia ${formatNumberPl((premium * 100), 0)}%).`, 'market');
     return initiateMergerProcess(initiator, target, 'przejęcie', 'cash', premium) ? { initiator, target } : null;
 }
 
@@ -1563,7 +1565,7 @@ function triggerRescueOfferingEvent(forcedTarget = null) {
 
     if (getRescueOffer(stock.symbol)) finalizeRescueOffering(stock); // poprzednia emisja tej spółki zamknięta przed nową
     const offer = { symbol: stock.symbol, price, total, remaining: total, fundReserved: 0, closed: false, quarter: typeof macro === 'object' ? macro.quarter : 0 };
-    logEvent(`📢 EMISJA RATUNKOWA: ${stock.name} oferuje ${total.toLocaleString('pl-PL')} nowych akcji po ${price.toFixed(2)} PLN, aby spłacić długi.`, 'market');
+    logEvent(`📢 EMISJA RATUNKOWA: ${stock.name} oferuje ${formatInt(total)} nowych akcji po ${formatZl(price, 2)}, aby spłacić długi.`, 'market');
 
     // Fundusz: pula zarezerwowana (do 40%) — gracz decyduje w oknie/poczcie.
     const fundEligible = playerFund && canAccessExchange(stock.exchange);
@@ -1572,7 +1574,7 @@ function triggerRescueOfferingEvent(forcedTarget = null) {
     for (const ai of [...aiCompetitors].sort(() => Math.random() - 0.5)) {
         if (forBots <= 0) break;
         const bought = aiDecideOnRescueOffer(ai, offer, Math.ceil(forBots * getRandomInRange(0.2, 0.6)));
-        if (bought > 0) logEvent(`[AI] ${ai.name} obejmuje ${bought.toLocaleString('pl-PL')} akcji z emisji ratunkowej ${stock.symbol}.`, 'market');
+        if (bought > 0) logEvent(`[AI] ${ai.name} obejmuje ${formatInt(bought)} akcji z emisji ratunkowej ${stock.symbol}.`, 'market');
         forBots -= bought;
     }
 
@@ -1581,7 +1583,7 @@ function triggerRescueOfferingEvent(forcedTarget = null) {
         addMail({
             sender: CORPORATION_SENDER,
             subject: `Emisja ratunkowa: ${stock.name}`,
-            body: `${stock.name} oferuje funduszowi do ${offer.fundReserved.toLocaleString('pl-PL')} nowych akcji po ${price.toFixed(2)} PLN (dyskonto do rynku). Pieniądze idą na spłatę długu.`,
+            body: `${stock.name} oferuje funduszowi do ${formatInt(offer.fundReserved)} nowych akcji po ${formatZl(price, 2)} (dyskonto do rynku). Pieniądze idą na spłatę długu.`,
             importance: 2, symbol: stock.symbol, action: { type: 'rescue', symbol: stock.symbol }
         });
         if ((playerPortfolio[stock.symbol]?.shares || 0) > 0) openRescueOfferingModal(stock.symbol);
@@ -1602,7 +1604,7 @@ function acceptRescueOffer(symbol, quantity) {
     const before = playerPortfolio[symbol]?.shares || 0;
     const issued = issueRescueShares(stock, 'player', quantity, offer.price);
     if (!(issued > 0) || (playerPortfolio[symbol]?.shares || 0) - before !== issued) { showToast('Nie udało się objąć akcji.', 'error'); return false; }
-    logEvent(`📢 Fundusz obejmuje ${issued.toLocaleString('pl-PL')} akcji ${stock.name} (${symbol}) z emisji ratunkowej po ${formatZl(offer.price)} — razem ${formatZl(issued * offer.price, 0)}.`, 'review');
+    logEvent(`📢 Fundusz obejmuje ${formatInt(issued)} akcji ${stock.name} (${symbol}) z emisji ratunkowej po ${formatZl(offer.price)} — razem ${formatZl(issued * offer.price, 0)}.`, 'review');
     changeReputation('player', stock.symbol, 10);
     finalizeRescueOffering(stock);
     if (typeof refreshFundViews === 'function') refreshFundViews();
@@ -1639,7 +1641,7 @@ function finalizeRescueOffering(stock) {
     const raised = stock.rescueRaised || 0;
     stock.rescueRaised = 0;
     if (raised > 0) stock.financialHealth = Math.min(5, (Number(stock.financialHealth) || 0) + 0.5);
-    logEvent(`📢 Emisja ratunkowa ${stock.name} zamknięta: zebrano ${raised.toLocaleString('pl-PL', { maximumFractionDigits: 0 })} PLN na spłatę długu.`, 'review');
+    logEvent(`📢 Emisja ratunkowa ${stock.name} zamknięta: zebrano ${formatZl(raised, 0)} na spłatę długu.`, 'review');
 }
 
 // #################################################################################
@@ -1671,6 +1673,9 @@ const ACTIVIST_PROPOSALS = {
 // STAN I RADA NADZORCZA
 // =================================================================================
 
+/** Spółka krajowa z `stocks` albo zagraniczna po symbolu „ID.KRAJ” (walne na wspólnym kodzie). */
+function findGovernedStock(symbol) { return stocks.find(s => s.symbol === symbol) || getForeignIssuerBySymbol(symbol); }
+
 function ensureGovernance(stock) {
     if (!stock.governance) {
         stock.governance = { quartersToAgm: 2 + Math.floor(Math.random() * 4), // pierwsze walne nie w 1. kwartale
@@ -1697,10 +1702,11 @@ function getBoardInsight(stock) {
     if (getBoardSeats(stock).seats < 1) return null;
     const last = Number(stock.quarterlyEarnings) || 0;
     const health = Number(stock.financialHealth) || 0;
-    const forecast = last * (1 + health * 0.04) + (stock.operatingInvestments || []).reduce((sum, op) => sum + op.cost * op.roi / 4 * op.efficiency, 0) * 0.5;
+    const toPlnMult = isForeignShare(stock) ? toPln(1, stock.currency) : 1; // walne obcej spółki: prognoza w złotych
+    const forecast = (last * (1 + health * 0.04) + (stock.operatingInvestments || []).reduce((sum, op) => sum + op.cost * op.roi / 4 * op.efficiency, 0) * 0.5) * toPlnMult;
     const plans = [
         ...(stock.activeInvestments || []).map(item => `w toku: ${item.name}`),
-        ...(typeof getInvestmentCatalogForCompany === 'function'
+        ...(typeof getInvestmentCatalogForCompany === 'function' && !isForeignShare(stock)
             ? getInvestmentCatalogForCompany(stock).filter(inv => inv.minDevLevel <= (stock.departments?.development?.level || 0) && !hasCompanyInvestmentInProgress(stock, inv.id)).slice(0, 2).map(inv => `rozważa: ${inv.name}`)
             : [])
     ];
@@ -1727,8 +1733,11 @@ function buildAgmAgenda(stock) {
     items.push({ id: 'discharge', kind: 'board', type: 'discharge', label: `Absolutorium dla prezesa ${stock.ceo?.name || ''}`.trim() });
     const capital = getCapitalAgmProposal(stock);
     if (capital) items.push(capital);
+    if (isForeignShare(stock)) items.push(...getForeignAgmItems(stock)); // wynagrodzenia, zmiana prezesa
 
     for (const proposal of gov.proposals) {
+        if (proposal.type === 'shady') { items.push({ id: `p-shady-${proposal.actId}`, kind: 'activist', type: 'shady', actId: proposal.actId, by: 'player', secret: true, label: SHADY_ACTS[proposal.actId].name }); continue; } // 0.19.1a A12
+        if (proposal.type === 'esgProject') { items.push({ id: `p-esg-${proposal.projectId}`, kind: 'activist', type: 'esgProject', projectId: proposal.projectId, by: 'player', label: `Wniosek funduszu: projekt ESG „${getEsgProject(proposal.projectId)?.name || proposal.projectId}”` }); continue; } // 0.18.9 G4
         items.push({ id: `p-${proposal.type}`, kind: 'activist', type: proposal.type, by: 'player', label: `Wniosek funduszu: ${ACTIVIST_PROPOSALS[proposal.type].label}` });
     }
     gov.proposals = [];
@@ -1738,7 +1747,7 @@ function buildAgmAgenda(stock) {
 
 /** 0.15.0.1 C4: wycena akcji spółki na tle rynku — drogie (premia rynku > +10% albo kurs ≥ 1,3 × wartości godziwej) lub tanie. */
 function getShareValuationMood(stock) {
-    const regime = typeof getMarketRegime === 'function' ? getMarketRegime('home') : null;
+    const regime = typeof getMarketRegime === 'function' ? getMarketRegime(isForeignShare(stock) && marketRegimes[stock.country] ? stock.country : 'home') : null;
     const premium = Number(regime?.premium) || 0;
     const bearish = regime?.phase === 'bear' || regime?.phase === 'capitulation'; // okno emisji zamknięte
     const fair = typeof getDisplayedFairValue === 'function' ? getDisplayedFairValue(stock) : null;
@@ -1788,7 +1797,7 @@ function createPendingAgm(stock) {
         addMail({
             sender: CORPORATION_SENDER,
             subject: `🗳️ Walne zgromadzenie ${stock.name} w przyszłym kwartale`,
-            body: `Porządek obrad: ${gov.pendingAgm.items.map(item => item.label).join('; ')}. Fundusz ma ${(getFundStakePct(stock) * 100).toFixed(1)}% głosów — ustaw głosy przed terminem (domyślnie „za”).`,
+            body: `Porządek obrad: ${gov.pendingAgm.items.filter(item => !item.secret).map(item => item.label).join('; ')}. Fundusz ma ${formatNumberPl((getFundStakePct(stock) * 100), 1)}% głosów — ustaw głosy przed terminem (domyślnie „za”).`,
             importance: 2, symbol: stock.symbol, action: { type: 'agm', symbol: stock.symbol }
         });
     }
@@ -1808,6 +1817,7 @@ function getVoteForProbability(holder, item, stock) {
         if (relation <= RELATION_HOSTILE) return item.kind === 'board' ? 0.1 : 0.02;
         if (relation >= RELATION_FRIENDLY && item.kind === 'activist') return 0.85;
     }
+    if (holder.kind === 'company' && isForeignShare(stock)) return item.kind === 'board' ? 1 : 0; // 0.16.12 D1/D2: matka obcej spółki zależnej głosuje za zarządem
     if (holder.kind === 'company' && stock.isSubsidiaryOf === holder.entity?.symbol && isPuppetOf(stock, holder.entity.symbol)) {
         return item.kind === 'board' ? 1 : (item.by === holder.entity.symbol ? 1 : 0); // 0.15.1 M9: matka z marionetką forsuje walne
     }
@@ -1868,7 +1878,8 @@ function holdAgm(stock) {
     const retailVoting = retail * turnoutRetail;
     const turnout = (listed + retailVoting) / stock.totalShares;
 
-    const results = agm.items.map(item => {
+    for (const item of agm.items.filter(i => i.type === 'shady')) if (tallyAgmItem(stock, item, holders, retailVoting).passed) takeShadyAct(stock, item.actId, 'player'); // 0.19.1a A12: uchwała tajna, bez historii i maila
+    const results = agm.items.filter(i => i.type !== 'shady').map(item => {
         const tally = tallyAgmItem(stock, item, holders, retailVoting);
         const effect = tally.passed ? applyAgmResolution(stock, item) : '';
         return { label: item.label, kind: item.kind, type: item.type, by: item.by || null, playerVote: item.playerVote, ...tally, effect };
@@ -1891,16 +1902,17 @@ function holdAgm(stock) {
         addMail({
             sender: CORPORATION_SENDER,
             subject: `🗳️ Uchwały walnego zgromadzenia ${stock.name}`,
-            body: `Frekwencja ${(turnout * 100).toFixed(0)}%. ` + results.map(r => `${r.label}: ${r.passed ? 'PRZYJĘTA' : 'odrzucona'} (za ${(r.for / Math.max(1, r.for + r.against) * 100).toFixed(0)}%)${r.effect ? ` — ${r.effect}` : ''}`).join('; ') + '.',
+            body: `Frekwencja ${formatNumberPl((turnout * 100), 0)}%. ` + results.map(r => `${r.label}: ${r.passed ? 'PRZYJĘTA' : 'odrzucona'} (za ${formatNumberPl((r.for / Math.max(1, r.for + r.against) * 100), 0)}%)${r.effect ? ` — ${r.effect}` : ''}`).join('; ') + '.',
             importance: 2, symbol: stock.symbol, action: { type: 'agm', symbol: stock.symbol }
         });
     }
-    logEvent(`🗳️ Walne zgromadzenie ${stock.name}: ${results.filter(r => r.passed).length}/${results.length} uchwał przyjętych (frekwencja ${(turnout * 100).toFixed(0)}%).`, 'company');
+    if (!isForeignShare(stock) || getIssuerHeld(stock) > 0) logEvent(`🗳️ Walne zgromadzenie ${stock.name}: ${results.filter(r => r.passed).length}/${results.length} uchwał przyjętych (frekwencja ${formatNumberPl((turnout * 100), 0)}%).`, 'company');
     return record;
 }
 
 /** Skutek przyjętej uchwały; zwraca krótki opis. */
 function applyAgmResolution(stock, item) {
+    if (isForeignShare(stock) && ['buyback', 'issue', 'replaceCeo', 'sellCompany', 'pay'].includes(item.type)) return applyForeignAgmResolution(stock, item);
     switch (item.type) {
         case 'dividend':
             if (item.policy !== stock.dividendPolicy) setCompanyDividendPolicy(stock, item.policy);
@@ -1910,6 +1922,10 @@ function applyAgmResolution(stock, item) {
         case 'spinoff': { // 0.14 T4: wydzielenie po uchwale walnego
             const child = typeof executeSpinoff === 'function' ? executeSpinoff(stock) : null;
             return child ? `nowa spółka: ${child.name} (${child.symbol})` : 'wydzielenie odłożone';
+        }
+        case 'esgProject': { // 0.18.9 G4: uchwała o projekcie ESG (wniosek funduszu bez większości)
+            const entry = typeof startEsgProject === 'function' ? startEsgProject(stock, item.projectId, 'agm') : null;
+            return entry ? `spółka zleca projekt ESG (${formatZl(entry.cost, 0)})` : 'projekt niemożliwy';
         }
         case 'raiseDividend': {
             const order = DIVIDEND_POLICY_ORDER;
@@ -1946,7 +1962,7 @@ function runBuyback(stock) {
     adjustBalanceSheet(stock, { assets: -cost, retainedEarnings: -cost });
     stock.totalShares -= shares;
     stock.price *= 1.02;
-    return `skupiono ${shares.toLocaleString('pl-PL')} akcji`;
+    return `skupiono ${formatInt(shares)} akcji`;
 }
 
 function runAgmIssue(stock) {
@@ -1959,12 +1975,12 @@ function runAgmIssue(stock) {
     adjustBalanceSheet(stock, { assets: amount });
     if (stock.balanceSheet) stock.balanceSheet.shareCapital = (Number(stock.balanceSheet.shareCapital) || 0) + amount;
     stock.price *= 0.97;
-    return `wyemitowano ${shares.toLocaleString('pl-PL')} akcji`;
+    return `wyemitowano ${formatInt(shares)} akcji`;
 }
 
 /** Co kwartał (main.js): odliczanie, porządek obrad kwartał wcześniej, potem zgromadzenie. */
 function processGovernanceQuarter() {
-    for (const stock of stocks) {
+    for (const stock of [...stocks, ...getForeignGovernedList()]) {
         if (!isGovernedCompany(stock)) continue;
         const gov = ensureGovernance(stock);
         gov.quartersToAgm--;
@@ -1983,21 +1999,23 @@ function processGovernanceQuarter() {
 // =================================================================================
 
 function setAgmVote(symbol, itemId, vote) {
-    const stock = stocks.find(s => s.symbol === symbol);
+    const stock = findGovernedStock(symbol);
     const item = stock?.governance?.pendingAgm?.items.find(i => i.id === itemId);
     if (!item || !['for', 'against', 'abstain'].includes(vote) || !canFundControlAgm(stock)) return false;
+    if (vote === 'against' && item.playerVote !== 'against' && item.by !== 'player' && item.kind !== 'activist') noteCeoRelationLoss(stocks.find(x => x.symbol === symbol), CEO_RELATION_RULES.voteLoss, 'głos przeciw zarządowi'); // 0.17.3
     item.playerVote = vote;
     return true;
 }
 
 function submitShareholderProposal(symbol, type) {
-    const stock = stocks.find(s => s.symbol === symbol);
+    const stock = findGovernedStock(symbol);
     if (!stock || !ACTIVIST_PROPOSALS[type]) return false;
     if (!canFundControlAgm(stock)) { showToast('Wnioski na walne zgłasza akcjonariusz większościowy (> 50%).', 'warning'); return false; }
     const gov = ensureGovernance(stock);
     const agenda = gov.pendingAgm?.items || [];
-    if (agenda.some(i => i.by === 'player') || gov.proposals.length) { showToast('Fundusz zgłosił już wniosek na to zgromadzenie.', 'warning'); return false; }
+    if (agenda.some(i => i.by === 'player' && !i.secret) || gov.proposals.some(p => p.type !== 'shady')) { showToast('Fundusz zgłosił już wniosek na to zgromadzenie.', 'warning'); return false; }
     const item = { id: `p-${type}`, kind: 'activist', type, by: 'player', label: `Wniosek funduszu: ${ACTIVIST_PROPOSALS[type].label}`, playerVote: 'for' };
+    if (type === 'replaceCeo') noteCeoRelationLoss(stocks.find(x => x.symbol === symbol), CEO_RELATION_RULES.dismissalLoss, 'próba odwołania prezesa'); // 0.17.3
     if (gov.pendingAgm) gov.pendingAgm.items.push(item);
     else gov.proposals.push({ type });
     logEvent(`📝 Fundusz zgłasza wniosek do walnego ${stock.name}: ${ACTIVIST_PROPOSALS[type].label}.`, 'review');
@@ -2007,16 +2025,16 @@ function submitShareholderProposal(symbol, type) {
 }
 
 function getCampaignCost(stock) {
-    return Math.round(Math.max(2000, getMarketCapValue(stock) * 0.002));
+    return Math.round(Math.max(2000, getMarketCapValue(stock) * (isForeignShare(stock) ? toPln(1, stock.currency) : 1) * 0.002)); // zawsze w złotych
 }
 
 /** Kampania o głosy dla wniosku funduszu — koszt z funduszu, zwiększa poparcie botów i drobnych. */
 function runProxyCampaign(symbol, itemId) {
-    const stock = stocks.find(s => s.symbol === symbol);
+    const stock = findGovernedStock(symbol);
     const item = stock?.governance?.pendingAgm?.items.find(i => i.id === itemId);
     if (!item || item.by !== 'player' || !canFundControlAgm(stock)) { showToast('Kampanię prowadzi większościowiec dla wniosku funduszu na zaplanowanym walnym.', 'warning'); return false; }
     if (item.campaign) { showToast('Kampania już trwa.', 'default'); return false; }
-    const cost = getCampaignCost(stock);
+    const cost = getCampaignCost(stock) * (isForeignShare(stock) ? toPln(1, stock.currency) : 1);
     if (playerCash < cost) { showToast(`Kampania kosztuje ${formatZl(cost, 0)} — za mało gotówki funduszu.`, 'error'); return false; }
     playerCash -= cost;
     recordPayment('player-fund', 'external:doradcy_ma', cost, `Kampania o głosy ${symbol}`);
@@ -2024,5 +2042,170 @@ function runProxyCampaign(symbol, itemId) {
     logEvent(`📣 Fundusz prowadzi kampanię o głosy w ${stock.name} (${formatZl(cost, 0)}).`, 'review');
     if (typeof displayCash === 'function') displayCash();
     refreshGovernanceView(symbol);
+    return true;
+}
+
+// =================================================================================
+// 0.19.1a A12: SZARA STREFA NA WALNYM — tajne decyzje spółki, licznik ryzyka, wykrycie i kary (bez DOM)
+// =================================================================================
+// stock.shady (0–100, −5 na kwartał), stock.shadyActs [{ id, q, until, by, pct }], stock.affair { id, q, until, fine }.
+// Gracz zgłasza decyzję na najbliższe walne spółki, którą kontroluje; boty decydują same. Do ujawnienia brak wpisów w dzienniku i newsach.
+const SHADY_ACTS = {
+    hideCosts:   { name: 'Ukrywanie wydatków', icon: 'raport', shady: 20, quarters: [1, 4], by: ['audytor', 'KNF'], inst: ['knf'], pct: [0.05, 0.15], drop: [0.15, 0.30], fine: [0.01, 0.02],
+        effect: 'Raportowany zysk +5–15% przez 1–4 kw.', penalty: 'korekta wyniku, kurs −15–30%, kara KNF 1–2% przychodu' },
+    fakePermits: { name: 'Lewe uprawnienia do emisji', icon: 'emisje', shady: 15, quarters: [4, 4], by: ['Urząd Energii i Ekologii'], inst: ['energy'],
+        effect: 'Koszt uprawnień niższy o 30% na 4 kw.', penalty: 'kara 3 × wartość, ład −30 na 8 kw., kurs −8–15%' },
+    bribeAuditor: { name: 'Przekupstwo audytora', icon: 'umowa', shady: 25, quarters: [4, 4], by: ['policja'], inst: ['police'],
+        effect: 'Ocena kredytowa +2 stopnie', penalty: 'kurs −15%, kara 2% kapitalizacji, audytor traci licencję, ład −30' },
+    hideGrey:    { name: 'Zatajanie pracowników na czarno', icon: 'pracownik', shady: 15, quarters: [8, 8], by: ['Inspekcja Pracy', 'audytor ESG'], inst: ['police'], drop: [0.05, 0.10],
+        effect: 'Szara strefa nie obniża filaru społecznego w ocenie publicznej', penalty: 'społeczeństwo −25 i ład −20 na 8 kw., kurs −5–10%, kara Inspekcji Pracy' },
+    hideReport:  { name: 'Ukrywanie złych danych', icon: 'klodka', shady: 20, quarters: [1, 1], by: ['KNF'], inst: ['knf'], drop: [0.10, 0.20],
+        effect: 'Zły raport kwartalny ogłoszony kwartał później', penalty: 'kurs −10–20%, przy sprzedaży akcji podejrzenie insider tradingu' },
+    bidRig:      { name: 'Zmowa przetargowa', icon: 'budownictwo', shady: 20, quarters: [4, 4], by: ['urząd antymonopolowy'], inst: ['knf'], fine: [0.03, 0.03], drop: [0.05, 0.10], ban: 8,
+        effect: 'Ceny w przetargach państwa +10% przez 4 kw.', penalty: 'kara 3% przychodu, zakaz przetargów państwa na 8 kw.' },
+    profitShift: { name: 'Transfer zysków za granicę', icon: 'kraj', shady: 10, quarters: [8, 8], by: ['skarbówka'], inst: ['knf', 'police'], drop: [0.03, 0.06], tax: 0.03,
+        effect: 'CIT −3 pp przez 8 kw.', penalty: 'zaległy podatek × 2, ład −15 na 8 kw.' }
+};
+const SHADY_RULES = { perYear: 2, decay: 5, detect: 250, press: 0.02, affairQ: 8, botChance: 0.045, ignorant: 2, exploit: 1.5, cash: 1.5, fall: 1.5, suspicion: [5, 15], trust: [3, 8], insider: 30, strictAntitrust: 1.5 };
+const isShadyActActive = (stock, id) => Boolean(stock?.shadyActs?.some(a => a.id === id && a.until > macro.quarter && !a.done));
+const getShadyActsThisYear = stock => (stock?.shadyActs || []).filter(a => macro.quarter - a.q < 4).length;
+const hasForeignUnit = stock => (stock.absorbedCompanies || []).some(a => /\.[A-Z]{2}$/.test(a.symbol || '')) || (stock.operatingInvestments || []).some(o => /expansion/.test(`${o.id || ''}${o.kind || ''}${o.catalogId || ''}`));
+/** Czy spółka może podjąć decyzję: limit 2 na rok, warunki decyzji. */
+function canTakeShadyAct(stock, id) {
+    const def = SHADY_ACTS[id], fail = reason => ({ ok: false, reason });
+    if (!def || !stock || stock.assetType || stock.isBankrupt || isForeignShare(stock)) return fail('Tylko spółki krajowe.');
+    if (getShadyActsThisYear(stock) >= SHADY_RULES.perYear) return fail('Dwie decyzje w tym roku już zapadły.');
+    if (isShadyActActive(stock, id)) return fail('Ta decyzja już działa.');
+    if (id === 'fakePermits' && !(isEtsActive() && getEtsCostRate(stock) > 0)) return fail('Spółka nie płaci za uprawnienia.');
+    if (id === 'bribeAuditor' && !AUDITORS.some(a => !a.big && !(ratingState.banned[a.id] > macro.quarter))) return fail('Żaden mały audytor nie przyjmuje zleceń.');
+    if (id === 'hideGrey' && !(getGreyShare(stock) > 0)) return fail('Spółka nie ma pracowników na czarno.');
+    if (id === 'hideReport' && stock.isBankStock) return fail('Banki raportują do nadzoru co tydzień.');
+    if (id === 'bidRig' && !isConstructionCompany(stock)) return fail('Tylko spółki budowlane.');
+    if (id === 'profitShift' && !hasForeignUnit(stock)) return fail('Spółka nie ma jednostki za granicą.');
+    if ((id === 'hideCosts' || id === 'hideReport') && !stock.fundamentals) return fail('Spółka nie publikuje wyników.');
+    return { ok: true };
+}
+/** Decyzja wchodzi w życie (walne albo bot): skutek, licznik ryzyka, podejrzenia gracza. Tajna: bez wpisów. */
+function takeShadyAct(stock, id, by = 'bot') {
+    if (!canTakeShadyAct(stock, id).ok) return null;
+    const def = SHADY_ACTS[id], q = macro.quarter, late = by === 'player' ? 1 : 0, act = { id, q, until: q + late + getRandomIntInRange(...def.quarters), by }; // walne jest przed macro.quarter++, bot decyduje po nim: skutek od pierwszego raportu po decyzji
+    if (def.pct) act.pct = +getRandomInRange(...def.pct).toFixed(3);
+    if (id === 'fakePermits') { if (!buyFakePermits(stock, 0.5)) return null; stock.fakePermits.until += late; }
+    if (id === 'bribeAuditor') {
+        const pool = AUDITORS.filter(a => !a.big && !(ratingState.banned[a.id] > q)), auditor = getRandomElement(pool), idx = Math.min(RATING_GRADES.length - 1, getTrueRatingIndex(stock) + RATING_RULES.bribeBoost);
+        stock.ratings = [{ grade: RATING_GRADES[idx], q, until: q + RATING_RULES.validQ, auditor: auditor.id, bribed: true }, ...getRatings(stock).filter(r => r.auditor !== auditor.id && r.until > q)];
+        ratingState.stats.bribes++;
+    }
+    stock.shadyActs = [...(stock.shadyActs || []).filter(a => q - a.q < 12), act];
+    stock.shady = Math.min(100, (Number(stock.shady) || 0) + def.shady);
+    if (by === 'player') getRecord('player').suspicion += getRandomInRange(...SHADY_RULES.suspicion);
+    if (by === 'player') act.held = true;
+    politicsStats.acts++;
+    return act;
+}
+const politicsStats = { acts: 0, affairs: 0, tenders: [] }; // sonda serii; tenders: udział państwa po wezwaniach
+/** Dodatek do raportowanego zysku (tylko publikacja): ukrywanie wydatków, opóźniony zły raport. Nadwyżka nie jest gotówką. */
+function getShadyEarnings(stock, real) {
+    let fake = -(Number(stock.shadyCorrection) || 0); // korekta: zaległy zły wynik albo wykryte zawyżenie
+    if (fake) { logEvent(`${stock.name} koryguje wynik za poprzednie kwartały o ${formatZl(fake, 0)}.`, 'company'); stock.shadyCorrection = 0; }
+    for (const a of stock.shadyActs || []) if (a.id === 'hideCosts' && a.until > macro.quarter && !a.done && real > 0) { fake += real * a.pct; a.extra = (a.extra || 0) + real * a.pct; }
+    const hidden = (stock.shadyActs || []).find(a => a.id === 'hideReport' && !a.done && a.until > macro.quarter && !a.used);
+    if (hidden) {
+        const expected = (Number(stock.fundamentals?.expectedEps) || 0) * Math.max(1, stock.totalShares);
+        if (expected > real + fake) { stock.shadyCorrection = expected - real - fake; fake = expected - real; hidden.used = true; } // ogłoszony w następnym raporcie
+    }
+    return fake;
+}
+/** Szansa wykrycia decyzji na kwartał: licznik / 250 (spec 400; seria a9: afery 1,9% spółek na rok, cel 3–8%) × skuteczność instytucji + dziennikarze 2%. */
+function getShadyDetectionChance(stock, act = null) {
+    const insts = act ? SHADY_ACTS[act.id].inst : ['knf', 'police', 'energy'], eff = Math.max(...insts.map(k => oversight?.[k] ? getInstitutionEffectiveness(oversight[k]) : 0));
+    const strict = act?.id === 'bidRig' && Number(society.laws?.antitrust) === 2 ? SHADY_RULES.strictAntitrust : 1;
+    return Math.min(1, (Number(stock.shady) || 0) / SHADY_RULES.detect * eff * strict + SHADY_RULES.press);
+}
+/** Ujawnienie: kary z tabeli, afera w karcie na 8 kw., skutki dla gracza. */
+function revealShadyAct(stock, act, by = SHADY_ACTS[act.id].by[0]) {
+    const def = SHADY_ACTS[act.id], q = macro.quarter, yearRevenue = Math.max(0, Number(stock.fundamentals?.revenue) || 0) * 4;
+    let fine = 0, drop = 0;
+    act.done = true;
+    const bribed = act.id === 'bribeAuditor' ? getRatings(stock).find(x => x.bribed && !x.revealed && x.until > q) : null;
+    if ((act.id === 'fakePermits' && !stock.fakePermits) || (act.id === 'bribeAuditor' && !bribed) || (act.id === 'hideReport' && !act.used && act.until <= q)) return null; // nie ma już czego ujawnić
+    if (act.id === 'fakePermits') fine = detectFakePermits(stock, by, true);
+    else if (bribed) fine = revealBribedRating(stock, bribed);
+    else {
+        if (def.fine) fine = Math.round(yearRevenue * getRandomInRange(...def.fine));
+        if (act.id === 'profitShift') fine = Math.round(2 * def.tax * Math.max(0, (Number(stock.quarterlyEarnings) || 0)) * Math.max(1, q - act.q));
+        if (fine > 0) { ensureCompanyCash(stock, fine, 'Kredyt na karę'); adjustCompanyCash(stock, -fine); adjustBalanceSheet(stock, { assets: -fine, retainedEarnings: -fine }); governmentTreasury += fine; recordPayment(stock, 'external:skarb-panstwa', fine, `Kara: ${def.name}`); if (typeof coverNegativeCash === 'function') coverNegativeCash(stock); }
+        if (def.drop) { drop = getRandomInRange(...def.drop); applyPriceEffect(stock.symbol, -drop, 'negative', 'company'); }
+        if (act.id === 'hideCosts' && act.extra > 0) stock.shadyCorrection = (Number(stock.shadyCorrection) || 0) + act.extra;
+        if (act.id === 'hideGrey') { addEsgHit(stock, 's', 25, 8, def.name); addEsgHit(stock, 'g', 20, 8, def.name); if (stock.workforce && by !== 'Inspekcja Pracy') runLaborInspection(stock, true); } // kontrola, która wykryła, już ukarała
+        else addEsgHit(stock, 'g', 15, 8, def.name);
+        if (def.ban) stock.tenderBanUntil = q + def.ban;
+        logPolitics(`Afera: ${def.name.toLowerCase()} w ${stock.name}. Ujawnia: ${by}.${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, { mail: false });
+    }
+    stock.affair = { id: act.id, q, until: q + SHADY_RULES.affairQ, fine, by, player: act.by === 'player' };
+    stock.shady = Math.max(0, (Number(stock.shady) || 0) - def.shady);
+    politicsStats.affairs++;
+    const held = (playerPortfolio?.[stock.symbol]?.shares || 0) > 0, entry = { id: act.id, q, fine, drop, by };
+    if (act.by === 'player' && playerFund) { entry.trust = getRandomIntInRange(...SHADY_RULES.trust); playerFund.trust = Math.max(0, playerFund.trust - entry.trust); }
+    if (act.id === 'hideReport' && act.playerSold) { entry.suspicion = SHADY_RULES.insider; getRecord('player').suspicion += SHADY_RULES.insider; }
+    stock.affairLog = [entry, ...(stock.affairLog || [])].slice(0, 5); // historia w karcie spółki zostaje po zniknięciu znacznika
+    if ((held || act.by === 'player') && typeof politicalMail === 'function') politicalMail({ sender: 'FLESZ', subject: `Afera: ${def.name.toLowerCase()} w ${stock.name}`, body: `${by} ujawnia: ${def.name.toLowerCase()} w ${stock.name} (${stock.symbol}).${fine > 0 ? ` Kara ${formatZl(fine, 0)}.` : ''}`, importance: 2, symbol: stock.symbol }, true);
+    return stock.affair;
+}
+/** Sprzedaż akcji przez gracza w czasie ukrywania złych danych (insider trading po ujawnieniu). */
+function noteShadySale(symbol) {
+    const act = stocks.find(s => s.symbol === symbol)?.shadyActs?.find(a => a.id === 'hideReport' && !a.done && macro.quarter - a.q <= 2);
+    if (act && act.by === 'player') act.playerSold = true;
+}
+function getBotShadyChance(stock) {
+    const R = SHADY_RULES, cap = stock.price * stock.totalShares;
+    if (hasCeoTrait(stock, 'etyk')) return 0;
+    let p = R.botChance;
+    if (hasCeoTrait(stock, 'ignorant')) p *= R.ignorant;
+    if (stock.workforce?.policy === 'exploit') p *= R.exploit;
+    if ((Number(stock.cash) || 0) < cap * 0.03) p *= R.cash;
+    const closes = stock.weeklyCloses || [];
+    if (closes.length > 3 && stock.price < closes[0] * 0.85) p *= R.fall;
+    return p;
+}
+/** Co kwartał: licznik −5, wykrycie trwających decyzji, decyzje botów. */
+function processShadyQuarterly() {
+    const q = macro.quarter;
+    for (const stock of stocks) {
+        if (stock.assetType || stock.isBankrupt) continue;
+        if (stock.shady > 0) {
+            const live = (stock.shadyActs || []).filter(a => !a.done && q - a.q < 8);
+            const act = live.length ? getRandomElement(live) : null;
+            if (act && Math.random() < getShadyDetectionChance(stock, act)) revealShadyAct(stock, act, Math.random() < SHADY_RULES.press / getShadyDetectionChance(stock, act) ? 'FLESZ' : undefined);
+            stock.shady = Math.max(0, stock.shady - SHADY_RULES.decay);
+        }
+        if (stock.affair && q >= stock.affair.until) stock.affair = null;
+        if (canFundControlAgm(stock) || Math.random() >= getBotShadyChance(stock)) continue;
+        const options = Object.keys(SHADY_ACTS).filter(id => canTakeShadyAct(stock, id).ok);
+        if (options.length) takeShadyAct(stock, getRandomElement(options), 'bot');
+    }
+}
+// --- gracz: zgłoszenie na najbliższe walne (tajne) ---
+function getShadyProposals(stock) {
+    const gov = stock?.governance;
+    return gov ? [...(gov.proposals || []), ...(gov.pendingAgm?.items || [])].filter(x => x.type === 'shady').map(x => x.actId) : [];
+}
+function submitShadyProposal(symbol, id) {
+    const stock = stocks.find(s => s.symbol === symbol);
+    if (!stock || !canFundControlAgm(stock)) { showToast('Decyzje zgłasza akcjonariusz większościowy (> 50%).', 'warning'); return false; }
+    const check = canTakeShadyAct(stock, id), filed = getShadyProposals(stock);
+    if (!check.ok) { showToast(check.reason, 'warning'); return false; }
+    if (filed.includes(id) || filed.length + getShadyActsThisYear(stock) >= SHADY_RULES.perYear) { showToast('Limit dwóch decyzji na rok.', 'warning'); return false; }
+    const gov = ensureGovernance(stock), item = { id: `p-shady-${id}`, kind: 'activist', type: 'shady', actId: id, by: 'player', secret: true, label: SHADY_ACTS[id].name, playerVote: 'for' };
+    if (gov.pendingAgm) gov.pendingAgm.items.push(item); else gov.proposals.push({ type: 'shady', actId: id });
+    if (typeof refreshGovernanceView === 'function') refreshGovernanceView(symbol);
+    return true;
+}
+function withdrawShadyProposal(symbol, id) {
+    const gov = stocks.find(s => s.symbol === symbol)?.governance;
+    if (!gov) return false;
+    gov.proposals = (gov.proposals || []).filter(p => !(p.type === 'shady' && p.actId === id));
+    if (gov.pendingAgm) gov.pendingAgm.items = gov.pendingAgm.items.filter(p => !(p.type === 'shady' && p.actId === id));
+    if (typeof refreshGovernanceView === 'function') refreshGovernanceView(symbol);
     return true;
 }
