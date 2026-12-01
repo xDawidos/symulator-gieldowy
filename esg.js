@@ -43,7 +43,7 @@ function getEsgE(stock) {
     let e = base < r.minBase ? cleanBase() + r.cleanCut * getStockEcoCut(stock) : r.base + r.slope * (1 - own / base);
     e -= r.heat * (Number(stock.ecoHeat) || 0);
     if (stock.esg) e += r.legacy; // migracja: stara ścieżka ESG
-    return clampEsg(e + (Number(stock.esgBonus?.e) || 0));
+    return clampEsg(e + (Number(stock.esgBonus?.e) || 0) + (typeof getOfficeEsgE === 'function' ? getOfficeEsgE(stock) : 0)); // 0.19.2d: certyfikat eko biura
 }
 function getEsgS(stock) {
     const r = ESG_RULES.s, wf = stock.workforce;

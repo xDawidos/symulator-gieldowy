@@ -81,7 +81,7 @@ function renderBigEventReq(ev) {
 }
 function renderBigEventCard(ev) {
     const d = BIG_EVENTS[ev.type], main = getCityById(ev.main), ph = getBigEventPhaseIndex(ev), failed = ev.phase === 'failed', score = getBigEventScore(ev);
-    const steps = `<ol class="ph">${BIG_PHASES.map(([k, n], i) => `<li class="${i < ph ? 'on' : ''}"${i === ph && !failed ? ' aria-current="step"' : ''}>${n}</li>`).join('')}</ol>`;
+    const steps = `<ol class="ph">${BIG_PHASES.map(([k, n], i) => `<li class="${i < ph ? 'on' : ''}"${i === ph && !failed ? ' aria-current="step"' : ''}><b class="ph-n" aria-hidden="true">${i + 1}</b><span class="ph-t">${n}</span></li>`).join('')}</ol>`;
     const hosts = `<ul class="obj">${ev.hosts.map(id => `<li><b>${escapeHtml(getCityById(id)?.name || id)}</b><span class="muted">${id === ev.main ? 'miasto główne' : 'współgospodarz'}</span></li>`).join('')}</ul>`;
     const rivals = ev.phase === 'bid' ? `<h4>Konkurenci</h4><ul class="obj">${ev.rivals.map(r => `<li><b>${escapeHtml(r.name)}</b><span class="muted">${escapeHtml(r.country)}</span></li>`).join('')}</ul><dl class="kv"><dt>Szansa kandydatury</dt><dd>${getBigEventChanceWord(score)}</dd><dt>Wybór</dt><dd>${formatQuarterDate(ev.pickQ)}</dd></dl>` : '';
     const risky = getBigEventReq(ev).filter(r => getBigEventReqRisk(ev, r) === 'wysokie').length, lobby = ev.lobbyPaid || 0, bonds = ev.bonds.reduce((t, b) => t + b.amount, 0);

@@ -161,10 +161,12 @@ function getCityProjects(c) {
 function renderCityCard(el, c) {
     if (!el) return;
     if (!c.open) { el.innerHTML = `<header class="cq-ch"><button type="button" class="btn-ghost" onclick="switchCityTab('main')">${uiIcon('cofnij', 14)}Mapa</button><h3>${escapeHtml(c.name)}</h3><span class="muted">${CITY_TIER_NAMES[c.tier]} · zamknięte</span>${cityTagPills(c)}</header><section class="sec"><dl class="kv"><dt>Połączenie</dt><dd>${escapeHtml(getClosedCityLinkText(c) || 'brak')}</dd></dl></section>`; return; }
-    const sub = `<div class="cq-sub" role="tablist" aria-label="Karta miasta">${[['overview', 'Przegląd'], ['economy', 'Gospodarka'], ['projects', 'Projekty']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${(cityUi.sub || 'overview') === k}" onclick="cityUi.sub='${k}'; renderCityCard(document.getElementById('city-content-card'), getCityById('${c.id}'))">${n}</button>`).join('')}</div>`; // 0.19.2b: makieta 52
+    const sub = `<div class="cq-sub" role="tablist" aria-label="Karta miasta">${[['overview', 'Przegląd'], ['economy', 'Gospodarka'], ['projects', 'Projekty'], ['estate', 'Nieruchomości'], ['municipal', 'Spółki miejskie']].map(([k, n]) => `<button type="button" role="tab" aria-selected="${(cityUi.sub || 'overview') === k}" onclick="cityUi.sub='${k}'; renderCityCard(document.getElementById('city-content-card'), getCityById('${c.id}'))">${n}</button>`).join('')}</div>`; // 0.19.2b: makieta 52
     const head = `<header class="cq-ch"><button type="button" class="btn-ghost" onclick="switchCityTab('main')">${uiIcon('cofnij', 14)}Mapa</button><h3>${escapeHtml(c.name)}</h3><span class="muted">${CITY_TIER_NAMES[c.tier]}</span>${cityTagPills(c)}</header>`;
     if (cityUi.sub === 'economy') { el.innerHTML = head + sub + renderCityEconomy(c); return; }
     if (cityUi.sub === 'projects' && typeof renderCityProjectsTab === 'function') { el.innerHTML = head + sub + renderCityProjectsTab(c); return; } // 0.19.2c (54)
+    if (cityUi.sub === 'estate' && typeof renderCityRealEstateTab === 'function') { el.innerHTML = head + sub + renderCityRealEstateTab(c); return; } // 0.19.2d (58)
+    if (cityUi.sub === 'municipal' && typeof renderCityMunicipalTab === 'function') { el.innerHTML = head + sub + renderCityMunicipalTab(c); return; } // 0.19.2d (59)
     const sat = Math.round(getCitySatisfaction(c)), life = Math.round(getCityLife(c)), pol = Math.round(getCityPollution(c)), sec = Math.round(getCitySecurity(c)), infra = Math.round(getCityInfra(c)), y = c.lastYear || {};
     const favor = Number(c.favorUntilQ) > macro.quarter ? `przychylne do ${formatQuarterDate(c.favorUntilQ)}` : 'neutralne', capital = c === city;
     const st = (k, v, cls = '') => `<div class="bank-ticker-item${cls}"><span>${k}</span><strong>${v}</strong></div>`;
@@ -305,7 +307,7 @@ function renderCompanyHqBlock(stock, manage = false) {
         <div class="seat"><span><b>${escapeHtml(hq.name)}</b></span><span class="muted small">siedziba od ${formatQuarterDate(stock.hqSinceQ || 0)}</span>${cityTagPills(hq)}</div>${fx.length ? `<ul class="list-plain fxl">${fx.map(([t, txt, v]) => `<li>${uiIcon(CITY_TAGS[t][1], 14)}${escapeHtml(txt)}<span class="n">${escapeHtml(v)}</span></li>`).join('')}</ul>` : ''}
         ${br.length ? `<ul class="list-plain br" aria-label="Oddziały"><li class="hdr" aria-hidden="true"><span>Miasto</span><span>Skutek</span><span class="n">Przychody</span><span class="n">Utrzymanie</span></li>${rows}</ul>` : '<p class="muted small">brak oddziałów</p>'}${cons}`;
     if (manage) out += renderNewBranchList(stock) + renderHqMove(stock);
-    return out + '</section>';
+    return out + '</section>' + (manage && typeof renderCompanyOfficesBlock === 'function' ? renderCompanyOfficesBlock(stock, true) : ''); // 0.19.2d (60): blok Biura pod siedzibą i oddziałami z 51
 }
 function renderNewBranchList(stock) {
     const br = stock.branches || [], lim = getBranchLimit(stock), full = br.length >= lim, id = `lim-${stock.symbol}`, ex = exchanges[stock.exchange]?.name || '';
@@ -352,11 +354,11 @@ function cityEcoRow(icon, name, v, ref, note, pct = true) {
     return `<li>${uiIcon(icon, 16)}<span>${name}${pct ? `: <span class="w${lo ? ' warn' : ''}">${cityCoverageWord(v)}</span>` : ''}</span><span class="n">${Math.round(v)}${pct ? '%' : ''}</span><span class="meter${lo ? ' warn' : ''}" role="img" aria-label="${name}: ${Math.round(v)}${pct ? '%' : ''}, kraj ${Math.round(ref)}" style="--v:${Math.min(100, v)}%;--mark:${Math.min(100, ref)}%"><i></i><b></b></span>${note ? `<small>${note}</small>` : ''}</li>`;
 }
 function cityGw(v) { return `${formatNumberPl((Number(v) || 0) / 1000, 2)} GW`; }
-const CITY_CAP_NAMES = { hq: 'Siedziby', branch: 'Oddziały', factory: 'Zakłady', warehouse: 'Magazyny', mall: 'Galerie', hospital: 'Szpitale', uni: 'Uczelnia', housing: 'Osiedla' };
+const CITY_CAP_NAMES = { office: 'Biurowce', campus: 'Kampusy', factory: 'Zakłady', warehouse: 'Magazyny', mall: 'Galerie', hospital: 'Szpitale', uni: 'Uczelnia', workshop: 'Warsztaty komunalne', plot: 'Działki', housing: 'Osiedla' };
 const CITY_PLANT_NAMES = { coal: 'Węglowa', gas: 'Gazowa', nuclear: 'Jądrowa', oze: 'Odnawialna' };
 function renderCityEconomy(c) {
     const cap = getCityCapacity(c), over = cap.used > cap.pool, cov = getCityCoverage(c), ref = { security: clampValue(getCitySecurity(null) + 30, 0, 100), care: clampValue((Number(society?.health?.index) || 50) + 30, 0, 100) }; // kreska: kraj
-    const nHq = cap.rows.find(r => r.k === 'hq').n, nBr = cap.rows.find(r => r.k === 'branch').n;
+    const nHq = stocks.filter(s => hasCityOffice(s) && s.hq === c.id).length, nBr = stocks.reduce((t, s) => t + (hasCityOffice(s) ? (s.branches || []).filter(b => b.c === c.id).length : 0), 0);
     const sci = getCityIndex(c, 'science'), hlt = getCityIndex(c, 'health'), retail = Math.round(getCityRetailCoverage(c) * 100), split = getCityRetailSplit(c), cut = getCityRetailDemandCut(c);
     const mix = [split.malls, split.chains, split.ecom].map(v => Math.round(v * 100)); mix[1] = 100 - mix[0] - mix[2];
     const pw = getCityPowerDemand(c), plants = getCityPowerPlants(c), prod = Object.entries(plants), prodSum = prod.reduce((t, [, v]) => t + v, 0);

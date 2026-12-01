@@ -3311,7 +3311,7 @@ function computeQuarterResults(stock) {
     // 0.13: marża = marża_bazowa + udział_kosztu_pracy × (1 − indeks); neutralnie (indeks 1,0) bez zmian.
     const controller = stock.deputies ? (1 - getDeputyFactor(stock, 'costs')) * (1 - stabilizedBaseMargin) : 0; // 0.17.3 R3: Kontroler, koszty −0,5%
     const margin = Math.max(-0.4, Math.min(0.6, stabilizedBaseMargin + laborAdj + commodityAdj.marginAdj + controller + getSectorPolicyMarginAdj(stock) + (typeof getCityMarginAdj === 'function' ? getCityMarginAdj(stock) : 0))); // 0.19.1a A5: polityki sektorowe; 0.19.2b G1: tagi i polityki miast biur
-    const fixedExpenses = Math.max(0, Number(stock.fixedExpenses) || 0); // 0.19.2c D0a: utrzymanie oddziałów nie jest już kosztem stałym (odjęte od dopłaty przychodu przy otwarciu)
+    const fixedExpenses = typeof getStockFixedExpenses === 'function' ? getStockFixedExpenses(stock) : Math.max(0, Number(stock.fixedExpenses) || 0); // 0.19.2d BD1: + zmiana kosztu biur (najem, własność); 0.19.2c D0a: utrzymanie oddziałów nie jest już kosztem stałym (odjęte od dopłaty przychodu przy otwarciu)
 
     // Działające inwestycje: kwartalny zysk lub strata (investments.js).
     const investmentResult = typeof processOperatingInvestments === 'function' ? processOperatingInvestments(stock) : 0;
@@ -5092,7 +5092,8 @@ function initializeCityCompanies() {
         { name: "Szpital Miejski", type: 'Medycyna', budget: 80000 },
         { name: "Dom Kultury", type: 'Usługi', budget: 5000 },
         { name: "Wodociągi Miejskie", type: 'Usługi', budget: 60000 },
-        { name: "Kantor Miejski", type: 'Usługi', budget: 20000, kantor: true } // 0.16.1: wymienia waluty po własnych kursach, nigdy nie wchodzi na giełdę
+        { name: "Kantor Miejski", type: 'Usługi', budget: 20000, kantor: true }, // 0.16.1: wymienia waluty po własnych kursach, nigdy nie wchodzi na giełdę
+        ...(typeof MUNICIPAL_CAPITAL_EXTRA !== 'undefined' ? MUNICIPAL_CAPITAL_EXTRA : []) // 0.19.2d BD5
     ];
 
     // 0.15.4 P7: na giełdę może wejść tylko część spółek miejskich (3–5 z 8, czyli 38–63%); pozostałe zostają w rękach miasta na zawsze
@@ -5105,7 +5106,8 @@ function initializeCityCompanies() {
             name: comp.name,
             type: comp.type,
             budget: comp.budget,
-            baseIncome: comp.budget * 0.1
+            baseIncome: comp.budget * 0.1,
+            ...getMunicipalMeta(comp) // 0.19.2d BD5: zakres, udział w pokryciu, finansowanie obligacjami
         });
     });
 
@@ -6406,7 +6408,7 @@ function updateResearchProgress(deltaTime) {
                 }
 
                 // Dodaj punkty postępu
-                stock.research.progress += researchPoints * getScienceResearchFactor() * (typeof getFacultyResearchFactor === 'function' ? getFacultyResearchFactor(stock) : 1) * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
+                stock.research.progress += researchPoints * getScienceResearchFactor() * (typeof getFacultyResearchFactor === 'function' ? getFacultyResearchFactor(stock) : 1) * (typeof getOfficeResearchFactor === 'function' ? getOfficeResearchFactor(stock) : 1) * baseSpeedMultiplier * ceoMultiplier * phaseMultiplier * (stock.deputies ? getDeputyFactor(stock, 'research') : 1) * (stock.partyCeo && isPartyCeo(stock, 'tech') ? PARTY_CEO_RULES.research : 1); // 0.17.3 R3: Inżynier
 
                 // Sprawdź, czy badanie zostało ukończone
                 const currentTechCost = technologies[stock.research.currentTech]?.cost;
@@ -7060,13 +7062,39 @@ function updateInfluence() {
     });
 }
 
+/** 0.19.2d BD5: zakres i udział spółki miejskiej w pokryciu „Komunalne”, część finansuje się obligacjami komunalnymi. */
+function getMunicipalMeta(comp) {
+    const key = typeof MUNICIPAL_SCOPES === 'object' ? Object.keys(MUNICIPAL_SCOPES).find(k => comp.name.includes(k)) : null;
+    return { scope: comp.scope || (key ? MUNICIPAL_SCOPES[key][0] : 'usługi komunalne'), cov: comp.cov ?? (key ? MUNICIPAL_SCOPES[key][1] : 2), ...(!comp.kantor && Math.random() < 0.35 ? { bonds: +(getLoanRate() + 0.01).toFixed(3) } : {}) };
+}
+/** 0.19.2d BD5: spółki miejskie w miastach poza Stolicą (wojewódzkie 2–4, powiatowe 1), także w miastach otwartych później. */
+function ensureMunicipalCompanies() {
+    if (typeof MUNICIPAL_TIER_TEMPLATES !== 'object' || typeof getOpenCities !== 'function') return;
+    for (const c of getOpenCities()) {
+        if (c === city || c.munInit) continue;
+        c.munInit = true;
+        const list = MUNICIPAL_TIER_TEMPLATES[c.tier] || [], n = c.tier === 2 ? getRandomIntInRange(2, Math.min(4, list.length)) : list.length;
+        for (const t of list.slice(0, n)) {
+            const name = t.name.replace('{c}', c.name);
+            if (municipalCompanies.some(m => m.name === name) || stocks.some(s => s.name === name)) continue;
+            municipalCompanies.push({ willList: Math.random() < 0.3, id: `mun_${c.id}_${t.name.slice(0, 3).toUpperCase()}`, name, type: t.type, budget: t.budget, baseIncome: t.budget * 0.1, city: c.id, ...getMunicipalMeta(t) });
+        }
+    }
+}
+/** Debiut spółki miejskiej: zapowiedź 2 kw. wcześniej (Giełda Brązowa), w granicach miękkiego limitu spółek. */
+function processMunicipalDebuts() {
+    for (const m of [...municipalCompanies]) if (m.debutQ != null && macro.quarter >= m.debutQ) { if (getListedCompanyCount() < LISTING_SOFT_CAP) listMunicipalCompany(m); else m.debutQ = null; }
+}
 function runMunicipalCompanyLogic() {
     if (Math.random() > 0.20) { // 20% szans rocznie na IPO
         return;
     }
-
-    const targetCompany = getRandomElement(municipalCompanies.filter(company => company.willList !== false)); // starsze zapisy bez znacznika: wszystkie mogą wejść
+    if (getListedCompanyCount() >= LISTING_SOFT_CAP) return; // 0.19.2d BD5: debiuty w granicach LISTING_SOFT_CAP
+    const targetCompany = getRandomElement(municipalCompanies.filter(company => company.willList !== false && !company.kantor && company.debutQ == null)); // starsze zapisy bez znacznika: wszystkie mogą wejść
     if (!targetCompany) return;
+    targetCompany.debutQ = (Number(macro?.quarter) || 0) + 2; // 0.19.2d BD5: zapowiedź debiutu
+}
+function listMunicipalCompany(targetCompany) {
 
     // Spółka wchodzi na giełdę
     logEvent(`🎉 IPO SPÓŁKI MIEJSKIEJ! ${targetCompany.name} wchodzi na Giełdę Brązową!`, 'success');
@@ -7081,6 +7109,7 @@ function runMunicipalCompanyLogic() {
         volatilityFactor: getRandomInRange(0.2, 0.5), // Bardzo stabilne
         symbol: targetCompany.id,
         isMunicipal: true, // spółka miejska — miasto może dofinansowywać jej inwestycje
+        hq: typeof getMunicipalCityId === 'function' ? getMunicipalCityId(targetCompany) : undefined, // 0.19.2d BD5: działa tylko w swoim mieście
         exchange: 'BRONZE', market: 'NH', marketSinceQ: typeof macro === 'object' ? macro.quarter : 0, // 0.15.6 E4: spółki miejskie debiutują na NewHorizons
 
         totalShares: totalShares,
@@ -8147,7 +8176,7 @@ function startInternalInvestment(stock, investment, cost, options = {}) {
     const project = {
         uid: nextSimulationId('inv'),
         id: investment.id,
-        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock) : null, // 0.19.2b G2
+        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock, investment.id) : null, // 0.19.2b G2; 0.19.2d BD2: działka
         name: options.name || investment.name,
         kind: options.phase === 'equipment' ? 'equipment' : investment.kind,
         phase: options.phase || 'main',
@@ -9301,7 +9330,7 @@ function registerOperatingInvestment(stock, { id, name, cost, incomeBonus, quali
     const operating = {
         uid: nextSimulationId('op'),
         id, name,
-        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock) : null, // 0.19.2b G2: miasto (siedziba albo oddział) — zakłady i magazyny zajmują punkty
+        city: typeof pickInvestmentCity === 'function' ? pickInvestmentCity(stock, id) : null, // 0.19.2b G2: miasto (siedziba albo oddział) — zakłady i magazyny zajmują punkty
         cost: Math.max(0, Number(cost) || 0),
         roi: getExpectedAnnualRoi(incomeBonus),
         quality,
@@ -10130,12 +10159,13 @@ function getEbitTtm(stock) {
  */
 function bookAcquisition(initiator, target, price, costs = 0) {
     const tb = target.balanceSheet || {};
-    const netAssets = (Number(tb.assets) || 0) - (Number(tb.liabilities) || 0);
+    const reval = typeof revalueFixedAssets === 'function' ? revalueFixedAssets(target) : 0; // 0.19.2d BD3: aktywa stałe po wartości godziwej
+    const netAssets = (Number(tb.assets) || 0) + reval - (Number(tb.liabilities) || 0);
     const goodwill = Math.max(0, price - netAssets);
     const bargain = Math.max(0, netAssets - price);
     const ib = initiator.balanceSheet;
     const targetEbit = getEbitTtm(target), initiatorRevenue = Number(initiator.fundamentals?.revenueTtm) || 0, targetRevenue = Number(target.fundamentals?.revenueTtm) || 0;
-    ib.assets += (Number(tb.assets) || 0) + goodwill;
+    ib.assets += (Number(tb.assets) || 0) + reval + goodwill;
     ib.liabilities += Number(tb.liabilities) || 0;
     ib.retainedEarnings += bargain - costs;
     ib.goodwill = (Number(ib.goodwill) || 0) + goodwill;
@@ -10775,7 +10805,7 @@ function updateWorkforceSatisfaction(stock) {
     const policy = LABOR_POLICIES[wf.policy] || LABOR_POLICIES.standard;
     wf.rotation = 0;
     if (wf.satisfaction < 35) {
-        wf.rotation = getRandomInRange(0.03, 0.08) * (policy.rotation || 1) * (wf.union || getSectorUnion(stock) ? 0.7 : 1);
+        wf.rotation = getRandomInRange(0.03, 0.08) * (policy.rotation || 1) * (wf.union || getSectorUnion(stock) ? 0.7 : 1) * (typeof getOfficeRotationFactor === 'function' ? getOfficeRotationFactor(stock) : 1); // 0.19.2d: kantyna
     }
     const targetProductivity = 1 + policy.productivity + (wf.satisfaction > 70 ? 0.02 : 0) - wf.rotation * 0.35;
     wf.productivity += (targetProductivity - wf.productivity) * 0.5;

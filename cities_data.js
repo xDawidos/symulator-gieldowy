@@ -143,3 +143,15 @@ function getCityDefs(country) {
         x: +((lon - map.lon0) * map.c * map.k + map.x0 + dx).toFixed(1), y: +((map.lat0 - lat) * map.k + map.y0 + dy).toFixed(1)
     }));
 }
+
+// 0.19.2d BD5: spółki miejskie (podmioty komunalne, nie OTC) — Stolica: dzisiejsze 9 + Transport Miejski i Koleje Stolicy;
+// wojewódzkie 2–4 z listy, powiatowe 1 („Komunalna”). {c} = nazwa miasta. Zakres i udział w pokryciu „Komunalne” (pp) do karty miasta (makieta 59).
+const MUNICIPAL_CAPITAL_EXTRA = [
+    { name: 'Transport Miejski', type: 'Transport i logistyka', budget: 70000, scope: 'autobusy i tramwaje', cov: 4 },
+    { name: 'Koleje Stolicy', type: 'Transport i logistyka', budget: 90000, scope: 'kolej podmiejska', cov: 3 }
+];
+const MUNICIPAL_SCOPES = { 'Oczyszczalnia Ścieków': ['ścieki', 3], 'Drogi i Zieleń': ['drogi i zieleń', 3], 'Sortownia Odpadów': ['odpady', 3], 'Elektrociepłownia': ['ciepło i prąd', 4], 'Stadion': ['sport', 1], 'Szpital Miejski': ['opieka', 2], 'Dom Kultury': ['kultura', 1], 'Wodociągi Miejskie': ['woda', 4], 'Kantor Miejski': ['wymiana walut', 0] };
+const MUNICIPAL_TIER_TEMPLATES = {
+    2: [{ name: 'Transport Miejski {c}', type: 'Transport i logistyka', budget: 35000, scope: 'autobusy i tramwaje', cov: 4 }, { name: 'Wodociągi {c}', type: 'Usługi', budget: 30000, scope: 'woda i ścieki', cov: 5 }, { name: 'Ciepłownia {c}', type: 'Energia', budget: 40000, scope: 'ciepło', cov: 4 }, { name: 'Komunalna {c}', type: 'Usługi', budget: 20000, scope: 'odpady i zieleń', cov: 4 }],
+    3: [{ name: 'Komunalna {c}', type: 'Usługi', budget: 12000, scope: 'woda, odpady, zieleń', cov: 6 }]
+};

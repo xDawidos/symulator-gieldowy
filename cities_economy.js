@@ -99,6 +99,7 @@ function openBranch(stock, c, who = 'bot') {
     recordPayment(stock, 'external:oddzial', cost, `Oddział: ${c.name}`);
     if (stock.fundamentals) stock.fundamentals.revenue *= 1 + pct * (1 - CITY_BRANCH_RULES.upkeepOfAct); // aktywność podsektora +3–6% przychodu; 0.19.2c D0a: utrzymanie (10%) odjęte od dopłaty zamiast kosztu stałego
     stock.branches = [...(stock.branches || []), { c: c.id, q: macro.quarter, pct }];
+    if (typeof syncStockOffices === 'function') syncStockOffices(stock); // 0.19.2d BD1: biuro oddziału
     if (who === 'player' && typeof logEvent === 'function') logEvent(`${stock.name} otwiera oddział: ${c.name} (${formatZl(cost, 0)}).`, 'company');
     return true;
 }
@@ -118,6 +119,7 @@ function moveStockHq(stock, c) {
     recordPayment(stock, 'external:oddzial', cost, `Przeniesienie siedziby: ${c.name}`);
     stock.branches = (stock.branches || []).filter(b => b.c !== c.id); // oddział w nowym mieście staje się siedzibą
     stock.hq = c.id; stock.hqSinceQ = macro.quarter;
+    if (typeof syncStockOffices === 'function') syncStockOffices(stock); // 0.19.2d BD1
     return true;
 }
 
@@ -161,6 +163,7 @@ function isPlayerControlled(stock) { return typeof getFundStakePct === 'function
 function mergeCityOffices(parent, child) {
     if (!hasCityOffice(parent) || !child) return;
     if (!parent.hq) assignStockHq(parent);
+    if (typeof mergeFixedAssets === 'function') mergeFixedAssets(parent, child); // 0.19.2d BD3: biura, budynki i działki
     const own = new Set(getStockOfficeCities(parent)), q = macro.quarter;
     for (const id of getStockOfficeCities(child)) {
         if (!getCityById(id)) continue;
@@ -185,15 +188,19 @@ function resolveConsolidations(stock) {
 /** Wybór (a) „większe biuro”: 2% rocznego przychodu; (b) „redukcja etatów”: odprawy = 1 kw. płac biura. */
 function getConsolidationCost(stock, c, kind) {
     const tier = getCityById(c)?.tier || 3;
-    return Math.round(kind === 'bigger' ? getAnnualRevenue(stock) * CITY_BRANCH_RULES.biggerPct : getStockRevenue(stock) * CITY_BRANCH_RULES.actPct[tier] * Math.max(0.2, getLaborShare(stock)));
+    const raise = kind === 'bigger' && typeof getConsolidationRaiseCost === 'function' ? getConsolidationRaiseCost(stock, c) : null; // 0.19.2d BD3: większe biuro na budynkach
+    if (raise != null) return raise;
+    return Math.round(kind === 'bigger' || kind === 'bigger2' ? getAnnualRevenue(stock) * CITY_BRANCH_RULES.biggerPct : getStockRevenue(stock) * CITY_BRANCH_RULES.actPct[tier] * Math.max(0.2, getLaborShare(stock)));
 }
 function chooseConsolidation(stock, cityId, kind) {
     const i = (stock.consolid || []).findIndex(k => k.c === cityId);
     if (i < 0 || !['bigger', 'reduce'].includes(kind)) return false;
-    const cost = getConsolidationCost(stock, cityId, kind);
+    if (kind === 'bigger' && typeof getConsolidationRaiseCost === 'function' && getConsolidationRaiseCost(stock, cityId) != null && stock.cash >= getConsolidationRaiseCost(stock, cityId)) { resolveOfficeConsolidation(stock, cityId, kind); stock.consolid.splice(i, 1); return true; } // 0.19.2d BD3: podniesienie biura (własność w bilansie)
+    const cost = getConsolidationCost(stock, cityId, kind === 'bigger' ? 'bigger2' : kind);
     adjustCompanyCash(stock, -cost);
     adjustBalanceSheet(stock, { assets: -cost, retainedEarnings: -cost });
     recordPayment(stock, 'external:oddzial', cost, kind === 'bigger' ? 'Konsolidacja biur: większe biuro' : 'Konsolidacja biur: odprawy');
+    if (typeof resolveOfficeConsolidation === 'function') { if (kind === 'bigger') { const { extra } = getConsolidationOffices(stock, cityId); for (const o of extra) { releaseOffice(stock, o); stock.offices = stock.offices.filter(x => x !== o); } } else resolveOfficeConsolidation(stock, cityId, kind); } // 0.19.2d BD3
     stock.consolid.splice(i, 1);
     return true;
 }
@@ -252,12 +259,15 @@ function processCityEconomyQuarterly() {
     if (!getAllCities().some(c => 'uni' in c)) initCityUniversities();
     updateCityUniversities();
     ensureStockOffices();
+    if (typeof ensureMunicipalCompanies === 'function') { ensureMunicipalCompanies(); processMunicipalDebuts(); } // 0.19.2d BD5
     assignInstituteCities();
+    if (typeof syncAllOffices === 'function') syncAllOffices(!getOpenCities().some(c => c.bld)); // 0.19.2d BD1: biura przed kalibracją punktów (start)
     updateCityCapacities();
     updateCityEmissionDev();
     updateCityClasses();
     updateCityRetail();
     processBranchesQuarterly();
+    if (typeof processOfficesQuarterly === 'function') { processOfficesQuarterly(); updateCityHousing(); processCityPlotsQuarterly(); processCityCofinQuarterly(); } // 0.19.2d BD1, BD2, BD4
     payOfficeReitRent();
     updateCityBroadband();
     updateCityPower();
@@ -269,7 +279,7 @@ function processCityEconomyQuarterly() {
 // ---------------------------------------------------------------------------------
 const CITY_CAPACITY_RULES = {
     pool: [0, 100, 60, 25], perInfra: 0.3,           // pula: szczebel + 0,3 punktu na punkt infrastruktury ponad 50
-    pts: { hq: 0.4, branch: 0.2, factory: 3, warehouse: 2, mall: 3, hospital: 2, uni: 2, housing: 1 }, housingPer: 0.02, // osiedle: 1 punkt na 2% ludności kraju w mieście
+    pts: { office: 2, campus: 4.5, factory: 3, warehouse: 2, mall: 3, hospital: 2, uni: 2, workshop: 1, plot: 1, housing: 1 }, housingPer: 0.02, // 0.19.2d BD1: biurowce (5 miejsc) i kampusy zamiast 0,4 za siedzibę i 0,2 za oddział; warsztaty komunalne // osiedle: 1 punkt na 2% ludności kraju w mieście
     startUse: [0.6, 0.8],                            // wykorzystanie na starcie (kalibracja: budynki miasta)
     overWage: 0.02, overTax: 0.005, overPollution: 3, overSatisfaction: -5
 };
@@ -281,8 +291,10 @@ const CITY_BUILDING_IDS = {
 const CITY_BUILDING_OF = Object.fromEntries(Object.entries(CITY_BUILDING_IDS).flatMap(([k, ids]) => ids.map(id => [id, k])));
 
 /** Miasto nowej inwestycji spółki: siedziba (waga 2) albo oddział (waga 1). */
-function pickInvestmentCity(stock) {
+function pickInvestmentCity(stock, invId = null) {
     if (!stock?.hq) return null;
+    const plotCity = invId && typeof usePlotFor === 'function' && ['factory', 'warehouse'].includes(CITY_BUILDING_OF[invId]) ? usePlotFor(stock, CITY_BUILDING_OF[invId], getStockOfficeCities(stock)) : null; // 0.19.2d BD2: budowa na własnej działce
+    if (plotCity) return plotCity;
     const list = [stock.hq, stock.hq, ...(stock.branches || []).map(b => b.c)];
     return list[Math.floor(Math.random() * list.length)];
 }
@@ -290,17 +302,19 @@ function getCityCapacityPool(c) { const R = CITY_CAPACITY_RULES; return Math.max
 
 /** Zajęcie według rodzaju: liczby obiektów i punkty (siedziby, oddziały, zakłady i magazyny spółek, budynki miasta, osiedla). */
 function getCityCapacityRows(c) {
-    const R = CITY_CAPACITY_RULES, n = { hq: 0, branch: 0, factory: 0, warehouse: 0, mall: 0, hospital: 0, uni: 0, housing: 0 };
+    const R = CITY_CAPACITY_RULES, n = { office: 0, campus: 0, factory: 0, warehouse: 0, mall: 0, hospital: 0, uni: 0, workshop: 0, plot: 0, housing: 0 };
+    for (const b of c.offB || []) n[b.k === 'campus' ? 'campus' : 'office']++; // 0.19.2d BD1: budynki, nie biura
     for (const s of stocks) {
         if (!hasCityOffice(s) || !s.hq) continue;
-        if (s.hq === c.id) n.hq++;
-        for (const b of s.branches || []) if (b.c === c.id) n.branch++;
         for (const inv of [...(s.operatingInvestments || []), ...(s.activeInvestments || [])]) { const k = CITY_BUILDING_OF[inv.id]; if (k && (inv.city || s.hq) === c.id) n[k]++; }
     }
     const b = c.bld || {};
     for (const k of ['factory', 'warehouse', 'mall', 'hospital']) n[k] += Number(b[k]) || 0;
+    if (typeof getCityHospitals === 'function') n.hospital += getCityHospitals(c).filter(o => o.state === 'done').length; // 0.19.2d BD0a: szpitale z D7 (obiekty) zamiast dawnego c.bld.hospital
     n.uni = c.uni ? 1 : 0;
-    n.housing = (Number(c.share) || 0) / R.housingPer;
+    n.workshop = getCityMunicipalCount(c);
+    if (typeof getCityPlotPoints === 'function') n.plot = getCityPlotPoints(c); // 0.19.2d BD2: kupione działki rezerwują punkty
+    n.housing = c.homes ?? (Number(c.share) || 0) / R.housingPer; // 0.19.2d BD1: osiedla rosną za ludnością (buildings.js)
     return Object.entries(n).map(([k, v]) => ({ k, n: v, pts: v * R.pts[k] }));
 }
 function getCityCapacity(c) {
@@ -468,7 +482,7 @@ function getCityCoverage(c) {
     };
 }
 /** Spółki miejskie w mieście (H7): niewprowadzone na giełdę należą do Stolicy (EkoGdańsk do Gdańska), notowane według siedziby. */
-function getMunicipalCityId(m) { const c = getOpenCities().find(x => x !== city && String(m?.name || '').includes(x.name)); return c ? c.id : getCapitalId(); }
+function getMunicipalCityId(m) { if (m?.city && getCityById(m.city)) return m.city; const c = getOpenCities().find(x => x !== city && String(m?.name || '').includes(x.name)); return c ? c.id : getCapitalId(); }
 function getCityMunicipalCount(c) {
     const listed = stocks.filter(s => s.isMunicipal && !s.isBankrupt && s.hq === c.id).length;
     const own = (typeof municipalCompanies === 'object' ? municipalCompanies : []).filter(m => getMunicipalCityId(m) === c.id).length;

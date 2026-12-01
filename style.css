@@ -7051,5 +7051,31 @@ section.hq .note { display: flex; flex-wrap: wrap; gap: 6px; align-items: center
     .big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; } .big .n { font: 600 18px var(--font-family-mono); } .big.warn b { color: var(--color-text-warn); }
     .efx { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
     .big-ev { margin-bottom: 12px; }
+    .ph-n { display: none; } /* 0.19.2d BD0a: przy 800 px numer fazy w kółku, nazwa tylko przy bieżącej (reszta dla czytnika) */
+    @media (max-width: 860px) { .ph li { display: flex; align-items: center; gap: 4px; min-width: 0; } .ph-n { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; } .ph li:not([aria-current]) .ph-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ph li[aria-current] .ph-n { background: var(--color-text-primary); color: var(--color-bg-surface); border-color: var(--color-text-primary); } .ph li[aria-current] .ph-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
     @media (max-width: 860px) { .cat > li { grid-template-columns: 20px minmax(0, 1fr) auto; } .cat > li.hdr { display: none; } .cat .cond, .cat .sec, .cat .cost, .cat .time { grid-column: 2 / -1; text-align: left; } }
 }
+
+/* 0.19.2d: Nieruchomości (58), Spółki miejskie (59), Biura (60) */
+.cq-re .bl > li, .cq-re .pl > li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--ink-800); }
+.cq-re .pl > li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.cq-re .bl small, .cq-re .pl small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.cq-re .pl s { color: var(--color-text-muted); }
+.seats { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin: 4px 0 0; }
+.seats > li, .slots > li { padding: 3px 5px; border: 1px solid var(--ink-700); border-radius: 3px; font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seats > li.free, .slots > li.free { border-style: dashed; color: var(--color-text-muted); }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 3px; margin: 6px 0; }
+.slots small, .seats small { display: block; color: var(--color-text-muted); }
+.offs .of { border-top: 1px solid var(--ink-700); padding: 8px 0; } .offs h5 { margin: 0 0 4px; font-size: 13px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.lvl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lv { display: inline-flex; gap: 2px; margin: 0; padding: 0; list-style: none; } .lv li { width: 12px; height: 6px; background: var(--ink-700); border-radius: 1px; } .lv li.on { background: var(--color-text-secondary); }
+.offs dd.warn { color: var(--color-text-warn); }
+.cq-mc .sum { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 10px; } .cq-mc .sum span { display: grid; font-size: 12px; color: var(--color-text-muted); } .cq-mc .sum b { font-size: 15px; color: var(--color-text-primary); }
+.cq-mc .mc > li { display: grid; grid-template-columns: 20px minmax(0, 1.4fr) auto auto auto; gap: 2px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--ink-800); }
+.cq-mc .mc small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.fa-box .fa > li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; font-size: 13px; padding: 3px 0; }
+@media (max-width: 860px) { .cq-mc .mc > li { grid-template-columns: 20px minmax(0, 1fr) auto; } .cq-mc .mc > li > :nth-child(n+3) { grid-column: 2 / -1; } .seats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cq-re .pl > li { grid-template-columns: minmax(0, 1fr) auto; } }
+/* kontrola 0.19.2d: blok Biura (60) — etykieta i wartość w parze, dopisek pod wartością */
+.offs .kv { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 3px 12px; margin: 6px 0; font-size: 13px; }
+.offs .kv dt { color: var(--color-text-muted); } .offs .kv dd { margin: 0; min-width: 0; }
+.offs .kv dd small { display: block; font-size: 11px; color: var(--color-text-muted); }

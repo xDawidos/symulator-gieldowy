@@ -176,7 +176,7 @@ function runMayorPolicy(c = city) {
     if (hasCityPolicy(c, 'tourism') && c.budget > 0) { const cost = c.budget * 0.02; c.budget -= cost; c.festivalQ = macro.quarter; } // festyn w mieście
     if (hasCityPolicy(c, 'municipal')) { // spółki miejskie swojego miasta (H7: Stolica, „EkoGdańsk” w Gdańsku); 0.19.2b W2: także jako druga polityka
         const own = municipalCompanies.filter(company => (typeof getMunicipalCityId === 'function' ? getMunicipalCityId(company) : getCapitalId()) === (c.id || getCapitalId()));
-        own.forEach(company => { const add = Math.min(10000, Math.max(0, c.budget)); c.budget -= add; company.budget += add; }); // 0.19.2b: z budżetu miasta (drugą stroną jest miasto)
+        own.slice(0, 3).forEach(company => { const add = Math.min(10000, Math.max(0, c.budget)); c.budget -= add; company.budget += add; }); // 0.19.2b: z budżetu miasta (drugą stroną jest miasto)
         if (own.length && c === city && typeof runMunicipalCompanyLogic === 'function') runMunicipalCompanyLogic(); // dodatkowa szansa na IPO
     }
 }
