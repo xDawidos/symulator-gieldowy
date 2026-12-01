@@ -20258,3 +20258,11 @@ group('0.19.2d BD6 Interfejs (makiety 58–60) i zapis v33', () => {
         const sc = s.hq === getCapitalId() ? snap.city : snap.cities[s.hq]; assert(sc.offB && sc.plots?.length && sc.cofin, 'miasto');
     });
 });
+
+group('0.19.2d Strojenie po serii k3', () => {
+    test('niezużyta działka bota wraca na rynek po 12 kw. (punkty wolne), działka gracza zostaje', () => {
+        const [s] = world192d(1, 3000), c = getCityById(s.hq); c.plots = [makeCityPlot(c)]; c.plots[0].grey = null;
+        const own = buyCityPlot(s, c, c.plots[0].id); const used = getCityCapacity(c).used; c.plots = []; macro.quarter += 12;
+        processCityPlotsQuarterly(); assert(!(s.plots || []).includes(own), 'sprzedana'); assert(getCityCapacity(c).used <= used - own.pts + 1e-9, 'punkty wolne');
+    });
+});

@@ -36,7 +36,7 @@ const OFFICE_RULES = {
     noticeQ: [1, 2], b2bQ: [2, 4], discount: [0.15, 0.25],
     crowdFrom: 1, crowdSlope: 60, crowdMax: 40,
     botUpChance: 0.25, botUpCrowd: 1.1, botCashMult: 3,
-    scandal: { base: 0.006, ignorant: 2.5, exploit: 2.5, lowComfort: 1.5, comfort: -15, sat: -8, esgS: 4, q: 8 },
+    scandal: { base: 0.003, ignorant: 2.5, exploit: 2.5, lowComfort: 1.5, comfort: -15, sat: -8, esgS: 4, q: 8 },
     reduceComfort: -10, reduceQ: 4,   // konsolidacja (b): redukcja etatów
     moveCostQ: 1                      // przeprowadzka przy najmie: 1 kwartał nowego czynszu
 };
@@ -394,7 +394,7 @@ const PLOT_RULES = {
     greyChance: 0.25, greyDisc: [0.2, 0.4], greyFrom: 20,          // oferta z szarej strefy przy korupcji ≥ 20
     detect: { base: 0.35, honesty: 0.004, security: 0.003, min: 0.1, max: 0.6, q: [1, 4] },
     fine: 0.5, mayor: -5, esgG: 5, esgQ: 8,
-    botChance: 0.04, botCashMult: 10, buyers: { company: 0.65, reit: 0.2, state: 0.15 }
+    botChance: 0.02, botCashMult: 10, buyers: { company: 0.65, reit: 0.2, state: 0.15 }, holdQ: 12 // strojenie po serii k3: działki botów zajmowały punkty (3,4 miasta ponad pojemność); niezużyte po 12 kw. wracają na rynek
 };
 const PLOT_DISTRICTS = ['Służewiec', 'Białołęka', 'Wawer', 'Boguszowice', 'Port', 'Dworcowa', 'Przemysłowa', 'Zielona', 'Kolejowa', 'Nadrzeczna', 'Polna', 'Łąkowa', 'Ogrodowa', 'Lotniskowa', 'Leśna'];
 function getPlotStats() { if (typeof cityMeta !== 'object' || !cityMeta) return { sold: 0, grey: 0, caught: 0, co: 0, reit: 0, state: 0, used: 0 }; return cityMeta.plotStats || (cityMeta.plotStats = { sold: 0, grey: 0, caught: 0, co: 0, reit: 0, state: 0, used: 0 }); }
@@ -427,7 +427,7 @@ function getPlotOfferPrice(p) { return p.grey ? Math.round(p.price * (1 - p.grey
 function getPlotValue(p) { return Math.round((Number(p.book) || 0) * (Number(society?.priceLevel) || 1) / (Number(p.pl) || 1)); }
 /** Zarezerwowane punkty miasta: działki kupione przez spółki, REIT-y i państwo. */
 function getCityPlotPoints(c) {
-    let t = Number(c.pubPlots) || 0;
+    let t = 0; // działki państwa idą pod inwestycje publiczne i nie rezerwują punktów spółek (strojenie po serii k3)
     for (const s of stocks) for (const p of s.plots || []) if (p.c === c.id && p.pts > 0) t += p.pts;
     return t;
 }
@@ -461,6 +461,14 @@ function catchGreyPlot(stock, p) {
     if (typeof logEvent === 'function') logEvent(`Afera w mieście ${c?.name || ''}: ${stock.name} kupiła działkę z szarej strefy. Kara ${formatZl(paid, 0)}, działka unieważniona, burmistrz traci poparcie.`, isPlayerControlled(stock) ? 'review' : 'city');
     return paid;
 }
+/** Sprzedaż działki na rynku po wartości godziwej (kupiec spoza modelu); punkty wracają do miasta. */
+function sellPlotToMarket(stock, p) {
+    const v = getPlotValue(p), book = Number(p.book) || 0;
+    adjustCompanyCash(stock, v); adjustBalanceSheet(stock, { assets: v - book, retainedEarnings: v - book });
+    recordPayment('external:rynek-nieruchomosci', stock, v, `Sprzedaż działki: ${p.nm}`);
+    stock.plots = stock.plots.filter(x => x !== p);
+    return v;
+}
 /** Budowa na własnej działce zużywa ją (koszt ziemi w budynku); zwraca miasto albo null. */
 function usePlotFor(stock, kind, list = null) {
     const p = (stock?.plots || []).find(x => x.k === kind && x.pts > 0 && !x.caughtQ && (!list || list.includes(x.c)));
@@ -489,7 +497,10 @@ function processCityPlotsQuarterly() {
             if (p && m?.budget && room >= p.price) { m.budget.balance -= p.price; c.budget = (Number(c.budget) || 0) + p.price; c.pubPlots = (Number(c.pubPlots) || 0) + p.pts; c.plots = c.plots.filter(x => x !== p); const st = getPlotStats(); st.sold++; st.state++; }
         }
     }
-    for (const s of stocks) for (const p of [...(s.plots || [])]) if (p.caughtQ && q >= p.caughtQ) catchGreyPlot(s, p);
+    for (const s of stocks) for (const p of [...(s.plots || [])]) {
+        if (p.caughtQ && q >= p.caughtQ) catchGreyPlot(s, p);
+        else if (p.pts > 0 && !isPlayerControlled(s) && q - (Number(p.q) || 0) >= P.holdQ) sellPlotToMarket(s, p);
+    }
 }
 
 // =================================================================================
