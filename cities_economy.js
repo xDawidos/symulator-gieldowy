@@ -259,6 +259,7 @@ function processCityEconomyQuarterly() {
     if (!getAllCities().some(c => 'uni' in c)) initCityUniversities();
     updateCityUniversities();
     ensureStockOffices();
+    if (typeof ensureMunicipalCompanies === 'function') { ensureMunicipalCompanies(); processMunicipalDebuts(); } // 0.19.2d BD5
     assignInstituteCities();
     if (typeof syncAllOffices === 'function') syncAllOffices(!getOpenCities().some(c => c.bld)); // 0.19.2d BD1: biura przed kalibracją punktów (start)
     updateCityCapacities();
@@ -481,7 +482,7 @@ function getCityCoverage(c) {
     };
 }
 /** Spółki miejskie w mieście (H7): niewprowadzone na giełdę należą do Stolicy (EkoGdańsk do Gdańska), notowane według siedziby. */
-function getMunicipalCityId(m) { const c = getOpenCities().find(x => x !== city && String(m?.name || '').includes(x.name)); return c ? c.id : getCapitalId(); }
+function getMunicipalCityId(m) { if (m?.city && getCityById(m.city)) return m.city; const c = getOpenCities().find(x => x !== city && String(m?.name || '').includes(x.name)); return c ? c.id : getCapitalId(); }
 function getCityMunicipalCount(c) {
     const listed = stocks.filter(s => s.isMunicipal && !s.isBankrupt && s.hq === c.id).length;
     const own = (typeof municipalCompanies === 'object' ? municipalCompanies : []).filter(m => getMunicipalCityId(m) === c.id).length;

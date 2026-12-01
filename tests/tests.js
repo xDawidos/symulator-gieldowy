@@ -10925,13 +10925,13 @@ group('0.15.4: Poprawki z gry 3 (licznik, okna, wykres, dywidenda, split, limit 
             for (let round = 0; round < 12; round++) {
                 initializeCityCompanies();
                 const willList = municipalCompanies.filter(c => c.willList).length;
-                assert(municipalCompanies.length === 9 && municipalCompanies.filter(c => c.kantor).length === 1 && willList >= 3 && willList <= 5, `chętnych do debiutu ${willList} z ${municipalCompanies.length}`);
+                assert(municipalCompanies.length === 11 && municipalCompanies.filter(c => c.kantor).length === 1 && willList >= 3 && willList <= 5, `chętnych do debiutu ${willList} z ${municipalCompanies.length}`);
                 stocks = stocks.filter(s => !s.isMunicipal);
                 Math.random = () => 0.01; // zawsze „szczęśliwy” rok: debiutują wszystkie chętne, niechętne nigdy
-                for (let year = 0; year < 12; year++) runMunicipalCompanyLogic();
+                for (let year = 0; year < 12; year++) { runMunicipalCompanyLogic(); macro.quarter += 2; processMunicipalDebuts(); } // 0.19.2d BD5: debiut 2 kw. po zapowiedzi
                 Math.random = random;
                 assertEq(stocks.filter(s => s.isMunicipal).length, willList, 'na giełdzie tylko chętne spółki miejskie');
-                assertEq(municipalCompanies.length, 9 - willList, 'reszta zostaje miejska (z Kantorem Miejskim)');
+                assertEq(municipalCompanies.length, 11 - willList, 'reszta zostaje miejska (z Kantorem Miejskim)');
                 assert(municipalCompanies.every(c => !c.willList) && municipalCompanies.some(c => c.kantor), 'w puli miejskiej zostały tylko niechętne i Kantor Miejski');
             }
         } finally { Math.random = random; }
@@ -12061,7 +12061,7 @@ group('0.15.6 E4: spółki miejskie na NewHorizons', () => {
         initializeCityCompanies();
         const random = Math.random;
         Math.random = () => 0.01; // szczęśliwy rok: debiutują wszystkie chętne
-        try { for (let year = 0; year < 12; year++) runMunicipalCompanyLogic(); } finally { Math.random = random; }
+        try { for (let year = 0; year < 12; year++) { runMunicipalCompanyLogic(); macro.quarter += 2; processMunicipalDebuts(); } } finally { Math.random = random; }
         return stocks.filter(s => s.isMunicipal);
     };
 
@@ -20206,5 +20206,23 @@ group('0.19.2d BD4 Współfinansowanie infrastruktury', () => {
         assert(c.prio && c.prio.untilQ === macro.quarter + 8, '8 kw.'); assertNear(getCityFreePointsFor(c, b), getCityFreePointsFor(c, a) - 5, 'pierwszeństwo: inni bez 5 punktów', 1e-9);
         const cash0 = a.cash; macro.quarter++; processCityCofinQuarterly(); assert(a.cash > cash0, 'opłata z obiektu');
         macro.quarter += 8; processCityCofinQuarterly(); assertEq(c.prio, null, 'koniec pierwszeństwa');
+    });
+});
+
+group('0.19.2d BD5 Spółki miejskie', () => {
+    test('każda spółka miejska ma jedno miasto; wojewódzkie 2–4, powiatowe 1; Stolica 11; notowana działa tylko w swoim mieście', () => {
+        world192d(2); initializeCityCompanies(); for (const c of getAllCities()) delete c.munInit; ensureMunicipalCompanies();
+        for (const m of municipalCompanies) assert(getCityById(getMunicipalCityId(m)), 'miasto ' + m.name);
+        for (const c of getOpenCities()) { const n = municipalCompanies.filter(m => getMunicipalCityId(m) === c.id).length; if (c.tier === 2) assert(n >= 2 && n <= 4 + (c.id === 'gda' ? 1 : 0), c.id + ' ' + n); if (c.tier === 3) assertEq(n, 1, c.id); }
+        assertEq(municipalCompanies.filter(m => getMunicipalCityId(m) === city.id).length, 10, 'Stolica: 9 + 2 − EkoGdańsk');
+        const m = municipalCompanies.find(x => x.city && !x.kantor); listMunicipalCompany(m);
+        const s = stocks.find(x => x.symbol === m.id); assertEq(s.hq, m.city, 'siedziba w swoim mieście'); assert(!canOpenBranch(s, city).ok, 'bez oddziałów'); assert(!municipalCompanies.includes(m));
+    });
+    test('debiut: zapowiedź 2 kw., w granicach LISTING_SOFT_CAP; Kantor Miejski nigdy', () => {
+        world192d(2); initializeCityCompanies(); const old = Math.random; Math.random = () => 0.01;
+        try { for (let i = 0; i < 30; i++) runMunicipalCompanyLogic(); } finally { Math.random = old; }
+        assert(municipalCompanies.every(m => !m.kantor || m.debutQ == null), 'kantor bez debiutu');
+        const due = municipalCompanies.filter(m => m.debutQ != null); assert(due.length && due.every(m => m.debutQ === macro.quarter + 2), 'zapowiedź');
+        macro.quarter += 2; const m0 = stocks.filter(x => x.isMunicipal).length; processMunicipalDebuts(); assert(stocks.filter(x => x.isMunicipal).length > m0, 'debiut po 2 kw.'); assert(getListedCompanyCount() <= Math.max(LISTING_SOFT_CAP, m0 + stocks.length), 'limit');
     });
 });

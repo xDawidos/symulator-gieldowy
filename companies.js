@@ -5092,7 +5092,8 @@ function initializeCityCompanies() {
         { name: "Szpital Miejski", type: 'Medycyna', budget: 80000 },
         { name: "Dom Kultury", type: 'Usługi', budget: 5000 },
         { name: "Wodociągi Miejskie", type: 'Usługi', budget: 60000 },
-        { name: "Kantor Miejski", type: 'Usługi', budget: 20000, kantor: true } // 0.16.1: wymienia waluty po własnych kursach, nigdy nie wchodzi na giełdę
+        { name: "Kantor Miejski", type: 'Usługi', budget: 20000, kantor: true }, // 0.16.1: wymienia waluty po własnych kursach, nigdy nie wchodzi na giełdę
+        ...(typeof MUNICIPAL_CAPITAL_EXTRA !== 'undefined' ? MUNICIPAL_CAPITAL_EXTRA : []) // 0.19.2d BD5
     ];
 
     // 0.15.4 P7: na giełdę może wejść tylko część spółek miejskich (3–5 z 8, czyli 38–63%); pozostałe zostają w rękach miasta na zawsze
@@ -5105,7 +5106,8 @@ function initializeCityCompanies() {
             name: comp.name,
             type: comp.type,
             budget: comp.budget,
-            baseIncome: comp.budget * 0.1
+            baseIncome: comp.budget * 0.1,
+            ...getMunicipalMeta(comp) // 0.19.2d BD5: zakres, udział w pokryciu, finansowanie obligacjami
         });
     });
 
@@ -7060,13 +7062,39 @@ function updateInfluence() {
     });
 }
 
+/** 0.19.2d BD5: zakres i udział spółki miejskiej w pokryciu „Komunalne”, część finansuje się obligacjami komunalnymi. */
+function getMunicipalMeta(comp) {
+    const key = typeof MUNICIPAL_SCOPES === 'object' ? Object.keys(MUNICIPAL_SCOPES).find(k => comp.name.includes(k)) : null;
+    return { scope: comp.scope || (key ? MUNICIPAL_SCOPES[key][0] : 'usługi komunalne'), cov: comp.cov ?? (key ? MUNICIPAL_SCOPES[key][1] : 2), ...(!comp.kantor && Math.random() < 0.35 ? { bonds: +(getLoanRate() + 0.01).toFixed(3) } : {}) };
+}
+/** 0.19.2d BD5: spółki miejskie w miastach poza Stolicą (wojewódzkie 2–4, powiatowe 1), także w miastach otwartych później. */
+function ensureMunicipalCompanies() {
+    if (typeof MUNICIPAL_TIER_TEMPLATES !== 'object' || typeof getOpenCities !== 'function') return;
+    for (const c of getOpenCities()) {
+        if (c === city || c.munInit) continue;
+        c.munInit = true;
+        const list = MUNICIPAL_TIER_TEMPLATES[c.tier] || [], n = c.tier === 2 ? getRandomIntInRange(2, Math.min(4, list.length)) : list.length;
+        for (const t of list.slice(0, n)) {
+            const name = t.name.replace('{c}', c.name);
+            if (municipalCompanies.some(m => m.name === name) || stocks.some(s => s.name === name)) continue;
+            municipalCompanies.push({ willList: Math.random() < 0.3, id: `mun_${c.id}_${t.name.slice(0, 3).toUpperCase()}`, name, type: t.type, budget: t.budget, baseIncome: t.budget * 0.1, city: c.id, ...getMunicipalMeta(t) });
+        }
+    }
+}
+/** Debiut spółki miejskiej: zapowiedź 2 kw. wcześniej (Giełda Brązowa), w granicach miękkiego limitu spółek. */
+function processMunicipalDebuts() {
+    for (const m of [...municipalCompanies]) if (m.debutQ != null && macro.quarter >= m.debutQ) { if (getListedCompanyCount() < LISTING_SOFT_CAP) listMunicipalCompany(m); else m.debutQ = null; }
+}
 function runMunicipalCompanyLogic() {
     if (Math.random() > 0.20) { // 20% szans rocznie na IPO
         return;
     }
-
-    const targetCompany = getRandomElement(municipalCompanies.filter(company => company.willList !== false)); // starsze zapisy bez znacznika: wszystkie mogą wejść
+    if (getListedCompanyCount() >= LISTING_SOFT_CAP) return; // 0.19.2d BD5: debiuty w granicach LISTING_SOFT_CAP
+    const targetCompany = getRandomElement(municipalCompanies.filter(company => company.willList !== false && !company.kantor && company.debutQ == null)); // starsze zapisy bez znacznika: wszystkie mogą wejść
     if (!targetCompany) return;
+    targetCompany.debutQ = (Number(macro?.quarter) || 0) + 2; // 0.19.2d BD5: zapowiedź debiutu
+}
+function listMunicipalCompany(targetCompany) {
 
     // Spółka wchodzi na giełdę
     logEvent(`🎉 IPO SPÓŁKI MIEJSKIEJ! ${targetCompany.name} wchodzi na Giełdę Brązową!`, 'success');
@@ -7081,6 +7109,7 @@ function runMunicipalCompanyLogic() {
         volatilityFactor: getRandomInRange(0.2, 0.5), // Bardzo stabilne
         symbol: targetCompany.id,
         isMunicipal: true, // spółka miejska — miasto może dofinansowywać jej inwestycje
+        hq: typeof getMunicipalCityId === 'function' ? getMunicipalCityId(targetCompany) : undefined, // 0.19.2d BD5: działa tylko w swoim mieście
         exchange: 'BRONZE', market: 'NH', marketSinceQ: typeof macro === 'object' ? macro.quarter : 0, // 0.15.6 E4: spółki miejskie debiutują na NewHorizons
 
         totalShares: totalShares,
