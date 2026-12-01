@@ -166,6 +166,7 @@ function createOffice(stock, cityId, init = false) {
 /** Biura = siedziba + oddziały; nowe biura dostają poziom według ludzi, zamknięte zwalniają miejsce. */
 function syncStockOffices(stock, init = false) {
     if (!hasCityOffice(stock) || !stock.hq) return;
+    if (!stock.workforce && typeof ensureWorkforce === 'function') ensureWorkforce(stock); // BD1a: poziom biura z wielkości spółki (biura powstają w kw. 0, przed pierwszym kwartałem zatrudnienia)
     const want = getStockOfficeCities(stock), first = !stock.offices;
     stock.offices = stock.offices || [];
     for (const o of [...stock.offices]) if (!want.includes(o.c)) { releaseOffice(stock, o); stock.offices.splice(stock.offices.indexOf(o), 1); }

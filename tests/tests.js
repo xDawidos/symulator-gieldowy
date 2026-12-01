@@ -20185,3 +20185,13 @@ group('0.19.2d BD3 Aktywa stałe w przejęciach, konsolidacja biur, rynek wtórn
         const gw = bookAcquisition(a, b, 3e7); assertNear(gw, 3e7 - 1e7 - (fair - 1), 'wartość firmy po wycenie budynków', 1); assertEq(o.book, fair);
     });
 });
+
+group('0.19.2d BD1a Poziom biura na starcie gry', () => {
+    test('biuro zakładane przed zatrudnieniem spółki dostaje poziom z jej wielkości (nie garaż)', () => {
+        const [s] = world192d(1, 3000); s.exchange = 'GOLD'; delete s.workforce; delete s.offices; s.marginAdj = 0;
+        assert(hasWorkforce(s), 'spółka z zatrudnieniem');
+        syncStockOffices(s, true);
+        assert(s.workforce?.employees >= 2000, 'zatrudnienie przed biurem'); assert(s.offices[0].lv >= 3, 'poziom z wielkości: ' + s.offices[0].lv);
+        assert(getOfficeComfort(s, s.offices[0]) >= 40, 'komfort na starcie bez zatłoczenia');
+    });
+});
