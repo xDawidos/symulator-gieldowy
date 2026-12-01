@@ -81,3 +81,7 @@ Działki na grę: sprzedane 17,4 (spółki 11,7, REIT 2,2, państwo 3,6), z szar
 - Gra z graczem (kupno działki, ulepszenia, sprzedaż biura, współfinansowanie) sprawdzona tylko w testach DOM i na jednym zrzucie. Bez zrzutu 375 px.
 - Współfinansowanie nie uruchomiło się w seriach (próg 10% wolnych punktów).
 - Pośrednik nieruchomości (0.19.5d), generator nazw z dzielnic w `cities_data.js` (są nazwy ogólne).
+
+## Decyzja użytkownika (2026-12-01)
+
+GIG 20 lat 8,75% (−0,96 pp wobec bazy BD0, wyniki spółek bez zmian): **przyjęty bez strojenia** w 0.19.2d.
