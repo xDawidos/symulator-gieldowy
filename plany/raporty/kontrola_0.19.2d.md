@@ -85,3 +85,12 @@ Działki na grę: sprzedane 17,4 (spółki 11,7, REIT 2,2, państwo 3,6), z szar
 ## Decyzja użytkownika (2026-12-01)
 
 GIG 20 lat 8,75% (−0,96 pp wobec bazy BD0, wyniki spółek bez zmian): **przyjęty bez strojenia** w 0.19.2d.
+
+## Poprawki po kontroli (`przeglad_0.19.2d.md`, 2026-12-01)
+
+| Commit | Treść |
+|---|---|
+| e003db6 | **B1:** `municipalCompanies` i `privateCompanies` w zapisie i przy wczytaniu (zapis dalej v33); test: zapis → wczytanie daje tę samą liczbę spółek miejskich i prywatnych oraz `getCityMunicipalCount` w Stolicy i Krakowie |
+| 4810424 | blok Biura przy 800 px w parach etykieta–wartość (zrzut: garaż i piętro w biurowcu, bez przewijania w poziomie); współfinansowanie: limit 30% kosztu dla wszystkich spółek łącznie (test BD4 rozszerzony); spółki miejskie na obligacjach: status „obligacje komunalne” bez kuponu (kupon w 0.19.5a2) |
+
+Testy: **1388/1388**. Bez serii (polecenie dyrygenta).
