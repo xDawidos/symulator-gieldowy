@@ -50,7 +50,7 @@ function playerJoinCofin(cityId) {
 // --- 59: Spółki miejskie ---
 function getCityMunicipalList(c) {
     const own = municipalCompanies.filter(m => getMunicipalCityId(m) === c.id).map(m => ({ name: m.name, scope: m.scope || 'usługi komunalne', cov: Number(m.cov) || 0, rev: Number(m.budget) || 0, inc: Number(m.baseIncome) || 0,
-        st: m.debutQ != null ? `debiut ${formatQuarterDate(m.debutQ)} · Giełda Brązowa` : m.bonds ? `obligacje ${formatNumberPl(m.bonds * 100, 1)}%` : 'miejska', icon: m.debutQ != null ? 'wykres' : m.bonds ? 'bank' : 'miasto' }));
+        st: m.debutQ != null ? `debiut ${formatQuarterDate(m.debutQ)} · Giełda Brązowa` : m.bonds ? 'obligacje komunalne' : 'miejska', icon: m.debutQ != null ? 'wykres' : m.bonds ? 'bank' : 'miasto' }));
     const listed = stocks.filter(s => s.isMunicipal && !s.isBankrupt && s.hq === c.id).map(s => ({ name: s.name, scope: 'usługi komunalne', cov: 2, rev: getAnnualRevenue(s), inc: 0, st: `notowana · ${exchanges[s.exchange]?.name || s.exchange} · miasto ${Math.round((Number(s.stateOwnershipPct) || 0) * 100)}%`, icon: 'wykres' }));
     return [...own, ...listed];
 }

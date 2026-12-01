@@ -563,7 +563,7 @@ function startCityCofin(c) {
     c.cofin = { nm: `${getRandomElement(COFIN_NAMES)} ${CITY_BLD_NAMES[(Number(c.nb) || 0) % CITY_BLD_NAMES.length]}`, cost, pts: R.pts, city, cos: {}, untilQ: macro.quarter + R.raiseQ, state: 'raise' };
     return c.cofin;
 }
-function getCofinMaxFor(f, stock) { return Math.max(0, Math.min(Math.round(f.cost * COFIN_RULES.maxShare) - (f.cos?.[stock.symbol] || 0), getCofinLeft(f))); }
+function getCofinMaxFor(f, stock) { return Math.max(0, Math.min(Math.round(f.cost * COFIN_RULES.maxShare) - Object.values(f.cos || {}).reduce((t, v) => t + v, 0), getCofinLeft(f))); } // kontrola 0.19.2d: 30% kosztu dla wszystkich spółek łącznie
 /** Wpłata spółki (kasa spółki): najwyżej 30% kosztu łącznie i najwyżej brakująca kwota. */
 function joinCityCofin(stock, c, amount, who = 'bot') {
     const f = c?.cofin; if (!f || f.state !== 'raise' || !stock) return 0;

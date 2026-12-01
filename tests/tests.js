@@ -20200,7 +20200,7 @@ group('0.19.2d BD4 Współfinansowanie infrastruktury', () => {
     test('limit 30% na spółkę; po odbiorze pula +5; wpłacający mają 8 kw. pierwszeństwa i opłatę z obiektu', () => {
         const [a, b] = world192d(2, 3000), c = getCityById(a.hq); b.hq = a.hq; c.budget = 1e9; c.lastYear = { citizen: 1e8, corp: 0, grant: 0 };
         const f = startCityCofin(c); assert(f && f.city > 0, 'zbiórka'); f.city = 0;
-        assertEq(joinCityCofin(a, c, f.cost), Math.round(f.cost * 0.3), 'najwyżej 30%'); assertEq(joinCityCofin(a, c, 1), 0, 'drugi raz ponad 30%');
+        assertEq(joinCityCofin(a, c, f.cost), Math.round(f.cost * 0.3), 'najwyżej 30%'); assertEq(joinCityCofin(a, c, 1), 0, 'drugi raz ponad 30%'); assertEq(joinCityCofin(b, c, 1000), 0, '30% dla wszystkich spółek łącznie');
         const pool0 = getCityCapacityPool(c); f.city = f.cost - f.cos[a.symbol]; macro.quarter++; processCityCofinQuarterly(); assertEq(c.cofin.state, 'build');
         macro.quarter = c.cofin.readyQ; processCityCofinQuarterly(); assertNear(getCityCapacityPool(c), pool0 + 5, 'pula +5', 1e-9);
         assert(c.prio && c.prio.untilQ === macro.quarter + 8, '8 kw.'); assertNear(getCityFreePointsFor(c, b), getCityFreePointsFor(c, a) - 5, 'pierwszeństwo: inni bez 5 punktów', 1e-9);

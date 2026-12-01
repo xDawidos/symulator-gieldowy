@@ -7075,3 +7075,7 @@ section.hq .note { display: flex; flex-wrap: wrap; gap: 6px; align-items: center
 .cq-mc .mc small { display: block; color: var(--color-text-muted); font-size: 12px; }
 .fa-box .fa > li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; font-size: 13px; padding: 3px 0; }
 @media (max-width: 860px) { .cq-mc .mc > li { grid-template-columns: 20px minmax(0, 1fr) auto; } .cq-mc .mc > li > :nth-child(n+3) { grid-column: 2 / -1; } .seats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cq-re .pl > li { grid-template-columns: minmax(0, 1fr) auto; } }
+/* kontrola 0.19.2d: blok Biura (60) — etykieta i wartość w parze, dopisek pod wartością */
+.offs .kv { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 3px 12px; margin: 6px 0; font-size: 13px; }
+.offs .kv dt { color: var(--color-text-muted); } .offs .kv dd { margin: 0; min-width: 0; }
+.offs .kv dd small { display: block; font-size: 11px; color: var(--color-text-muted); }
